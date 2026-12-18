@@ -1,0 +1,100 @@
+# Official source-site allowlist for automated discovery and download.
+# Only national (PRC central) and Shaanxi provincial official sites belong in
+# the first corpus. Prefecture- and city-level sites are intentionally absent.
+# Subdomains of a listed domain are allowed; redirects are checked too.
+schema_version: 1
+
+domains:
+  # --- National (central) authorities ---
+  - domain: www.gov.cn
+    jurisdiction: national
+    name: 中国政府网 (State Council of the PRC)
+  - domain: www.npc.gov.cn
+    jurisdiction: national
+    name: 全国人民代表大会 (National People's Congress)
+  - domain: flk.npc.gov.cn
+    jurisdiction: national
+    name: 国家法律法规数据库 (National Laws and Regulations Database)
+  - domain: www.moj.gov.cn
+    jurisdiction: national
+    name: 司法部 (Ministry of Justice)
+  - domain: www.court.gov.cn
+    jurisdiction: national
+    name: 最高人民法院 (Supreme People's Court)
+  - domain: www.spp.gov.cn
+    jurisdiction: national
+    name: 最高人民检察院 (Supreme People's Procuratorate)
+  - domain: www.samr.gov.cn
+    jurisdiction: national
+    name: 国家市场监督管理总局 (State Administration for Market Regulation)
+  - domain: www.ndrc.gov.cn
+    jurisdiction: national
+    name: 国家发展和改革委员会 (National Development and Reform Commission)
+  - domain: www.mohrss.gov.cn
+    jurisdiction: national
+    name: 人力资源和社会保障部 (Ministry of Human Resources and Social Security)
+  - domain: www.mnr.gov.cn
+    jurisdiction: national
+    name: 自然资源部 (Ministry of Natural Resources)
+  - domain: www.mee.gov.cn
+    jurisdiction: national
+    name: 生态环境部 (Ministry of Ecology and Environment)
+  - domain: www.mot.gov.cn
+    jurisdiction: national
+    name: 交通运输部 (Ministry of Transport)
+  - domain: www.miit.gov.cn
+    jurisdiction: national
+    name: 工业和信息化部 (Ministry of Industry and Information Technology)
+  - domain: www.mof.gov.cn
+    jurisdiction: national
+    name: 财政部 (Ministry of Finance)
+  - domain: www.moa.gov.cn
+    jurisdiction: national
+    name: 农业农村部 (Ministry of Agriculture and Rural Affairs)
+  - domain: www.mofcom.gov.cn
+    jurisdiction: national
+    name: 商务部 (Ministry of Commerce)
+  - domain: www.nhc.gov.cn
+    jurisdiction: national
+    name: 国家卫生健康委员会 (National Health Commission)
+  - domain: www.customs.gov.cn
+    jurisdiction: national
+    name: 海关总署 (General Administration of Customs)
+  - domain: www.chinatax.gov.cn
+    jurisdiction: national
+    name: 国家税务总局 (State Taxation Administration)
+  - domain: www.mem.gov.cn
+    jurisdiction: national
+    name: 应急管理部 (Ministry of Emergency Management)
+
+  # --- Shaanxi provincial authorities ---
+  - domain: www.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省人民政府 (Shaanxi Provincial People's Government)
+  - domain: www.sxrd.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省人民代表大会 (Shaanxi Provincial People's Congress)
+  - domain: sft.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省司法厅 (Shaanxi Provincial Department of Justice)
+  - domain: fgw.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省发展和改革委员会 (Shaanxi DRC)
+  - domain: gxt.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省工业和信息化厅 (Shaanxi MIIT)
+  - domain: czt.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省财政厅 (Shaanxi Department of Finance)
+  - domain: rst.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省人力资源和社会保障厅 (Shaanxi HRSS)
+  - domain: amr.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省市场监督管理局 (Shaanxi AMR)
+  - domain: jtyst.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省交通运输厅 (Shaanxi Department of Transport)
+  - domain: wjw.shaanxi.gov.cn
+    jurisdiction: shaanxi
+    name: 陕西省卫生健康委员会 (Shaanxi Health Commission)

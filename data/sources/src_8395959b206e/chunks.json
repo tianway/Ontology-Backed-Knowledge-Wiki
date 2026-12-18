@@ -1,0 +1,585 @@
+[
+  {
+    "chunk_id": "chk_c2212ba79c8a",
+    "source_id": "src_8395959b206e",
+    "ordinal": 0,
+    "text": "公平竞争审查条例\n第一章　总　　则",
+    "location": {
+      "paragraph": 1,
+      "paragraph_end": 2,
+      "char_start": 0,
+      "char_end": 18
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_eaacbb2c1a28",
+    "source_id": "src_8395959b206e",
+    "ordinal": 1,
+    "text": "第一条　为了规范公平竞争审查工作，促进市场公平竞争，优化营商环境，建设全国统一大市场，根据《中华人民共和国反垄断法》等法律，制定本条例。",
+    "location": {
+      "paragraph": 3,
+      "provision_number": "第一条",
+      "char_start": 20,
+      "char_end": 88
+    },
+    "provision_number": "第一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3b72ecad386f",
+    "source_id": "src_8395959b206e",
+    "ordinal": 2,
+    "text": "第二条　起草涉及经营者经济活动的法律、行政法规、地方性法规、规章、规范性文件以及具体政策措施（以下统称政策措施），行政机关和法律、法规授权的具有管理公共事务职能的组织（以下统称起草单位）应当依照本条例规定开展公平竞争审查。",
+    "location": {
+      "paragraph": 4,
+      "provision_number": "第二条",
+      "char_start": 90,
+      "char_end": 201
+    },
+    "provision_number": "第二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_da3d76bb316b",
+    "source_id": "src_8395959b206e",
+    "ordinal": 3,
+    "text": "第三条　公平竞争审查工作坚持中国共产党的领导，贯彻党和国家路线方针政策和决策部署。\n国家加强公平竞争审查工作，保障各类经营者依法平等使用生产要素、公平参与市场竞争。",
+    "location": {
+      "paragraph": 5,
+      "paragraph_end": 6,
+      "provision_number": "第三条",
+      "char_start": 203,
+      "char_end": 286
+    },
+    "provision_number": "第三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_02ee40c5e76c",
+    "source_id": "src_8395959b206e",
+    "ordinal": 4,
+    "text": "第四条　国务院建立公平竞争审查协调机制，统筹、协调和指导全国公平竞争审查工作，研究解决公平竞争审查工作中的重大问题，评估全国公平竞争审查工作情况。",
+    "location": {
+      "paragraph": 7,
+      "provision_number": "第四条",
+      "char_start": 288,
+      "char_end": 361
+    },
+    "provision_number": "第四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a8d89d56e332",
+    "source_id": "src_8395959b206e",
+    "ordinal": 5,
+    "text": "第五条　县级以上地方人民政府应当建立健全公平竞争审查工作机制，保障公平竞争审查工作力量，并将公平竞争审查工作经费纳入本级政府预算。",
+    "location": {
+      "paragraph": 8,
+      "provision_number": "第五条",
+      "char_start": 363,
+      "char_end": 428
+    },
+    "provision_number": "第五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_cc72cced5b5b",
+    "source_id": "src_8395959b206e",
+    "ordinal": 6,
+    "text": "第六条　国务院市场监督管理部门负责指导实施公平竞争审查制度，督促有关部门和地方开展公平竞争审查工作。\n县级以上地方人民政府市场监督管理部门负责在本行政区域组织实施公平竞争审查制度。",
+    "location": {
+      "paragraph": 9,
+      "paragraph_end": 10,
+      "provision_number": "第六条",
+      "char_start": 430,
+      "char_end": 521
+    },
+    "provision_number": "第六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2cc6d98ec6d0",
+    "source_id": "src_8395959b206e",
+    "ordinal": 7,
+    "text": "第七条　县级以上人民政府将公平竞争审查工作情况纳入法治政府建设、优化营商环境等考核评价内容。",
+    "location": {
+      "paragraph": 11,
+      "provision_number": "第七条",
+      "char_start": 523,
+      "char_end": 569
+    },
+    "provision_number": "第七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f959d7b5f757",
+    "source_id": "src_8395959b206e",
+    "ordinal": 8,
+    "text": "第二章　审查标准",
+    "location": {
+      "paragraph": 12,
+      "char_start": 571,
+      "char_end": 579
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4c43cdfe37be",
+    "source_id": "src_8395959b206e",
+    "ordinal": 9,
+    "text": "第八条　起草单位起草的政策措施，不得含有下列限制或者变相限制市场准入和退出的内容：\n（一）对市场准入负面清单以外的行业、领域、业务等违法设置审批程序；\n（二）违法设置或者授予特许经营权；\n（三）限定经营、购买或者使用特定经营者提供的商品或者服务（以下统称商品）；\n（四）设置不合理或者歧视性的准入、退出条件；\n（五）其他限制或者变相限制市场准入和退出的内容。",
+    "location": {
+      "paragraph": 13,
+      "paragraph_end": 18,
+      "provision_number": "第八条",
+      "char_start": 581,
+      "char_end": 765
+    },
+    "provision_number": "第八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_04f33f96b966",
+    "source_id": "src_8395959b206e",
+    "ordinal": 10,
+    "text": "第九条　起草单位起草的政策措施，不得含有下列限制商品、要素自由流动的内容：\n（一）限制外地或者进口商品、要素进入本地市场，或者阻碍本地经营者迁出，商品、要素输出；\n（二）排斥、限制、强制或者变相强制外地经营者在本地投资经营或者设立分支机构；\n（三）排斥、限制或者变相限制外地经营者参加本地政府采购、招标投标；\n（四）对外地或者进口商品、要素设置歧视性收费项目、收费标准、价格或者补贴；\n（五）在资质标准、监管执法等方面对外地经营者在本地投资经营设置歧视性要求；\n（六）其他限制商品、要素自由流动的内容。",
+    "location": {
+      "paragraph": 19,
+      "paragraph_end": 25,
+      "provision_number": "第九条",
+      "char_start": 767,
+      "char_end": 1024
+    },
+    "provision_number": "第九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_74bf91a94715",
+    "source_id": "src_8395959b206e",
+    "ordinal": 11,
+    "text": "第十条　起草单位起草的政策措施，没有法律、行政法规依据或者未经国务院批准，不得含有下列影响生产经营成本的内容：\n（一）给予特定经营者税收优惠；\n（二）给予特定经营者选择性、差异化的财政奖励或者补贴；\n（三）给予特定经营者要素获取、行政事业性收费、政府性基金、社会保险费等方面的优惠；\n（四）其他影响生产经营成本的内容。",
+    "location": {
+      "paragraph": 26,
+      "paragraph_end": 30,
+      "provision_number": "第十条",
+      "char_start": 1026,
+      "char_end": 1189
+    },
+    "provision_number": "第十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fc864a00d755",
+    "source_id": "src_8395959b206e",
+    "ordinal": 12,
+    "text": "第十一条　起草单位起草的政策措施，不得含有下列影响生产经营行为的内容：\n（一）强制或者变相强制经营者实施垄断行为，或者为经营者实施垄断行为提供便利条件；\n（二）超越法定权限制定政府指导价、政府定价，为特定经营者提供优惠价格；\n（三）违法干预实行市场调节价的商品、要素的价格水平；\n（四）其他影响生产经营行为的内容。",
+    "location": {
+      "paragraph": 31,
+      "paragraph_end": 35,
+      "provision_number": "第十一条",
+      "char_start": 1191,
+      "char_end": 1352
+    },
+    "provision_number": "第十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0bbabf1ce677",
+    "source_id": "src_8395959b206e",
+    "ordinal": 13,
+    "text": "第十二条　起草单位起草的政策措施，具有或者可能具有排除、限制竞争效果，但符合下列情形之一，且没有对公平竞争影响更小的替代方案，并能够确定合理的实施期限或者终止条件的，可以出台：\n（一）为维护国家安全和发展利益的；\n（二）为促进科学技术进步、增强国家自主创新能力的；\n（三）为实现节约能源、保护环境、救灾救助等社会公共利益的；\n（四）法律、行政法规规定的其他情形。",
+    "location": {
+      "paragraph": 36,
+      "paragraph_end": 40,
+      "provision_number": "第十二条",
+      "char_start": 1354,
+      "char_end": 1539
+    },
+    "provision_number": "第十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_70243a858777",
+    "source_id": "src_8395959b206e",
+    "ordinal": 14,
+    "text": "第三章　审查机制",
+    "location": {
+      "paragraph": 41,
+      "char_start": 1541,
+      "char_end": 1549
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0b91db0b6bce",
+    "source_id": "src_8395959b206e",
+    "ordinal": 15,
+    "text": "第十三条　拟由部门出台的政策措施，由起草单位在起草阶段开展公平竞争审查。\n拟由多个部门联合出台的政策措施，由牵头起草单位在起草阶段开展公平竞争审查。",
+    "location": {
+      "paragraph": 42,
+      "paragraph_end": 43,
+      "provision_number": "第十三条",
+      "char_start": 1551,
+      "char_end": 1626
+    },
+    "provision_number": "第十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_73021833a922",
+    "source_id": "src_8395959b206e",
+    "ordinal": 16,
+    "text": "第十四条　拟由县级以上人民政府出台或者提请本级人民代表大会及其常务委员会审议的政策措施，由本级人民政府市场监督管理部门会同起草单位在起草阶段开展公平竞争审查。起草单位应当开展初审，并将政策措施草案和初审意见送市场监督管理部门审查。",
+    "location": {
+      "paragraph": 44,
+      "provision_number": "第十四条",
+      "char_start": 1628,
+      "char_end": 1743
+    },
+    "provision_number": "第十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_dfeb02e234ae",
+    "source_id": "src_8395959b206e",
+    "ordinal": 17,
+    "text": "第十五条　国家鼓励有条件的地区探索建立跨区域、跨部门的公平竞争审查工作机制。",
+    "location": {
+      "paragraph": 45,
+      "provision_number": "第十五条",
+      "char_start": 1745,
+      "char_end": 1783
+    },
+    "provision_number": "第十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_14fb5dfe1259",
+    "source_id": "src_8395959b206e",
+    "ordinal": 18,
+    "text": "第十六条　开展公平竞争审查，应当听取有关经营者、行业协会商会等利害关系人关于公平竞争影响的意见。涉及社会公众利益的，应当听取社会公众意见。",
+    "location": {
+      "paragraph": 46,
+      "provision_number": "第十六条",
+      "char_start": 1785,
+      "char_end": 1854
+    },
+    "provision_number": "第十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a003f9445fae",
+    "source_id": "src_8395959b206e",
+    "ordinal": 19,
+    "text": "第十七条　开展公平竞争审查，应当按照本条例规定的审查标准，在评估对公平竞争影响后，作出审查结论。\n适用本条例第十二条规定的，应当在审查结论中详细说明。",
+    "location": {
+      "paragraph": 47,
+      "paragraph_end": 48,
+      "provision_number": "第十七条",
+      "char_start": 1856,
+      "char_end": 1932
+    },
+    "provision_number": "第十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_12dacbcb70cc",
+    "source_id": "src_8395959b206e",
+    "ordinal": 20,
+    "text": "第十八条　政策措施未经公平竞争审查，或者经公平竞争审查认为违反本条例第八条至第十一条规定且不符合第十二条规定情形的，不得出台。",
+    "location": {
+      "paragraph": 49,
+      "provision_number": "第十八条",
+      "char_start": 1934,
+      "char_end": 1997
+    },
+    "provision_number": "第十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4ab2d2cd1d44",
+    "source_id": "src_8395959b206e",
+    "ordinal": 21,
+    "text": "第十九条　有关部门和单位、个人对在公平竞争审查过程中知悉的国家秘密、商业秘密和个人隐私，应当依法予以保密。",
+    "location": {
+      "paragraph": 50,
+      "provision_number": "第十九条",
+      "char_start": 1999,
+      "char_end": 2052
+    },
+    "provision_number": "第十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3e183caf6daa",
+    "source_id": "src_8395959b206e",
+    "ordinal": 22,
+    "text": "第四章　监督保障",
+    "location": {
+      "paragraph": 51,
+      "char_start": 2054,
+      "char_end": 2062
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b0d61aafe7de",
+    "source_id": "src_8395959b206e",
+    "ordinal": 23,
+    "text": "第二十条　国务院市场监督管理部门强化公平竞争审查工作监督保障，建立健全公平竞争审查抽查、举报处理、督查等机制。",
+    "location": {
+      "paragraph": 52,
+      "provision_number": "第二十条",
+      "char_start": 2064,
+      "char_end": 2119
+    },
+    "provision_number": "第二十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a0b71dd37800",
+    "source_id": "src_8395959b206e",
+    "ordinal": 24,
+    "text": "第二十一条　市场监督管理部门建立健全公平竞争审查抽查机制，组织对有关政策措施开展抽查，经核查发现违反本条例规定的，应当督促起草单位进行整改。\n市场监督管理部门应当向本级人民政府报告抽查情况，抽查结果可以向社会公开。",
+    "location": {
+      "paragraph": 53,
+      "paragraph_end": 54,
+      "provision_number": "第二十一条",
+      "char_start": 2121,
+      "char_end": 2229
+    },
+    "provision_number": "第二十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1bd18dbf4b95",
+    "source_id": "src_8395959b206e",
+    "ordinal": 25,
+    "text": "第二十二条　对违反本条例规定的政策措施，任何单位和个人可以向市场监督管理部门举报。市场监督管理部门接到举报后，应当及时处理或者转送有关部门处理。\n市场监督管理部门应当向社会公开受理举报的电话、信箱或者电子邮件地址。",
+    "location": {
+      "paragraph": 55,
+      "paragraph_end": 56,
+      "provision_number": "第二十二条",
+      "char_start": 2231,
+      "char_end": 2339
+    },
+    "provision_number": "第二十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fbc31babb19f",
+    "source_id": "src_8395959b206e",
+    "ordinal": 26,
+    "text": "第二十三条　国务院定期对县级以上地方人民政府公平竞争审查工作机制建设情况、公平竞争审查工作开展情况、举报处理情况等开展督查。国务院市场监督管理部门负责具体实施。",
+    "location": {
+      "paragraph": 57,
+      "provision_number": "第二十三条",
+      "char_start": 2341,
+      "char_end": 2421
+    },
+    "provision_number": "第二十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1cf3f524de4f",
+    "source_id": "src_8395959b206e",
+    "ordinal": 27,
+    "text": "第二十四条　起草单位未依照本条例规定开展公平竞争审查，经市场监督管理部门督促，逾期仍未整改的，上一级市场监督管理部门可以对其负责人进行约谈。",
+    "location": {
+      "paragraph": 58,
+      "provision_number": "第二十四条",
+      "char_start": 2423,
+      "char_end": 2493
+    },
+    "provision_number": "第二十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fc8363913da1",
+    "source_id": "src_8395959b206e",
+    "ordinal": 28,
+    "text": "第二十五条　未依照本条例规定开展公平竞争审查，造成严重不良影响的，对起草单位直接负责的主管人员和其他直接责任人员依法给予处分。",
+    "location": {
+      "paragraph": 59,
+      "provision_number": "第二十五条",
+      "char_start": 2495,
+      "char_end": 2558
+    },
+    "provision_number": "第二十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1bbc1d3f5421",
+    "source_id": "src_8395959b206e",
+    "ordinal": 29,
+    "text": "第五章　附　　则",
+    "location": {
+      "paragraph": 60,
+      "char_start": 2560,
+      "char_end": 2568
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e3f62fdd85fa",
+    "source_id": "src_8395959b206e",
+    "ordinal": 30,
+    "text": "第二十六条　国务院市场监督管理部门根据本条例制定公平竞争审查的具体实施办法。",
+    "location": {
+      "paragraph": 61,
+      "provision_number": "第二十六条",
+      "char_start": 2570,
+      "char_end": 2608
+    },
+    "provision_number": "第二十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1dc13236636a",
+    "source_id": "src_8395959b206e",
+    "ordinal": 31,
+    "text": "第二十七条　本条例自2024年8月1日起施行。",
+    "location": {
+      "paragraph": 62,
+      "provision_number": "第二十七条",
+      "char_start": 2610,
+      "char_end": 2633
+    },
+    "provision_number": "第二十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  }
+]

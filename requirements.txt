@@ -1,0 +1,35 @@
+# Ontology-Backed Knowledge Wiki POC -- backend runtime (Python 3.12)
+# Install: python -m pip install -r requirements.txt
+
+# Web API / CLI
+fastapi==0.141.1
+uvicorn==0.52.1
+python-multipart==0.0.35
+pydantic==2.13.4
+pydantic-settings==2.15.0
+python-dotenv==1.2.2
+PyYAML==6.0.5
+
+# Parsing and OCR
+pymupdf==2.2
+python-docx==1.2.0
+Pillow==13.0.0
+numpy==2.5.5
+rapidocr-onnxruntime==1.4.4
+# onnxruntime 1.32.x segfaults on import in this Windows 10 environment;
+# 1.20.1 was verified working with rapidocr-onnxruntime 1.4.4.
+onnxruntime==1.20.1
+
+# Embedded graph projection store (LadybugDB).  The PyPI name "ladybug" 0.23.1
+# failed to load its native extension on this Windows host (missing OpenSSL 3
+# runtime DLLs); the official "real-ladybug" wheel works and is used here.
+real-ladybug==0.15.3
+
+# Embedded vector projection store
+lancedb==0.42.1
+pyarrow==26.0.1
+
+# Tests
+pytest==9.2.0
+pytest-timeout==2.4.0
+httpx==0.29.0

@@ -1,0 +1,41 @@
+{
+  "schema_version": "1.0",
+  "status": "unpopulated_template",
+  "target_corpus_range": {
+    "min_sources": 50,
+    "max_sources": 100
+  },
+  "actual_corpus_count": 0,
+  "shortfall_reason": "Source discovery, allowlist downloader, parser/OCR pipeline, and official corpus acquisition have not yet been executed in this repository. No official sources are fabricated here.",
+  "jurisdiction_policy": {
+    "included": [
+      "national",
+      "shaanxi_provincial"
+    ],
+    "excluded": [
+      "prefecture_level",
+      "city_level",
+      "county_level"
+    ]
+  },
+  "required_provenance_fields": [
+    "source_id",
+    "title",
+    "issuing_authority",
+    "jurisdiction",
+    "document_type",
+    "publication_date",
+    "effective_from",
+    "effective_to",
+    "validity_status",
+    "official_url",
+    "fetched_at",
+    "sha256",
+    "local_snapshot_path",
+    "extracted_text_path",
+    "parse_status",
+    "ocr_status",
+    "wiki_page_path"
+  ],
+  "sources": []
+}

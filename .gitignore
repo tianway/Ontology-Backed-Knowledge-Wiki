@@ -1,0 +1,27 @@
+# Environment & secrets (never commit)
+.env
+.env.local
+.env.*.local
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+
+# Local runtime & derived index caches (rebuildable from Git Wiki + snapshots)
+data/indexes/
+data/tmp/
+*.log
+
+# Runtime state written by the backend (not source; see README "Important Git Rules")
+.imports.lock
+data/sync/
+*.tsbuildinfo

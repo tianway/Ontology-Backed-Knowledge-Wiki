@@ -1,0 +1,1167 @@
+import type {
+  AnswerClaim,
+  AnswerResponse,
+  AnswerStatus,
+  CaseAnalysis,
+  ConflictPosition,
+  ConflictRecord,
+  EvidenceItem,
+  ImportJobRecord,
+  IndexMetadata,
+  QuerySubmission,
+  RetrievalTrace,
+  SyncRunRecord,
+  SyncStatusValue,
+  SystemStatus,
+  UncertaintyNotice,
+  UploadMetadata,
+  ValidityInfo,
+} from "./types";
+import { isInactiveValidityStatus, isUnknownValidityStatus } from "./validity";
+
+type JsonObject = Record<string, unknown>;
+
+export class ApiClientError extends Error {
+  status: number;
+  stage?: string | null;
+  code?: string | null;
+  file?: string | null;
+  field?: string | null;
+
+  constructor(
+    message: string,
+    opts: {
+      status?: number;
+      stage?: string | null;
+      code?: string | null;
+      file?: string | null;
+      field?: string | null;
+    } = {},
+  ) {
+    super(message);
+    this.name = "ApiClientError";
+    this.status = opts.status ?? 0;
+    this.stage = opts.stage ?? null;
+    this.code = opts.code ?? null;
+    this.file = opts.file ?? null;
+    this.field = opts.field ?? null;
+  }
+}
+
+export const ACCEPTED_UPLOAD_EXTENSIONS = [".pdf", ".docx", ".md", ".markdown", ".txt"] as const;
+
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function isSupportedUploadFile(filename: string): boolean {
+  const lower = filename.trim().toLowerCase();
+  return ACCEPTED_UPLOAD_EXTENSIONS.some((ext) => lower.endsWith(ext));
+}
+
+export function validateEffectiveDateRange(
+  effectiveFrom?: string | null,
+  effectiveTo?: string | null,
+): string | null {
+  const from = effectiveFrom?.trim() || "";
+  const to = effectiveTo?.trim() || "";
+  if (!from || !to) return null;
+  if (ISO_DATE_RE.test(from) && ISO_DATE_RE.test(to)) {
+    if (to <= from) {
+      return `Effective to date (${to}) is exclusive and must be after effective from date (${from}).`;
+    }
+    return null;
+  }
+  const fromMs = Date.parse(from);
+  const toMs = Date.parse(to);
+  if (!Number.isNaN(fromMs) && !Number.isNaN(toMs) && toMs <= fromMs) {
+    return `Effective to date (${to}) is exclusive and must be after effective from date (${from}).`;
+  }
+  return null;
+}
+
+function asObject(val: unknown): JsonObject {
+  return val && typeof val === "object" && !Array.isArray(val) ? (val as JsonObject) : {};
+}
+
+function asString(val: unknown): string | null {
+  if (typeof val === "string") {
+    const trimmed = val.trim();
+    return trimmed.length > 0 ? trimmed : null;
+  }
+  if (typeof val === "number" || typeof val === "boolean") {
+    return String(val);
+  }
+  return null;
+}
+
+function asNumber(val: unknown): number | null {
+  if (typeof val === "number" && Number.isFinite(val)) return val;
+  if (typeof val === "string" && val.trim() !== "") {
+    const n = Number(val);
+    if (Number.isFinite(n)) return n;
+  }
+  return null;
+}
+
+function asArray(val: unknown): unknown[] {
+  return Array.isArray(val) ? val : [];
+}
+
+function formatLocationDict(loc: unknown): string | null {
+  if (typeof loc === "string") return loc.trim() || null;
+  const obj = asObject(loc);
+  const parts: string[] = [];
+  const preferredKeys = ["provision_number", "page", "page_number", "heading", "section", "paragraph", "line"];
+  for (const key of preferredKeys) {
+    const value = obj[key];
+    if (value !== undefined && value !== null && String(value).trim() !== "") {
+      parts.push(key === "provision_number" ? String(value) : `${key} ${value}`);
+    }
+  }
+  if (parts.length === 0) {
+    for (const [k, v] of Object.entries(obj)) {
+      if (v !== undefined && v !== null && String(v).trim() !== "") {
+        parts.push(`${k}: ${v}`);
+      }
+    }
+  }
+  return parts.length > 0 ? parts.join(", ") : null;
+}
+
+function normalizeValidity(raw: unknown): ValidityInfo | null {
+  if (!raw) return null;
+  if (typeof raw === "string") {
+    return { status: raw };
+  }
+  const obj = asObject(raw);
+  if (Object.keys(obj).length === 0) return null;
+  return {
+    status: asString(obj.status ?? obj.validity_status),
+    effective_from: asString(obj.effective_from ?? obj.effective_date),
+    effective_to: asString(obj.effective_to ?? obj.expiry_date),
+    as_of: asString(obj.as_of),
+    determination: asString(obj.determination),
+    note: asString(obj.note),
+  };
+}
+
+const CASE_SECTION_KEYS: Array<keyof CaseAnalysis> = [
+  "applicable_basis",
+  "key_facts",
+  "facts_to_verify",
+  "procedure_requirements",
+  "available_courses_of_action",
+  "concrete_steps",
+];
+
+const KIND_BY_SECTION: Record<string, string> = {
+  applicable_basis: "basis",
+  key_facts: "key_fact",
+  facts_to_verify: "fact_to_verify",
+  procedure_requirements: "requirement",
+  available_courses_of_action: "recommendation",
+  concrete_steps: "step",
+  general: "finding",
+};
+
+const KNOWN_NOTICE_KINDS = new Set([
+  "conflict",
+  "unknown_validity",
+  "insufficient_evidence",
+  "unsupported_claim",
+  "evidence_gap",
+  "historical_query",
+]);
+
+const DEFAULT_NOTICE_MESSAGES: Record<string, string> = {
+  conflict: "Conflicting legal sources or provisions were detected.",
+  unknown_validity:
+    "Legal validity status or effective dates could not be confirmed for one or more sources.",
+  insufficient_evidence: "Insufficient evidence was retrieved from the active index.",
+  unsupported_claim: "One or more claims are not backed by traceable source evidence.",
+  evidence_gap: "Evidence gaps remain in the retrieved materials.",
+  historical_query: "Answered as a historical legal-version query.",
+};
+
+function normalizeApproach(raw: unknown, fallback: "wiki_ssot" | "vector_rag" = "wiki_ssot"): string {
+  const value = asString(raw);
+  if (!value) return fallback;
+  const lower = value.toLowerCase();
+  if (
+    lower === "vector_baseline" ||
+    lower === "vector_rag" ||
+    lower === "vector" ||
+    lower === "rag_baseline"
+  ) {
+    return "vector_rag";
+  }
+  if (lower === "wiki" || lower === "wiki_ssot" || lower === "compare") {
+    return "wiki_ssot";
+  }
+  return value;
+}
+
+export function normalizeEvidence(raw: unknown): EvidenceItem {
+  const obj = asObject(raw);
+  const locObj = asObject(obj.location);
+  const locationText =
+    asString(obj.location_text) ??
+    (typeof obj.location === "string" ? asString(obj.location) : formatLocationDict(locObj));
+
+  const baseValidity = normalizeValidity(obj.validity);
+  const flatStatus = asString(obj.validity_status);
+  const flatEffectiveFrom = asString(obj.effective_date ?? obj.effective_from);
+  const flatEffectiveTo = asString(obj.effective_to ?? obj.expiry_date);
+  const flatDetermination = asString(obj.validity_determination);
+  const flatNote = asString(obj.validity_note);
+  const validity: ValidityInfo | null =
+    baseValidity || flatStatus || flatEffectiveFrom || flatEffectiveTo || flatDetermination || flatNote
+      ? {
+          status: baseValidity?.status ?? flatStatus,
+          effective_from: baseValidity?.effective_from ?? flatEffectiveFrom,
+          effective_to: baseValidity?.effective_to ?? flatEffectiveTo,
+          as_of: baseValidity?.as_of ?? null,
+          determination: baseValidity?.determination ?? flatDetermination,
+          note: baseValidity?.note ?? flatNote,
+        }
+      : null;
+
+  return {
+    evidence_id: asString(obj.evidence_id ?? obj.id),
+    source_id: asString(obj.source_id),
+    source_title: asString(obj.source_title ?? obj.title),
+    regulation_name: asString(obj.regulation_name ?? obj.source_title ?? obj.title),
+    provision_number: asString(obj.provision_number ?? obj.provision),
+    official_url: asString(obj.official_url ?? obj.source_url ?? obj.url),
+    excerpt: asString(obj.excerpt ?? obj.quote ?? obj.snippet),
+    location_text: locationText,
+    location: locObj,
+    wiki_page: asString(obj.wiki_page ?? obj.page_path),
+    chunk_id: asString(obj.chunk_id),
+    issuing_authority: asString(obj.issuing_authority ?? asObject(obj.metadata).issuing_authority),
+    validity,
+    retrieval_channel: asString(obj.retrieval_channel),
+    score: asNumber(obj.score),
+  };
+}
+
+function isMeaningfulEvidence(item: EvidenceItem): boolean {
+  return Boolean(
+    item.evidence_id ||
+      item.source_id ||
+      item.source_title ||
+      item.regulation_name ||
+      item.provision_number ||
+      item.official_url ||
+      item.excerpt ||
+      item.location_text ||
+      item.wiki_page ||
+      item.chunk_id,
+  );
+}
+
+function pickMostCautiousValidityStatus(evidence: EvidenceItem[]): string | null {
+  let fallback: string | null = null;
+  let unknownCandidate: string | null = null;
+  for (const ev of evidence) {
+    const det = ev.validity?.determination?.trim();
+    const st = ev.validity?.status?.trim();
+    if (det && det.toLowerCase() === "not_in_force") return det;
+    if (st && isInactiveValidityStatus(st)) return st;
+    if (det && det.toLowerCase() === "unknown") unknownCandidate ??= det;
+    else if (st && isUnknownValidityStatus(st)) unknownCandidate ??= st;
+    if (!fallback) fallback = det || st || null;
+  }
+  return unknownCandidate ?? fallback;
+}
+
+function normalizeClaim(raw: unknown, index: number, defaultSection?: string): AnswerClaim {
+  if (typeof raw === "string") {
+    const section = defaultSection ?? null;
+    const requiresVerification = section === "facts_to_verify" || section === "key_facts";
+    return {
+      claim_id: section ? `${section}-${index + 1}` : `claim-${index + 1}`,
+      text: raw.trim(),
+      kind: section ? (KIND_BY_SECTION[section] ?? "finding") : "finding",
+      section,
+      supported: false,
+      requires_verification: requiresVerification,
+      confidence: null,
+      validity_status: null,
+      evidence: [],
+    };
+  }
+  const obj = asObject(raw);
+  const evidence = asArray(obj.evidence ?? obj.citations)
+    .map(normalizeEvidence)
+    .filter(isMeaningfulEvidence);
+  const section = asString(obj.section) ?? defaultSection ?? null;
+  const kind = asString(obj.kind) ?? (section ? (KIND_BY_SECTION[section] ?? "finding") : "finding");
+  const rawConfidence = asString(obj.confidence);
+  const lowerConfidence = rawConfidence?.toLowerCase() ?? null;
+  const requiresVerification =
+    typeof obj.requires_verification === "boolean"
+      ? obj.requires_verification || section === "facts_to_verify" || kind === "fact_to_verify"
+      : section === "facts_to_verify" ||
+        kind === "fact_to_verify" ||
+        lowerConfidence === "partial" ||
+        (section === "key_facts" && evidence.length === 0);
+
+  let supported: boolean;
+  if (evidence.length === 0) {
+    supported = false;
+  } else if (typeof obj.supported === "boolean") {
+    supported = obj.supported;
+  } else if (lowerConfidence) {
+    supported = lowerConfidence !== "insufficient_evidence" && lowerConfidence !== "unsupported";
+  } else {
+    supported = true;
+  }
+
+  const confidence =
+    evidence.length === 0 && lowerConfidence === "supported"
+      ? requiresVerification
+        ? "partial"
+        : "insufficient_evidence"
+      : rawConfidence;
+
+  const validityStatus =
+    evidence.length === 0
+      ? null
+      : (asString(obj.validity_status) ?? pickMostCautiousValidityStatus(evidence));
+
+  return {
+    claim_id: asString(obj.claim_id ?? obj.id) ?? (section ? `${section}-${index + 1}` : `claim-${index + 1}`),
+    text: asString(obj.text ?? obj.statement ?? obj.content) ?? "",
+    kind,
+    section,
+    supported,
+    requires_verification: requiresVerification,
+    confidence,
+    validity_status: validityStatus,
+    evidence,
+  };
+}
+
+function normalizeCaseAnalysis(
+  raw: unknown,
+  claims: AnswerClaim[],
+  enrichClaim?: (claim: AnswerClaim) => AnswerClaim,
+): CaseAnalysis | null {
+  const obj = asObject(raw);
+  if (Object.keys(obj).length === 0) return null;
+
+  const usedClaimIndices = new Set<number>();
+
+  const findMatchingClaim = (section: string, text: string): AnswerClaim | null => {
+    const trimmed = text.trim();
+    const matchBy = (predicate: (claim: AnswerClaim, idx: number) => boolean): AnswerClaim | null => {
+      const idx = claims.findIndex(predicate);
+      if (idx >= 0) {
+        usedClaimIndices.add(idx);
+        return claims[idx];
+      }
+      return null;
+    };
+
+    return (
+      matchBy((c, i) => !usedClaimIndices.has(i) && c.section === section && c.text.trim() === trimmed) ??
+      matchBy(
+        (c, i) =>
+          !usedClaimIndices.has(i) &&
+          (!c.section || c.section === "general") &&
+          c.text.trim() === trimmed,
+      ) ??
+      matchBy((c, i) => !usedClaimIndices.has(i) && c.text.trim() === trimmed) ??
+      claims.find((c) => c.section === section && c.text.trim() === trimmed) ??
+      claims.find((c) => c.text.trim() === trimmed) ??
+      null
+    );
+  };
+
+  const mapList = (section: keyof CaseAnalysis): AnswerClaim[] =>
+    asArray(obj[section]).map((item, idx) => {
+      if (typeof item === "string") {
+        const matched = findMatchingClaim(section, item);
+        if (matched) {
+          const requiresVerification =
+            matched.requires_verification ||
+            section === "facts_to_verify" ||
+            (section === "key_facts" && matched.evidence.length === 0);
+          return {
+            ...matched,
+            section,
+            requires_verification: requiresVerification,
+            supported: matched.evidence.length > 0 ? matched.supported : false,
+          };
+        }
+        const normalized = normalizeClaim(item, idx, section);
+        return enrichClaim ? enrichClaim(normalized) : normalized;
+      }
+      const normalized = normalizeClaim(item, idx, section);
+      return enrichClaim ? enrichClaim(normalized) : normalized;
+    });
+
+  const result = {} as CaseAnalysis;
+  for (const key of CASE_SECTION_KEYS) {
+    result[key] = mapList(key);
+  }
+  return result;
+}
+
+function normalizeIndexMetadata(raw: unknown): IndexMetadata {
+  const obj = asObject(raw);
+  return {
+    index_version: asString(obj.index_version ?? obj.index_revision ?? obj.version ?? obj.build_id),
+    wiki_revision: asString(obj.wiki_revision ?? obj.git_revision ?? obj.revision ?? obj.commit),
+    ontology_version: asString(obj.ontology_version),
+    built_at: asString(obj.built_at ?? obj.indexed_at ?? obj.updated_at),
+    graph_store: asString(obj.graph_store ?? obj.graph_backend),
+    vector_store: asString(obj.vector_store ?? obj.vector_backend),
+    document_count: asNumber(obj.document_count ?? obj.source_count),
+    wiki_page_count: asNumber(obj.wiki_page_count ?? obj.page_count),
+  };
+}
+
+function normalizeRetrievalTrace(raw: unknown): RetrievalTrace {
+  const obj = asObject(raw);
+  const channelsUsed = asArray(obj.channels_used).map(String).filter(Boolean);
+  const strategy = asString(obj.strategy);
+  const parsedStrategyChannels =
+    strategy && strategy.toLowerCase() !== "none"
+      ? strategy
+          .split("+")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : [];
+  return {
+    channels_attempted: asArray(obj.channels_attempted).map(String).filter(Boolean),
+    channels_used: channelsUsed.length > 0 ? channelsUsed : parsedStrategyChannels,
+    concept_hits: asNumber(obj.concept_hits) ?? 0,
+    graph_hits: asNumber(obj.graph_hits ?? obj.graph_hops) ?? 0,
+    hybrid_hits: asNumber(obj.hybrid_hits) ?? 0,
+    vector_hits: asNumber(obj.vector_hits ?? obj.chunk_count) ?? 0,
+    wiki_pages_used: asArray(obj.wiki_pages_used).map(String).filter(Boolean),
+    chunk_count: asNumber(obj.chunk_count),
+    latency_ms: asNumber(obj.latency_ms),
+  };
+}
+
+function normalizeConflicts(raw: unknown): ConflictRecord[] {
+  const conflicts: ConflictRecord[] = [];
+  for (const entry of asArray(raw)) {
+    const c = asObject(entry);
+    const description = asString(c.description ?? c.message);
+    const topic = asString(c.topic ?? c.subject ?? c.conflict_id) ?? `conflict-${conflicts.length + 1}`;
+    const positions: ConflictPosition[] = asArray(c.positions).map((p) => {
+      const po = asObject(p);
+      return {
+        statement: asString(po.statement ?? po.excerpt ?? po.text) ?? "",
+        regulation_name: asString(po.regulation_name ?? po.source_title),
+        provision_number: asString(po.provision_number ?? po.provision),
+        effective_date: asString(po.effective_date ?? po.effective_from),
+        source_url: asString(po.source_url ?? po.official_url ?? po.url),
+      };
+    });
+    if (description || positions.length > 0) {
+      conflicts.push({
+        topic,
+        description: description ?? topic,
+        positions,
+      });
+    }
+  }
+  return conflicts;
+}
+
+function normalizeNotices(
+  obj: JsonObject,
+  conflicts: ConflictRecord[],
+  uncertaintyFlags: string[],
+): UncertaintyNotice[] {
+  const notices: UncertaintyNotice[] = [];
+  const seenKey = new Set<string>();
+  const seenKinds = new Set<string>();
+
+  const pushNotice = (notice: UncertaintyNotice) => {
+    const key = `${notice.kind}:${notice.message.trim().toLowerCase()}`;
+    if (seenKey.has(key)) return;
+    seenKey.add(key);
+    seenKinds.add(notice.kind);
+    notices.push(notice);
+  };
+
+  for (const raw of asArray(obj.notices)) {
+    const n = asObject(raw);
+    const message = asString(n.message ?? n.description);
+    if (message) {
+      pushNotice({
+        kind: asString(n.kind) ?? "evidence_gap",
+        message,
+        evidence_ids: asArray(n.evidence_ids).map(String),
+        claim_ids: asArray(n.claim_ids).map(String),
+      });
+    }
+  }
+
+  for (const conflict of conflicts) {
+    if (conflict.description) {
+      pushNotice({ kind: "conflict", message: conflict.description });
+    }
+  }
+
+  for (const flag of uncertaintyFlags) {
+    const lower = flag.toLowerCase();
+    if (KNOWN_NOTICE_KINDS.has(lower)) {
+      if (!seenKinds.has(lower)) {
+        pushNotice({
+          kind: lower,
+          message: DEFAULT_NOTICE_MESSAGES[lower] ?? flag,
+        });
+      }
+    } else {
+      pushNotice({ kind: "evidence_gap", message: flag });
+    }
+  }
+
+  return notices;
+}
+
+function hasAnswerFields(obj: JsonObject): boolean {
+  return (
+    obj.summary !== undefined ||
+    obj.answer !== undefined ||
+    Array.isArray(obj.claims) ||
+    obj.status !== undefined ||
+    obj.case_analysis !== undefined
+  );
+}
+
+function isPlainObject(val: unknown): val is JsonObject {
+  return Boolean(val) && typeof val === "object" && !Array.isArray(val);
+}
+
+function normalizeAnswerInternal(
+  raw: unknown,
+  defaultApproach: "wiki_ssot" | "vector_rag" = "wiki_ssot",
+): AnswerResponse {
+  const outer = asObject(raw);
+
+  // Support wrapper compare payloads such as { wiki: {...}, vector_baseline: {...} }
+  const wrappedPrimary = !hasAnswerFields(outer)
+    ? (outer.wiki ?? outer.wiki_ssot ?? outer.primary)
+    : undefined;
+  const obj: JsonObject = isPlainObject(wrappedPrimary)
+    ? {
+        question: outer.question,
+        as_of_date: outer.as_of_date,
+        query_date: outer.query_date,
+        index_metadata: outer.index_metadata ?? outer.index,
+        ...wrappedPrimary,
+      }
+    : outer;
+
+  const conflicts = normalizeConflicts(obj.conflicts);
+  const uncertaintyFlags = asArray(obj.uncertainty_flags)
+    .map(asString)
+    .filter((f): f is string => Boolean(f));
+  const notices = normalizeNotices(obj, conflicts, uncertaintyFlags);
+  const validityNotice = asString(obj.validity_notice);
+
+  const conflictNotices = notices.filter((n) => n.kind === "conflict");
+  const conflictClaimIds = new Set(
+    conflictNotices.flatMap((n) => n.claim_ids ?? []).filter(Boolean),
+  );
+  const hasGlobalConflict =
+    validityNotice === "conflict" ||
+    conflicts.length > 0 ||
+    conflictNotices.some((n) => !n.claim_ids || n.claim_ids.length === 0);
+
+  const enrichClaimConfidence = (normalized: AnswerClaim): AnswerClaim => {
+    if (normalized.confidence) return normalized;
+    const hasEvidence = normalized.evidence.length > 0;
+    let inferredConfidence: string | null = null;
+    if (!normalized.supported) {
+      inferredConfidence = normalized.requires_verification ? "partial" : "insufficient_evidence";
+    } else if (
+      hasEvidence &&
+      (conflictClaimIds.has(normalized.claim_id) ||
+        (hasGlobalConflict && conflictClaimIds.size === 0))
+    ) {
+      inferredConfidence = "conflict";
+    } else if (
+      (normalized.validity_status && isUnknownValidityStatus(normalized.validity_status)) ||
+      normalized.evidence.some(
+        (ev) =>
+          ev.validity?.determination?.toLowerCase() === "unknown" ||
+          (!ev.validity?.determination && Boolean(ev.validity?.status) && isUnknownValidityStatus(ev.validity?.status)),
+      )
+    ) {
+      inferredConfidence = "unknown_validity";
+    } else if (normalized.requires_verification) {
+      inferredConfidence = "partial";
+    } else {
+      inferredConfidence = "supported";
+    }
+    return { ...normalized, confidence: inferredConfidence };
+  };
+
+  const claims = asArray(obj.claims).map((c, idx) => enrichClaimConfidence(normalizeClaim(c, idx)));
+
+  const caseAnalysis = normalizeCaseAnalysis(obj.case_analysis, claims, enrichClaimConfidence);
+  const citations = asArray(obj.citations).map(normalizeEvidence).filter(isMeaningfulEvidence);
+  const claimEvidence = claims.flatMap((c) => c.evidence);
+  const caseEvidence = caseAnalysis
+    ? CASE_SECTION_KEYS.flatMap((k) => caseAnalysis[k].flatMap((c) => c.evidence))
+    : [];
+  const allCitations =
+    citations.length > 0
+      ? citations
+      : [...claimEvidence, ...caseEvidence].filter((ev, idx, arr) => {
+          const key =
+            ev.evidence_id || ev.chunk_id || `${ev.source_id}:${ev.provision_number}:${ev.excerpt}`;
+          return (
+            arr.findIndex(
+              (x) =>
+                (x.evidence_id ||
+                  x.chunk_id ||
+                  `${x.source_id}:${x.provision_number}:${x.excerpt}`) === key,
+            ) === idx
+          );
+        });
+
+  const historicalDateFromNotice =
+    validityNotice && validityNotice.startsWith("historical_as_of_")
+      ? validityNotice.slice("historical_as_of_".length) || null
+      : null;
+  const historicalDateFromNoticeMessage =
+    notices
+      .filter((n) => n.kind === "historical_query")
+      .map((n) => n.message.match(/\b(\d{4}-\d{2}-\d{2})\b/)?.[1] ?? null)
+      .find((d): d is string => Boolean(d)) ?? null;
+
+  const asOfDate = asString(obj.as_of_date);
+  const queryDate =
+    asString(obj.query_date) ??
+    asOfDate ??
+    historicalDateFromNotice ??
+    historicalDateFromNoticeMessage;
+
+  const rawLegalMode = asString(obj.legal_version_mode)?.toLowerCase() ?? null;
+  let historicalQuery: boolean;
+  if (typeof obj.historical_query === "boolean") {
+    historicalQuery = obj.historical_query;
+  } else if (rawLegalMode === "historical") {
+    historicalQuery = true;
+  } else if (rawLegalMode === "current") {
+    historicalQuery = false;
+  } else if (
+    Boolean(historicalDateFromNotice) ||
+    uncertaintyFlags.some((f) => f.toLowerCase() === "historical_query") ||
+    notices.some((n) => n.kind === "historical_query")
+  ) {
+    historicalQuery = true;
+  } else if (asOfDate && validityNotice !== "current_effective") {
+    historicalQuery = true;
+  } else {
+    historicalQuery = false;
+  }
+
+  const legalVersionMode =
+    rawLegalMode === "historical" || rawLegalMode === "current"
+      ? rawLegalMode
+      : historicalQuery
+        ? "historical"
+        : "current";
+
+  const rawStatus = asString(obj.status);
+  const errorMessage = asString(obj.error);
+  const hasConflict =
+    validityNotice === "conflict" ||
+    conflicts.length > 0 ||
+    notices.some((n) => n.kind === "conflict") ||
+    claims.some((c) => c.confidence === "conflict");
+  const allStructuredClaims = [
+    ...claims,
+    ...(caseAnalysis ? CASE_SECTION_KEYS.flatMap((k) => caseAnalysis[k]) : []),
+  ];
+  const hasSupportedClaim = allStructuredClaims.some((c) => c.supported && c.evidence.length > 0);
+  const hasAnyEvidence = allCitations.length > 0 || hasSupportedClaim;
+  const substantiveClaims = claims.filter((c) => !c.requires_verification);
+  const hasInsufficient =
+    validityNotice === "insufficient_evidence" ||
+    notices.some((n) => n.kind === "insufficient_evidence") ||
+    (claims.length > 0 &&
+      claims.every((c) => !c.supported) &&
+      (substantiveClaims.length > 0 || claims.some((c) => c.confidence === "insufficient_evidence"))) ||
+    (!hasAnyEvidence && (allStructuredClaims.length > 0 || !rawStatus || rawStatus === "answered"));
+  const hasNotInForceEvidence = allCitations.some(
+    (ev) =>
+      ev.validity?.determination?.toLowerCase() === "not_in_force" ||
+      (!historicalQuery &&
+        ev.validity?.determination?.toLowerCase() !== "in_force" &&
+        isInactiveValidityStatus(ev.validity?.status)),
+  );
+  const hasUnknownValidityClaim = allStructuredClaims.some(
+    (c) =>
+      c.supported &&
+      c.evidence.length > 0 &&
+      (c.confidence?.toLowerCase() === "unknown_validity" ||
+        (Boolean(c.validity_status) && isUnknownValidityStatus(c.validity_status)) ||
+        c.evidence.some(
+          (ev) =>
+            ev.validity?.determination?.toLowerCase() === "unknown" ||
+            (!ev.validity?.determination &&
+              Boolean(ev.validity?.status) &&
+              isUnknownValidityStatus(ev.validity?.status)),
+        )),
+  );
+  const hasCaveat =
+    validityNotice === "unknown_validity" ||
+    hasNotInForceEvidence ||
+    hasUnknownValidityClaim ||
+    notices.some(
+      (n) =>
+        n.kind === "unknown_validity" ||
+        n.kind === "evidence_gap" ||
+        n.kind === "unsupported_claim",
+    ) ||
+    claims.some(
+      (c) =>
+        c.confidence === "unknown_validity" ||
+        c.confidence === "partial" ||
+        (!c.supported && !c.requires_verification),
+    );
+
+  let status: AnswerStatus =
+    rawStatus === "answered" ||
+    rawStatus === "answered_with_caveats" ||
+    rawStatus === "insufficient_evidence" ||
+    rawStatus === "conflict" ||
+    rawStatus === "error"
+      ? rawStatus
+      : errorMessage
+        ? "error"
+        : hasInsufficient
+          ? "insufficient_evidence"
+          : hasConflict
+            ? "conflict"
+            : hasCaveat
+              ? "answered_with_caveats"
+              : "answered";
+
+  // Never allow a green "answered" (Supported) badge when evidence is missing,
+  // conflicted, or caveats exist.
+  if (status === "answered") {
+    if (errorMessage) {
+      status = "error";
+    } else if (hasInsufficient) {
+      status = "insufficient_evidence";
+    } else if (hasConflict) {
+      status = "conflict";
+    } else if (hasCaveat) {
+      status = "answered_with_caveats";
+    }
+  }
+
+  const modelObj = asObject(obj.model);
+  const hasModel = Object.keys(modelObj).length > 0 || Boolean(obj.prompt_version);
+
+  const baselineRaw =
+    obj.baseline_comparison ??
+    obj.vector_baseline ??
+    obj.baseline ??
+    outer.baseline_comparison ??
+    outer.vector_baseline ??
+    outer.vector_rag ??
+    outer.baseline;
+
+  const normalizedBaselineInput = isPlainObject(baselineRaw)
+    ? {
+        question: outer.question,
+        ...(baselineRaw.as_of_date === undefined && baselineRaw.query_date === undefined
+          ? { as_of_date: outer.as_of_date, query_date: outer.query_date }
+          : {}),
+        index_metadata: outer.index_metadata ?? outer.index,
+        ...baselineRaw,
+      }
+    : null;
+
+  return {
+    question: asString(obj.question) ?? "",
+    approach: normalizeApproach(obj.approach ?? obj.mode, defaultApproach),
+    status,
+    summary: asString(obj.summary ?? obj.answer) ?? "",
+    claims,
+    case_analysis: caseAnalysis,
+    notices,
+    conflicts,
+    uncertainty_flags: uncertaintyFlags,
+    validity_notice: validityNotice,
+    citations: allCitations,
+    query_date: queryDate,
+    historical_query: historicalQuery,
+    legal_version_mode: legalVersionMode,
+    index_metadata: normalizeIndexMetadata(obj.index_metadata ?? obj.index),
+    model: hasModel
+      ? {
+          provider: asString(modelObj.provider),
+          model: asString(modelObj.model),
+          model_version: asString(modelObj.model_version),
+          prompt_version: asString(modelObj.prompt_version ?? obj.prompt_version),
+        }
+      : null,
+    retrieval: normalizeRetrievalTrace(obj.retrieval ?? obj.retrieval_trace),
+    error: errorMessage,
+    baseline_comparison: normalizedBaselineInput
+      ? normalizeAnswerInternal(normalizedBaselineInput, "vector_rag")
+      : null,
+  };
+}
+
+export function normalizeAnswerResponse(raw: unknown): AnswerResponse {
+  return normalizeAnswerInternal(raw, "wiki_ssot");
+}
+
+function normalizeSyncRun(raw: unknown, activeIndex?: IndexMetadata): SyncRunRecord {
+  const obj = asObject(raw);
+  const rawStatus = (asString(obj.status) ?? "unknown").toLowerCase();
+  const status: SyncStatusValue =
+    rawStatus === "idle" ||
+    rawStatus === "running" ||
+    rawStatus === "succeeded" ||
+    rawStatus === "failed" ||
+    rawStatus === "uninitialized"
+      ? rawStatus
+      : rawStatus === "ok" || rawStatus === "success" || rawStatus === "completed"
+        ? "succeeded"
+        : rawStatus === "error"
+          ? "failed"
+          : "unknown";
+
+  const activeRevision = asString(obj.active_revision ?? obj.wiki_revision);
+  const hasActiveIndex = Boolean(
+    activeRevision || activeIndex?.index_version || activeIndex?.wiki_revision,
+  );
+
+  return {
+    run_id: asString(obj.run_id ?? obj.id),
+    target_revision: asString(obj.target_revision ?? obj.revision),
+    active_revision: activeRevision,
+    index_version: asString(obj.index_version),
+    status,
+    started_at: asString(obj.started_at),
+    finished_at: asString(obj.finished_at ?? obj.ended_at ?? obj.completed_at),
+    error_summary: asString(obj.error_summary ?? obj.error ?? obj.message),
+    previous_index_preserved:
+      typeof obj.previous_index_preserved === "boolean"
+        ? obj.previous_index_preserved
+        : status === "failed"
+          ? hasActiveIndex
+          : undefined,
+    can_retry: typeof obj.can_retry === "boolean" ? obj.can_retry : status === "failed",
+  };
+}
+
+export function normalizeImportJob(raw: unknown): ImportJobRecord {
+  const obj = asObject(raw);
+  const metaObj = asObject(obj.metadata);
+  const error = asString(obj.error ?? obj.error_message ?? obj.detail);
+  const status = asString(obj.status) ?? (error ? "failed" : "unknown");
+  const rawWarnings = [
+    ...(Array.isArray(obj.warnings) ? obj.warnings : obj.warnings ? [obj.warnings] : []),
+    ...(obj.warning ? [obj.warning] : []),
+    ...(Array.isArray(metaObj.warnings) ? metaObj.warnings : []),
+  ];
+  const warnings = Array.from(
+    new Set(rawWarnings.map(asString).filter((w): w is string => Boolean(w))),
+  );
+  return {
+    job_id: asString(obj.job_id ?? obj.id ?? obj.source_id) ?? `job-${Date.now()}`,
+    source_id: asString(obj.source_id),
+    filename: asString(obj.filename ?? obj.file_name ?? obj.name) ?? "unnamed-file",
+    sha256: asString(obj.sha256 ?? obj.checksum),
+    duplicate: Boolean(obj.duplicate ?? obj.is_duplicate),
+    status,
+    parse_status: asString(obj.parse_status),
+    ocr_status: asString(obj.ocr_status),
+    index_status: asString(obj.index_status),
+    chunk_count: asNumber(obj.chunk_count ?? obj.chunks),
+    wiki_page: asString(obj.wiki_page ?? obj.page_path),
+    error,
+    error_stage: asString(obj.error_stage ?? obj.stage),
+    warnings,
+    imported_at: asString(obj.imported_at ?? obj.created_at ?? obj.fetched_at),
+    can_retry: typeof obj.can_retry === "boolean" ? obj.can_retry : status === "failed",
+  };
+}
+
+async function parseErrorResponse(response: Response): Promise<ApiClientError> {
+  let payload: unknown = null;
+  const contentType = response.headers.get("content-type") || "";
+  try {
+    if (contentType.includes("application/json")) {
+      payload = await response.json();
+    } else {
+      const text = await response.text();
+      payload = text ? { detail: text } : null;
+    }
+  } catch {
+    payload = null;
+  }
+
+  const obj = asObject(payload);
+  let message = `Request failed with HTTP ${response.status}`;
+
+  if (typeof obj.detail === "string" && obj.detail.trim()) {
+    message = obj.detail.trim();
+  } else if (Array.isArray(obj.detail)) {
+    const parts = obj.detail.map((entry) => {
+      const e = asObject(entry);
+      const loc = Array.isArray(e.loc) ? e.loc.join(".") : "";
+      const msg = asString(e.msg) ?? "invalid value";
+      return loc ? `${loc}: ${msg}` : msg;
+    });
+    if (parts.length > 0) message = parts.join("; ");
+  } else if (typeof obj.error === "string" && obj.error.trim()) {
+    message = obj.error.trim();
+  } else if (typeof obj.message === "string" && obj.message.trim()) {
+    message = obj.message.trim();
+  }
+
+  return new ApiClientError(message, {
+    status: response.status,
+    stage: asString(obj.stage ?? obj.error_stage),
+    code: asString(obj.error_code ?? obj.code),
+    file: asString(obj.file),
+    field: asString(obj.field),
+  });
+}
+
+export class WikiApiClient {
+  private readonly baseUrl: string;
+  private readonly apiPrefix: string;
+  private readonly fetchImpl: typeof fetch;
+
+  constructor(options: { baseUrl?: string; apiPrefix?: string; fetchImpl?: typeof fetch } = {}) {
+    this.baseUrl = (options.baseUrl ?? import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/+$/, "");
+    this.apiPrefix = (options.apiPrefix ?? import.meta.env.VITE_API_PREFIX ?? "/api").replace(/\/+$/, "");
+    this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
+  }
+
+  private url(path: string): string {
+    const cleanPath = path.startsWith("/") ? path : `/${path}`;
+    return `${this.baseUrl}${this.apiPrefix}${cleanPath}`;
+  }
+
+  private async requestJson(path: string, init?: RequestInit): Promise<unknown> {
+    let response: Response;
+    try {
+      response = await this.fetchImpl(this.url(path), init);
+    } catch (err) {
+      const reason = err instanceof Error ? err.message : String(err);
+      throw new ApiClientError(
+        `Unable to reach the local backend API (${this.url(path)}): ${reason}. Ensure the FastAPI server is running.`,
+        { status: 0, stage: "network", code: "BACKEND_UNREACHABLE" },
+      );
+    }
+    if (!response.ok) {
+      throw await parseErrorResponse(response);
+    }
+    return response.json();
+  }
+
+  async getStatus(): Promise<SystemStatus> {
+    try {
+      const raw = asObject(await this.requestJson("/status"));
+      const activeIndex = normalizeIndexMetadata(raw.active_index ?? raw.index ?? raw.index_metadata);
+      const topLevelSyncStatus = asString(raw.sync_status ?? raw.status)?.toLowerCase() ?? "";
+      const hasTopLevelSyncFields =
+        raw.sync_status !== undefined ||
+        raw.target_revision !== undefined ||
+        raw.active_revision !== undefined ||
+        raw.run_id !== undefined ||
+        ["idle", "running", "succeeded", "failed", "uninitialized"].includes(topLevelSyncStatus);
+      const syncObj = raw.sync
+        ? normalizeSyncRun(raw.sync, activeIndex)
+        : hasTopLevelSyncFields
+          ? normalizeSyncRun({ ...raw, status: raw.sync_status ?? raw.status }, activeIndex)
+          : normalizeSyncRun({ status: "unknown" }, activeIndex);
+      const history = asArray(raw.sync_history ?? raw.history).map((item) => normalizeSyncRun(item));
+      return {
+        service_status: asString(raw.service_status ?? raw.status) ?? "ok",
+        reachable: true,
+        active_index: activeIndex,
+        sync: syncObj,
+        sync_history: history,
+        config_warnings: asArray(raw.config_warnings ?? raw.warnings).map(String),
+        connection_error: null,
+      };
+    } catch (primaryErr) {
+      if (primaryErr instanceof ApiClientError && primaryErr.status === 404) {
+        // Fallback probe for backends exposing /sync/status and /health separately.
+        try {
+          const syncRaw = asObject(await this.requestJson("/sync/status"));
+          const activeIndex = normalizeIndexMetadata(syncRaw.active_index ?? syncRaw.index_metadata);
+          return {
+            service_status: "ok",
+            reachable: true,
+            active_index: activeIndex,
+            sync: normalizeSyncRun(syncRaw.sync ?? syncRaw, activeIndex),
+            sync_history: asArray(syncRaw.history ?? syncRaw.sync_history).map((item) =>
+              normalizeSyncRun(item),
+            ),
+            config_warnings: asArray(syncRaw.config_warnings).map(String),
+            connection_error: null,
+          };
+        } catch (fallbackErr) {
+          return this.offlineStatus(fallbackErr);
+        }
+      }
+      return this.offlineStatus(primaryErr);
+    }
+  }
+
+  private offlineStatus(err: unknown): SystemStatus {
+    const message = err instanceof Error ? err.message : String(err);
+    return {
+      service_status: "offline",
+      reachable: false,
+      active_index: {},
+      sync: { status: "unknown" },
+      sync_history: [],
+      config_warnings: [],
+      connection_error: message,
+    };
+  }
+
+  async askQuestion(submission: QuerySubmission): Promise<AnswerResponse> {
+    const apiMode =
+      submission.mode === "vector_rag" || submission.mode === "vector_baseline"
+        ? "vector_baseline"
+        : submission.mode === "compare"
+          ? "compare"
+          : "wiki";
+    const approach = apiMode === "vector_baseline" ? "vector_rag" : "wiki_ssot";
+    const payload: Record<string, unknown> = {
+      question: submission.question.trim(),
+      mode: apiMode,
+      approach,
+      include_comparison: apiMode === "compare",
+      as_of_date: submission.queryDate || null,
+      is_fictional_case: Boolean(submission.isFictionalCase),
+      options: {
+        query_date: submission.queryDate || null,
+        is_fictional_case: submission.isFictionalCase ? true : null,
+      },
+    };
+
+    try {
+      const raw = await this.requestJson("/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      return normalizeAnswerResponse(raw);
+    } catch (err) {
+      if (err instanceof ApiClientError && err.status === 404) {
+        const raw = await this.requestJson("/ask", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        return normalizeAnswerResponse(raw);
+      }
+      throw err;
+    }
+  }
+
+  async listImports(limit = 50): Promise<ImportJobRecord[]> {
+    const raw = await this.requestJson(`/imports?limit=${encodeURIComponent(String(limit))}`);
+    if (Array.isArray(raw)) return raw.map(normalizeImportJob);
+    const obj = asObject(raw);
+    return asArray(obj.items ?? obj.imports ?? obj.jobs).map(normalizeImportJob);
+  }
+
+  async uploadFile(file: File, metadata: Partial<UploadMetadata> = {}): Promise<ImportJobRecord> {
+    if (!isSupportedUploadFile(file.name)) {
+      throw new ApiClientError(
+        `Unsupported file type for "${file.name}". Supported formats: ${ACCEPTED_UPLOAD_EXTENSIONS.join(", ")}.`,
+        { status: 400, stage: "validation", code: "UNSUPPORTED_FILE_TYPE", file: file.name },
+      );
+    }
+
+    const effectiveFrom = metadata.effective_from?.trim() || "";
+    const effectiveTo = metadata.effective_to?.trim() || "";
+    const dateRangeError = validateEffectiveDateRange(effectiveFrom, effectiveTo);
+    if (dateRangeError) {
+      throw new ApiClientError(dateRangeError, {
+        status: 400,
+        stage: "validation",
+        code: "INVALID_DATE_RANGE",
+        file: file.name,
+        field: "effective_to",
+      });
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+    if (metadata.title?.trim()) formData.append("title", metadata.title.trim());
+    if (metadata.issuing_authority?.trim()) {
+      formData.append("issuing_authority", metadata.issuing_authority.trim());
+    }
+    if (metadata.official_url?.trim()) formData.append("official_url", metadata.official_url.trim());
+    if (metadata.publication_date?.trim()) {
+      formData.append("publication_date", metadata.publication_date.trim());
+    }
+    if (effectiveFrom) {
+      formData.append("effective_from", effectiveFrom);
+    }
+    if (effectiveTo) {
+      formData.append("effective_to", effectiveTo);
+    }
+    formData.append("validity_status", metadata.validity_status?.trim() || "unknown");
+    if (metadata.jurisdiction?.trim()) formData.append("jurisdiction", metadata.jurisdiction.trim());
+    formData.append("auto_compile", String(metadata.auto_compile ?? true));
+
+    const raw = await this.requestJson("/import/upload", {
+      method: "POST",
+      body: formData,
+    });
+    return normalizeImportJob(raw);
+  }
+
+  async retryImport(jobId: string): Promise<ImportJobRecord> {
+    const raw = await this.requestJson(`/imports/${encodeURIComponent(jobId)}/retry`, {
+      method: "POST",
+    });
+    return normalizeImportJob(raw);
+  }
+
+  async retrySync(): Promise<SystemStatus> {
+    const raw = asObject(await this.requestJson("/sync/retry", { method: "POST" }));
+    const next = await this.getStatus();
+    const postHistory = asArray(raw.history ?? raw.sync_history).map((item) => normalizeSyncRun(item));
+    if (next.sync_history.length === 0 && postHistory.length > 0) {
+      return { ...next, sync_history: postHistory };
+    }
+    return next;
+  }
+
+  async runSync(revision?: string): Promise<SystemStatus> {
+    const raw = asObject(
+      await this.requestJson("/sync/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(revision ? { revision } : {}),
+      }),
+    );
+    const next = await this.getStatus();
+    const postHistory = asArray(raw.history ?? raw.sync_history).map((item) => normalizeSyncRun(item));
+    if (next.sync_history.length === 0 && postHistory.length > 0) {
+      return { ...next, sync_history: postHistory };
+    }
+    return next;
+  }
+}
+
+export const defaultApiClient = new WikiApiClient();

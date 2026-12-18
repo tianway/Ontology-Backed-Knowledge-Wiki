@@ -1,0 +1,490 @@
+[
+  {
+    "chunk_id": "chk_e1c6bb074e90",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 0,
+    "text": "关于印发《陕西省建设工程涉及\n文物保护单位行政许可事项审核审批工作规程（试行）》的通知\n陕文物发〔2021〕15号\n各设区市文物局、杨凌示范区文物局、韩城市文物局、局直属单位：\n为规范我省建设工程涉及文物保护单位行政许可事项审核审批工作，促进文化遗产保护管理，根据《中华人民共和国文物保护法》、《陕西省文物保护条例》等相关规定，结合我省实际，我局制定了《陕西省建设工程涉及文物保护单位行政许可事项审核审批工作规程（试行）》，现印发你们，请遵照执行。执行中如有意见，请及时反馈我局。\n该规程自本通知发布之日起执行。\n陕西省文物局\n2021年1月27日\n陕西省建设工程涉及文物保护单位\n行政许可事项审核审批工作规程（试行）\n一、审核审批事项",
+    "location": {
+      "paragraph": 1,
+      "paragraph_end": 11,
+      "char_start": 0,
+      "char_end": 328
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_cb69f0d17578",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 1,
+    "text": "第一条 陕西省建设工程涉及文物保护单位行政许可事项是指陕西省境内拟建设工程涉及文物保护单位保护范围、建设控制地带及其文物遗存的相关行政许可事项。",
+    "location": {
+      "paragraph": 12,
+      "provision_number": "第一条",
+      "char_start": 330,
+      "char_end": 402
+    },
+    "provision_number": "第一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_16c83f5d3626",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 2,
+    "text": "第二条 建设工程选址，应当尽可能避开文物保护单位；因特殊情况不能避开的，按照建设工程涉及文物保护单位的级别和程度、范围，履行相应行政许可事项。",
+    "location": {
+      "paragraph": 13,
+      "provision_number": "第二条",
+      "char_start": 404,
+      "char_end": 475
+    },
+    "provision_number": "第二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d67b111c3bc2",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 3,
+    "text": "第三条 陕西省建设工程涉及文物保护单位保护范围、建设控制地带及其文物遗存的相关行政许可事项审核审批工作，主要审核建设工程选址、建设工程作业、建设工程设计方案，审批文物原址保护措施。",
+    "location": {
+      "paragraph": 14,
+      "provision_number": "第三条",
+      "char_start": 477,
+      "char_end": 567
+    },
+    "provision_number": "第三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0046d0538dc7",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 4,
+    "text": "第四条 全国重点文物保护单位保护范围内其他建设工程或者爆破、钻探、挖掘等作业相关行政许可事项，由国家文物局审核同意后，经当地政府逐级报陕西省人民政府批准；建设控制地带内建设工程设计方案相关行政许可事项，经国家文物局审核同意后，报城乡建设规划部门批准；原址保护措施行政许可事项由国家文物局审批。",
+    "location": {
+      "paragraph": 15,
+      "provision_number": "第四条",
+      "char_start": 569,
+      "char_end": 715
+    },
+    "provision_number": "第四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_cae0bc247092",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 5,
+    "text": "第五条 陕西省省级文物保护单位保护范围内其他建设工程或者爆破、钻探、挖掘等作业相关行政许可事项，由国家文物局审核同意后，经当地政府逐级报陕西省人民政府批准；建设控制地带内建设工程设计方案相关行政许可事项，经陕西省文物局审核同意后，报城乡建设规划部门批准；原址保护措施行政许可事项由陕西省文物局审批。",
+    "location": {
+      "paragraph": 16,
+      "provision_number": "第五条",
+      "char_start": 717,
+      "char_end": 866
+    },
+    "provision_number": "第五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2f2e4b9f1a13",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 6,
+    "text": "第六条 陕西省市、县（区）级文物保护单位保护范围内其他建设工程或者爆破、钻探、挖掘等作业相关行政许可事项，由上一级文物行政部门审核同意后，报核定公布该文物保护单位的人民政府批准；建设控制地带内建设工程设计方案相关行政许可事项，经相应级别的文物行政部门审核同意后，报城乡建设规划部门批准；原址保护措施行政许可事项由相应级别的文物行政部门审批。\n二、审核审批程序",
+    "location": {
+      "paragraph": 17,
+      "paragraph_end": 18,
+      "provision_number": "第六条",
+      "char_start": 868,
+      "char_end": 1048
+    },
+    "provision_number": "第六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_69de13a8d91e",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 7,
+    "text": "第七条 文物保护单位的保护范围内不得进行其他建设工程或者爆破、钻探、挖掘等作业。但是，因特殊情况需要在文物保护单位的保护范围内进行其他建设工程或者爆破、钻探、挖掘等作业的，必须保证文物保护单位的安全，并履行保护范围内其他建设工程或者爆破、钻探、挖掘等作业相关行政许可事项审核审批手续。",
+    "location": {
+      "paragraph": 19,
+      "provision_number": "第七条",
+      "char_start": 1050,
+      "char_end": 1192
+    },
+    "provision_number": "第七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_af34c1bb3087",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 8,
+    "text": "第八条 拟在文物保护单位的建设控制地带内进行建设工程的，拟建工程必须与文物保护单位环境风貌相协调，并履行文物保护单位建设控制地带内建设工程设计方案相关行政许可事项审核审批手续。",
+    "location": {
+      "paragraph": 20,
+      "provision_number": "第八条",
+      "char_start": 1194,
+      "char_end": 1282
+    },
+    "provision_number": "第八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_33d0dd3c23a6",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 9,
+    "text": "第九条 建设工程应当尽可能避开文物保护单位本体和文物保护区划内的文物遗存。因特殊情况不能避开的，应于建设工程选址批准后，开工建设前，履行文物保护单位原址保护措施行政许可事项审批手续。",
+    "location": {
+      "paragraph": 21,
+      "provision_number": "第九条",
+      "char_start": 1284,
+      "char_end": 1375
+    },
+    "provision_number": "第九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_442d1a105bcf",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 10,
+    "text": "第十条 铁路、公路、水利、能源等大型基本建设工程需经省文物局选址审批后，涉及文物保护单位行政许可事项的，另行报批。",
+    "location": {
+      "paragraph": 22,
+      "provision_number": "第十条",
+      "char_start": 1377,
+      "char_end": 1434
+    },
+    "provision_number": "第十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3c8e5664ed12",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 11,
+    "text": "第十一条 陕西省建设工程涉及文物保护单位行政许可事项由项目建设单位向当地文物行政部门逐级报审。跨市域建设工程涉及的许可事项可由项目建设单位直接向省级文物行政部门申请，跨县（区）域建设工程涉及的许可事项可由项目建设单位直接向市级文物行政部门申请。",
+    "location": {
+      "paragraph": 23,
+      "provision_number": "第十一条",
+      "char_start": 1436,
+      "char_end": 1558
+    },
+    "provision_number": "第十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_22124925125d",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 12,
+    "text": "第十二条 项目建设单位需按照行政许可事项报审要求准备材料，通过陕西政务服务网或行政审批服务中心申请并统一受理（尚未建立政务服务系统的，按照原程序申请）。",
+    "location": {
+      "paragraph": 24,
+      "provision_number": "第十二条",
+      "char_start": 1560,
+      "char_end": 1636
+    },
+    "provision_number": "第十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f7dd85b180b5",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 13,
+    "text": "第十三条 除另行规定外，建设工程涉及文物保护单位行政许可事项按照法定时限随报随审，审核时限不包含征求意见、专家咨询、现场勘察、现场核实等特殊环节时间。",
+    "location": {
+      "paragraph": 25,
+      "provision_number": "第十三条",
+      "char_start": 1638,
+      "char_end": 1713
+    },
+    "provision_number": "第十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f0c840c1498f",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 14,
+    "text": "第十四条 经文物行政部门审核原则同意并提出意见的项目,项目建设单位应按意见修改完善后,再行报政府或城乡建设规划部门批准。",
+    "location": {
+      "paragraph": 26,
+      "provision_number": "第十四条",
+      "char_start": 1715,
+      "char_end": 1775
+    },
+    "provision_number": "第十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_c08120b6cc22",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 15,
+    "text": "第十五条 对通过事中事后监管能够纠正且不会产生严重后果的许可事项审核施行告知承诺制。\n三、报审材料",
+    "location": {
+      "paragraph": 27,
+      "paragraph_end": 28,
+      "provision_number": "第十五条",
+      "char_start": 1777,
+      "char_end": 1827
+    },
+    "provision_number": "第十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5968b574f5ef",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 16,
+    "text": "第十六条 文物保护单位保护范围内其他建设工程或者爆破、钻探、挖掘等作业相关行政许可事项审核材料包括：申请文件、建设工程的规划和设计方案（包含文物保护措施）、文物影响评估报告、考古勘探工作报告和考古发掘成果报告等。",
+    "location": {
+      "paragraph": 29,
+      "provision_number": "第十六条",
+      "char_start": 1829,
+      "char_end": 1935
+    },
+    "provision_number": "第十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5f93dae5eec7",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 17,
+    "text": "第十七条 文物保护单位建设控制地带内建设工程设计方案相关行政许可事项审核材料包括：申请文件、建设工程的规划和设计方案（包含文物保护措施）、文物影响评估报告、考古勘探工作报告和考古发掘成果报告等。",
+    "location": {
+      "paragraph": 30,
+      "provision_number": "第十七条",
+      "char_start": 1937,
+      "char_end": 2034
+    },
+    "provision_number": "第十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_907c540c58ad",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 18,
+    "text": "第十八条 文物保护单位原址保护措施行政许可事项审批材料包括：申请文件、建设工程选址批准文件、文物保护方案、文物影响评估报告等。",
+    "location": {
+      "paragraph": 31,
+      "provision_number": "第十八条",
+      "char_start": 2036,
+      "char_end": 2099
+    },
+    "provision_number": "第十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_14ec8bf29627",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 19,
+    "text": "第十九条 申请文件内容包括：建设单位名称及法人登记证明；建设工程名称、地点、规模；文物保护单位名称；保护措施名称、主要内容；建设项目无法避让文物保护单位的理由。上报文件中应附有明确同意意见。",
+    "location": {
+      "paragraph": 32,
+      "provision_number": "第十九条",
+      "char_start": 2101,
+      "char_end": 2196
+    },
+    "provision_number": "第十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_ffecaf10bd4a",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 20,
+    "text": "第二十条 建设工程的规划和设计方案由项目建设单位自行编制，内容包括：1/500或者1/2000现状地形图（标出工程范围边界、工程涉及的文物保护单位保护范围和建设控制地带的范围边界），相关工程的总平面图、平面、立面、剖面图，以及为避让文物保护单位所进行的方案比选、为保护文物安全和环境所采取的文物保护措施等。",
+    "location": {
+      "paragraph": 33,
+      "provision_number": "第二十条",
+      "char_start": 2198,
+      "char_end": 2351
+    },
+    "provision_number": "第二十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_50ffdff68dd2",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 21,
+    "text": "第二十一条 文物保护方案由项目建设单位委托具有专业业务能力的单位编制，内容包括：为保护文物安全及历史、自然环境所采用的相关措施，使用文字、图纸等方式具体说明，并附有专家论证意见。",
+    "location": {
+      "paragraph": 34,
+      "provision_number": "第二十一条",
+      "char_start": 2353,
+      "char_end": 2442
+    },
+    "provision_number": "第二十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b73a44ed217b",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 22,
+    "text": "第二十二条 文物影响评估报告由项目建设单位委托具有专业业务能力的单位编制，内容包括：依据已掌握的资料，分析评估建设项目及工程涉及影响区域对文物可能产生的破坏或影响，对项目选址及设计方案的初步建议。",
+    "location": {
+      "paragraph": 35,
+      "provision_number": "第二十二条",
+      "char_start": 2444,
+      "char_end": 2542
+    },
+    "provision_number": "第二十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a1bb92fcfdde",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 23,
+    "text": "第二十三条 考古勘探工作报告和考古发掘成果报告由具备资质的专业单位提供。",
+    "location": {
+      "paragraph": 36,
+      "provision_number": "第二十三条",
+      "char_start": 2544,
+      "char_end": 2580
+    },
+    "provision_number": "第二十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6c9fb8e772fb",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 24,
+    "text": "第二十四条 申请材料内容不齐全、不真实、前后矛盾或不符合法定形式的，审核审批部门一次性告知需要补正内容，申请人补正申请材料。",
+    "location": {
+      "paragraph": 37,
+      "provision_number": "第二十四条",
+      "char_start": 2582,
+      "char_end": 2644
+    },
+    "provision_number": "第二十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_86fb662431e5",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 25,
+    "text": "第二十五条 本规程由陕西省文物局负责解释。",
+    "location": {
+      "paragraph": 38,
+      "provision_number": "第二十五条",
+      "char_start": 2646,
+      "char_end": 2667
+    },
+    "provision_number": "第二十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a9db8d10d147",
+    "source_id": "src_7900466ebef7",
+    "ordinal": 26,
+    "text": "第二十六条 本规程自公布之日起试行。",
+    "location": {
+      "paragraph": 39,
+      "provision_number": "第二十六条",
+      "char_start": 2669,
+      "char_end": 2687
+    },
+    "provision_number": "第二十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  }
+]
