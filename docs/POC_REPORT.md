@@ -52,12 +52,12 @@
 
 前序审计确认的 6 项缺陷已在当前共享工作区完成修复，并补齐对应自动化回归测试：
 
-1. **法条查询 tuple 解包与法规身份隔离**：修复 `build_query_anchor` 中 `_match_titles_to_sources` 返回三元组的解包逻辑，消除显式中文法规+条号查询的 `TypeError`；同时按法规身份与版本标记隔离同名核心法规及不同法规的相同条号，避免跨法规误匹配（回归测试：`tests/qa/test_query_anchor_regressions.py`）。
+1. **法条查询 tuple 解包与法规身份隔离**：修复 `src/qa/grounding.py` / `src/qa/retrieval.py` 中查询锚点（`build_query_anchor` / `evidence_matches_anchor`）的 tuple 解包处理，消除显式中文法规+条号查询触发的 `TypeError`；同时按 `source_ids` 与 `_source_identity` 隔离同名核心法规的不同版本及不同法规的相同条号，避免跨法规或跨版本误匹配（回归测试：`tests/qa/test_query_anchor_regressions.py`）。
 2. **源快照发布前完整性核对**：在投影加载（`load_corpus`）与发布前核对原件哈希、分块偏移/覆盖及 `provision_number`、`location.provision_number`、`location.paragraph`/`paragraph_end`，拦截错标或篡改快照并抛出 `ProjectionFailure` 拒绝发布（回归测试：`tests/backend/test_source_snapshot_integrity.py`）。
 3. **倒置有效日期拒绝与坏记录恢复**：在 `SourceMetadata`、`Validity` 及本地导入/上传/URL 入口校验并拒绝倒置或相等有效日期（`effective_from >= effective_to`，返回 HTTP `422` `ImportFailure`），不落盘也不污染后续导入；同时支持以相同原件（同 SHA-256）携带更正日期重新上传修复历史坏记录（回归测试：`tests/backend/test_effective_date_validation.py`）。
 4. **同步状态与 active index 发布一致性**：修复状态持久化写入失败时的发布一致性，写入失败抛出 `SyncFailure` 并回滚 `active.json` 指针、保留上一可用索引（首次发布失败则不留脏指针），并标记失败状态与 `last_failed_target_revision` 支持重试（回归测试：`tests/backend/test_sync_state_publication_consistency.py`）。
 5. **混合回答摘要不泄漏无依据 claim**：当回答同时包含有依据与无依据声明时，保留逐条声明的 `supported=False` / `evidence=[]` / `confidence="insufficient_evidence"` 标记并附带 `unsupported_claim` 提示，同时重写 `answer` 摘要使其仅保留有依据声明内容，输出 `status="answered_with_caveats"` 且 `validity_notice="insufficient_evidence"`（回归测试：`tests/qa/test_partial_answer_grounding.py`）。
-6. **评分器反义摘录与位置匹配修复**：`match_expected_evidence` / `_excerpt_matches` / `_location_matches` 拒绝反义摘录（如“应当”与“无需”）、纯条号标签、数字不符、不相交字符区间以及以极小偏移（如 `0..2`）替代 `paragraph` 的伪匹配，并正确归类 `citation_error` / `retrieval_miss`（回归测试：`tests/qa/test_expected_evidence_matching_regressions.py`）。
+6. **评分器反义摘录与位置匹配修复**：`match_expected_evidence` / `_excerpt_matches` / `_location_match` 拒绝反义摘录（如“应当”与“无需”）、纯条号标签、数字不符、不相交字符区间以及以极小偏移（如 `0..2`）替代 `paragraph` 的伪匹配，并正确归类 `citation_error` / `retrieval_miss`（回归测试：`tests/qa/test_expected_evidence_matching_regressions.py`）。
 
 ## 5. 当前限制与未完成项
 
