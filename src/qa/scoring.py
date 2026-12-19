@@ -9,6 +9,7 @@ with a configured model, and the judge mode/model is recorded in the report.
 from __future__ import annotations
 
 import json
+import math
 import re
 import unicodedata
 from dataclasses import dataclass, field
@@ -95,7 +96,194 @@ def _title_match(expected: str | None, actual: Evidence) -> bool:
     return False
 
 
+_CJK_NUMERAL_CHARS = frozenset("零〇○一二两三四五六七八九十百千万亿")
+_NUMBER_SEPARATORS = ".,:/-"
+_KEEP_MATCH_SYMBOLS = frozenset("%‰¥$€£")
+_EN_NEGATIONS = frozenset(
+    {"not", "no", "non", "never", "without", "nor", "neither", "none", "nothing", "cannot"}
+)
+_ZH_NEGATION_SUFFIXES: tuple[str, ...] = (
+    "不得",
+    "不可",
+    "不能",
+    "不应",
+    "不该",
+    "不必",
+    "不需",
+    "无需",
+    "无须",
+    "不准",
+    "不许",
+    "不予",
+    "未予",
+    "未曾",
+    "没有",
+    "并非",
+    "并未",
+    "禁止",
+    "严禁",
+    "免予",
+    "免除",
+    "不存在",
+    "不",
+    "没",
+    "未",
+    "无",
+    "非",
+    "勿",
+    "莫",
+    "别",
+    "免",
+)
+_EN_CONTRACTIONS: tuple[tuple[str, str], ...] = (
+    ("can't", "can not"),
+    ("won't", "will not"),
+    ("shan't", "shall not"),
+    ("don't", "do not"),
+    ("doesn't", "does not"),
+    ("didn't", "did not"),
+    ("isn't", "is not"),
+    ("aren't", "are not"),
+    ("wasn't", "was not"),
+    ("weren't", "were not"),
+    ("hasn't", "has not"),
+    ("haven't", "have not"),
+    ("hadn't", "had not"),
+    ("shouldn't", "should not"),
+    ("wouldn't", "would not"),
+    ("couldn't", "could not"),
+    ("mustn't", "must not"),
+    ("needn't", "need not"),
+    ("mightn't", "might not"),
+    ("oughtn't", "ought not"),
+    ("cannot", "can not"),
+)
+
+
+def _is_ascii_alnum(ch: str) -> bool:
+    return bool(ch) and ch.isascii() and ch.isalnum()
+
+
+def _expand_english_contractions(text: str) -> str:
+    for contraction, expansion in _EN_CONTRACTIONS:
+        text = re.sub(rf"\b{re.escape(contraction)}\b", expansion, text)
+    return text
+
+
+def _between_digits(text: str, index: int) -> bool:
+    if index <= 0 or index + 1 >= len(text):
+        return False
+    return text[index - 1].isdigit() and text[index + 1].isdigit()
+
+
+def _semantic_norm(value: str | None) -> str:
+    """Normalize text for conservative verbatim excerpt matching.
+
+    Whitespace, punctuation, full/half-width forms and casing are ignored, and
+    common English contractions are expanded, but semantically meaningful
+    boundaries are preserved: decimal points and numeric separators inside
+    numbers, percent/currency symbols, and word boundaries between Latin
+    tokens.  This prevents "1.5万元" from collapsing into "15万元", "20%" into
+    a slice of "120%", or "do not submit" into "submit".
+    """
+    if not value:
+        return ""
+    text = unicodedata.normalize("NFKC", str(value)).lower()
+    text = text.replace("\u2019", "'").replace("\u2018", "'")
+    text = _expand_english_contractions(text)
+    # Thousands separators inside numbers are pure formatting.
+    text = re.sub(r"(?<=\d),(?=\d{3}(?:,|\D|$))", "", text)
+    out: list[str] = []
+    dropped = False
+    for index, ch in enumerate(text):
+        keep = ch.isalnum() or ch in _KEEP_MATCH_SYMBOLS or (
+            ch in _NUMBER_SEPARATORS and _between_digits(text, index)
+        )
+        if not keep:
+            dropped = True
+            continue
+        if out and dropped and _is_ascii_alnum(out[-1]) and _is_ascii_alnum(ch):
+            out.append(" ")
+        out.append(ch)
+        dropped = False
+    return "".join(out)
+
+
+def _starts_number(text: str) -> bool:
+    return bool(text) and (text[0].isdigit() or text[0] in _CJK_NUMERAL_CHARS)
+
+
+def _ends_number(text: str) -> bool:
+    if not text:
+        return False
+    last = text[-1]
+    return last.isdigit() or last in _CJK_NUMERAL_CHARS
+
+
+def _boundaries_ok(hay: str, needle: str, start: int) -> bool:
+    """Check that a needle occurrence is not altered by adjacent context."""
+    end = start + len(needle)
+    first = needle[0]
+    last = needle[-1]
+    # Left boundary: do not match inside a larger word or number.
+    if start > 0:
+        prev = hay[start - 1]
+        if _is_ascii_alnum(first) and _is_ascii_alnum(prev):
+            return False
+        if first.isdigit() and (prev.isdigit() or prev in _NUMBER_SEPARATORS):
+            return False
+        if first in _CJK_NUMERAL_CHARS and prev in _CJK_NUMERAL_CHARS:
+            return False
+        # Negation immediately attached before the matched text (Chinese).
+        prefix = hay[:start]
+        if any(prefix.endswith(marker) for marker in _ZH_NEGATION_SUFFIXES):
+            if not any(needle.startswith(marker) for marker in _ZH_NEGATION_SUFFIXES):
+                return False
+        # Negation word immediately before the matched text (English).
+        if needle[0].isascii() and needle[0].isalpha():
+            words = prefix.rstrip().split()
+            if words and words[-1] in _EN_NEGATIONS:
+                return False
+    # Right boundary: do not truncate a larger number or word.
+    if end < len(hay):
+        nxt = hay[end]
+        if _is_ascii_alnum(last) and _is_ascii_alnum(nxt):
+            return False
+        if last.isdigit() and (
+            nxt.isdigit() or nxt in _NUMBER_SEPARATORS or nxt in _CJK_NUMERAL_CHARS
+        ):
+            return False
+        if last in _CJK_NUMERAL_CHARS and (nxt.isdigit() or nxt in _CJK_NUMERAL_CHARS):
+            return False
+        if last in "%‰" and nxt.isdigit():
+            return False
+    return True
+
+
+def _semantic_contains(needle: str, hay: str) -> bool:
+    """True when needle occurs verbatim in hay at intact semantic boundaries."""
+    if not needle:
+        return False
+    if not hay:
+        return False
+    start = 0
+    while True:
+        index = hay.find(needle, start)
+        if index < 0:
+            return False
+        if _boundaries_ok(hay, needle, index):
+            return True
+        start = index + 1
+
+
 _GRANULAR_LOCATION_KEYS = ("page", "page_number", "heading", "section", "paragraph")
+_LOCATION_ALIASES: dict[str, tuple[str, ...]] = {
+    "page": ("page", "page_number"),
+    "page_number": ("page", "page_number"),
+    "heading": ("heading",),
+    "section": ("section",),
+    "paragraph": ("paragraph",),
+}
 _RAW_PROVISION_PREFIX_RE = re.compile(
     r"^(?:第\s*[0-9０-９零〇○一二两三四五六七八九十百千万]+\s*条"
     r"(?:\s*之\s*[0-9０-９零〇○一二两三四五六七八九十百千万]+)?"
@@ -125,23 +313,46 @@ def _offset_range(location: dict[str, Any]) -> tuple[int, int] | None:
 
 
 def _offset_provenance_ok(actual: Evidence, location: dict[str, Any]) -> bool:
-    """Whether actual carries a self-consistent character-offset location.
+    """Whether actual carries chunk offsets that credibly point at its excerpt.
 
     Used only to allow a different location granularity (e.g. a vector
-    baseline chunk carrying char offsets for an expected page/heading).  Tiny
-    or inconsistent ranges (e.g. 0-2 for an excerpt of 7 characters) are not
-    credible provenance and cannot stand in for a missing expected locator.
+    baseline chunk carrying chunk_index + char offsets for an expected
+    page/heading).  It requires chunk provenance AND a character span that
+    tightly covers the non-empty excerpt text: an arbitrary or tiny range
+    (e.g. 0-2, or 0-99 for a 9-character excerpt) is not credible provenance
+    and cannot stand in for a missing expected locator.
     """
     rng = _offset_range(location)
     if rng is None:
         return False
-    length = rng[1] - rng[0]
-    if length < 4:
+    span = rng[1] - rng[0]
+    if span < 4:
         return False
-    excerpt_norm = _norm_text(actual.excerpt or "")
-    if excerpt_norm and length + 2 < len(excerpt_norm):
+    has_chunk_provenance = (
+        _loc_int(location.get("chunk_index")) is not None
+        or bool(str(actual.chunk_id or "").strip())
+    )
+    if not has_chunk_provenance:
+        return False
+    excerpt_len = len(unicodedata.normalize("NFKC", actual.excerpt or "").strip())
+    if excerpt_len < 4:
+        return False
+    tolerance = max(1, math.ceil(0.1 * excerpt_len))
+    if span < excerpt_len or span - excerpt_len > tolerance:
         return False
     return True
+
+
+def _loc_present(value: Any) -> bool:
+    return value is not None and (not isinstance(value, str) or value.strip() != "")
+
+
+def _loc_value_equal(expected_value: Any, actual_value: Any) -> bool:
+    exp_int = _loc_int(expected_value)
+    act_int = _loc_int(actual_value)
+    if exp_int is not None and act_int is not None:
+        return exp_int == act_int
+    return str(expected_value).strip() == str(actual_value).strip()
 
 
 def _location_match(expected: dict[str, Any], actual: Evidence) -> bool:
@@ -149,30 +360,36 @@ def _location_match(expected: dict[str, Any], actual: Evidence) -> bool:
         return False
     location = actual.location or {}
     actual_location_present = any(
-        value not in (None, "") and str(value).strip() != ""
-        for value in location.values()
+        _loc_present(value) for value in location.values()
     )
     granular_expected = {
         key: expected.get(key)
         for key in _GRANULAR_LOCATION_KEYS
-        if expected.get(key) not in (None, "") and str(expected.get(key)).strip() != ""
+        if _loc_present(expected.get(key))
     }
-    exp_has_start = expected.get("char_start") not in (None, "") and str(expected.get("char_start")).strip() != ""
-    exp_has_end = expected.get("char_end") not in (None, "") and str(expected.get("char_end")).strip() != ""
+    exp_has_start = _loc_present(expected.get("char_start"))
+    exp_has_end = _loc_present(expected.get("char_end"))
 
     if granular_expected or exp_has_start or exp_has_end:
         missing_granular = False
         for key, expected_value in granular_expected.items():
-            actual_value = location.get(key)
-            if actual_value is None or str(actual_value).strip() == "":
+            aliases = _LOCATION_ALIASES.get(key, (key,))
+            alias_values = [
+                location.get(alias)
+                for alias in aliases
+                if _loc_present(location.get(alias))
+            ]
+            if not alias_values:
                 missing_granular = True
                 continue
-            if str(expected_value).strip() != str(actual_value).strip():
+            # Any present alias (page/page_number) that contradicts the
+            # expected locator is disqualifying.
+            if not all(_loc_value_equal(expected_value, value) for value in alias_values):
                 return False
         if missing_granular:
-            # A different granularity is acceptable only with credible,
-            # complete character-offset provenance (e.g. vector baseline
-            # chunks); otherwise the expected locator is unverified.
+            # A different granularity is acceptable only for a chunk citation
+            # whose own offsets credibly cover its excerpt; otherwise the
+            # expected locator is unverified.
             if not _offset_provenance_ok(actual, location):
                 return False
 
@@ -203,60 +420,86 @@ def _location_match(expected: dict[str, Any], actual: Evidence) -> bool:
 
     description = expected.get("description")
     if description and actual.excerpt:
-        return _norm_text(str(description)) in _norm_text(actual.excerpt)
+        return _semantic_contains(
+            _semantic_norm(str(description)), _semantic_norm(actual.excerpt)
+        )
     return False
 
 
+def _provision_key(value: str | None) -> str:
+    if not value or not str(value).strip():
+        return ""
+    from .grounding import canonical_provision_number
+
+    text = unicodedata.normalize("NFKC", str(value)).strip()
+    return canonical_provision_number(text) or _norm_provision(text)
+
+
 def _split_provision_prefix(raw: str | None) -> tuple[str | None, str]:
+    """Split a leading article label from raw text, returning (key, remainder)."""
     text = unicodedata.normalize("NFKC", str(raw or "")).strip()
     if not text:
         return None, ""
     match = _RAW_PROVISION_PREFIX_RE.match(text)
     if not match:
-        return None, _norm_text(text)
-    from .grounding import canonical_provision_number
-
+        return None, text
     prefix = match.group(0)
-    key = canonical_provision_number(prefix) or _norm_text(prefix)
-    return key, _norm_text(text[match.end():])
+    key = _provision_key(prefix) or _norm_text(prefix)
+    return key, text[match.end():]
 
 
-def _excerpt_matches(expected: str | None, actual: str | None) -> bool:
+def _excerpt_matches(
+    expected: str | None,
+    actual: str | None,
+    *,
+    expected_provision: str | None = None,
+    actual_provision: str | None = None,
+) -> bool:
     """Match an expected excerpt against actual evidence text.
 
-    Deliberately strict: normalized containment (allowing punctuation,
-    whitespace and full/half-width differences, a longer chunk containing the
-    expected excerpt, or an omitted leading provision label) is required.
-    Fuzzy token overlap is NOT used, because it would rate antonyms
-    (应当/无需), different numbers (十五/三十) or a bare "第三条" label as a
-    full match.
+    Deliberately strict and verbatim-only: whitespace, punctuation, casing and
+    full/half-width differences are tolerated, and the actual excerpt (a longer
+    chunk, or one without the leading provision label) may contain the whole
+    expected excerpt.  Fuzzy overlap is NOT used, and a lexical substring hit
+    is rejected when it sits inside a negated phrase ("允许转让" in
+    "不允许转让"), a different number or unit ("十日内" in "三十日内",
+    "1.5万元" vs "15万元", "20%" in "120%"), or a different/contradictory
+    provision label ("第三条 ..." embedded under "第十条 ...").
     """
     if not expected or not str(expected).strip():
         return True
-    act = _norm_text(actual)
-    if not act:
+    raw_actual = unicodedata.normalize("NFKC", str(actual or "")).strip()
+    if not raw_actual:
         return False
-    exp = _norm_text(expected)
-    if not exp:
-        return False
-    if exp == act or exp in act:
-        return True
-    exp_prefix, exp_body = _split_provision_prefix(expected)
-    act_prefix, act_body = _split_provision_prefix(actual)
+
+    exp_prefix, exp_remainder = _split_provision_prefix(expected)
+    act_prefix, act_remainder = _split_provision_prefix(actual)
+
+    # Provision labels, when present on both sides, must agree.
     if exp_prefix and act_prefix and exp_prefix != act_prefix:
         return False
-    if exp_body and act_body:
-        if exp_body == act_body:
+    exp_prov_key = _provision_key(expected_provision)
+    act_prov_key = _provision_key(actual_provision)
+    # An actual excerpt whose own leading label contradicts the expected or
+    # cited provision number is not the cited text.
+    if act_prefix and exp_prov_key and act_prefix != exp_prov_key:
+        return False
+    if act_prefix and act_prov_key and act_prefix != act_prov_key:
+        return False
+
+    body_exp = _semantic_norm(exp_remainder if exp_prefix else expected)
+    body_act = _semantic_norm(act_remainder if act_prefix else actual)
+    if not body_exp:
+        # Bare provision label: matches only a bare/equal label, never a
+        # substantive excerpt.
+        if exp_prefix and act_prefix:
+            return not body_act
+        if exp_prefix and not body_act:
             return True
-        if exp_body in act_body:
-            return True
-    # Expected may carry a leading provision label that the actual excerpt
-    # omits; compare the substantive bodies.
-    if exp_body and exp_body == act:
-        return True
-    if act_body and act_body == exp:
-        return True
-    return False
+        return False
+    if not body_act:
+        return False
+    return _semantic_contains(body_exp, body_act)
 
 
 def match_expected_evidence(
@@ -293,20 +536,29 @@ def match_expected_evidence(
     url_match = bool(expected_url and actual_url and expected_url == actual_url)
     provision_match = bool(
         provision_expected
-        and _norm_provision(expected.provision_number)
-        == _norm_provision(actual.provision_number)
+        and _provision_key(expected.provision_number)
+        == _provision_key(actual.provision_number)
     )
     title_match = _title_match(expected_title or None, actual)
     location_match = _location_match(expected.location or {}, actual)
-    excerpt_match = _excerpt_matches(expected.excerpt, actual.excerpt)
+    excerpt_match = _excerpt_matches(
+        expected.excerpt,
+        actual.excerpt,
+        expected_provision=expected.provision_number,
+        actual_provision=actual.provision_number,
+    )
 
-    # Any explicit contradiction in source identity is disqualifying even when
-    # the provision, page or excerpt text happens to be identical.
-    if expected_source_id and actual_source_id and not source_id_match:
+    # Every specified identity field must be present and agree; a missing
+    # source id / official URL on the actual evidence is unverified identity,
+    # not a match.  Explicit contradictions are likewise disqualifying even
+    # when the provision, page or excerpt text happens to be identical.
+    if expected_source_id and not source_id_match:
         return 0.0
-    if expected_url and actual_url and not url_match:
+    if expected_url and not url_match:
         return 0.0
     actual_title_present = bool(actual.regulation_name or actual.source_title)
+    if expected_title and not actual_title_present:
+        return 0.0
     if expected_title and actual_title_present and not title_match:
         return 0.0
 

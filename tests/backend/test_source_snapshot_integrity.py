@@ -17,6 +17,7 @@ from fastapi.testclient import TestClient
 
 from okw_backend_test_helpers import (
     make_docx,
+    make_docx_with_soft_breaks,
     make_pdf,
     make_scanned_pdf,
     make_settings,
@@ -352,6 +353,30 @@ def _mutate_chunk_paragraph_end_wrong(ws: Path, settings, sid: str) -> None:
     _write_json(path, chunks)
 
 
+def _mutate_chunk_line_start_wrong(ws: Path, settings, sid: str) -> None:
+    path = settings.sources_path / sid / "chunks.json"
+    chunks = _read_json(path)
+    chunk = _chunk_with_provision(chunks, "Article 2")
+    chunk["location"]["line_start"] = 1
+    _write_json(path, chunks)
+
+
+def _mutate_chunk_line_end_exceeds_record(ws: Path, settings, sid: str) -> None:
+    path = settings.sources_path / sid / "chunks.json"
+    chunks = _read_json(path)
+    chunk = _chunk_with_provision(chunks, "Article 2")
+    chunk["location"]["line_end"] = 999
+    _write_json(path, chunks)
+
+
+def _mutate_chunk_provision_type(ws: Path, settings, sid: str) -> None:
+    path = settings.sources_path / sid / "chunks.json"
+    chunks = _read_json(path)
+    chunk = _chunk_with_provision(chunks, "Article 2")
+    chunk["provision_number"] = 2
+    _write_json(path, chunks)
+
+
 def test_chunk_label_mutations_are_rejected(tmp_path):
     cases = [
         (_mutate_chunk_provision_top_only, "conflicts with"),
@@ -361,6 +386,9 @@ def test_chunk_label_mutations_are_rejected(tmp_path):
         (_mutate_chunk_paragraph_out_of_range, "location.paragraph 999 is out of range"),
         (_mutate_chunk_paragraph_wrong_valid, "is not located at location.paragraph"),
         (_mutate_chunk_paragraph_end_wrong, "location.paragraph_end 25 is out of range"),
+        (_mutate_chunk_line_start_wrong, "precedes provision record 'Article 2' line_start"),
+        (_mutate_chunk_line_end_exceeds_record, "exceeds provision record 'Article 2' line_end"),
+        (_mutate_chunk_provision_type, "provision_number must be a string"),
     ]
     for mutator, fragment in cases:
         case_dir = tmp_path / mutator.__name__
@@ -372,6 +400,224 @@ def test_chunk_label_mutations_are_rejected(tmp_path):
         message = str(exc_info.value)
         assert "integrity validation" in message
         assert fragment in message, (mutator.__name__, message)
+
+
+def test_pdf_chunk_page_mutations_are_rejected(tmp_path):
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "data").mkdir()
+    settings = make_settings(workspace)
+    pdf_path = make_pdf(
+        workspace / "docs" / "three_pages.pdf",
+        pages=[
+            "Regulation\nArticle 1 First page.",
+            "Article 2 Second page.",
+            "Article 3 Third page.",
+        ],
+    )
+    job = SourceService(settings).import_local_file(pdf_path, {"title": "Three Page PDF Reg"})
+    assert job.status == "parsed" and job.parse_status == "ok"
+    sid = job.source_id
+    assert sid
+    load_corpus(settings)
+
+    chunks_path = settings.sources_path / sid / "chunks.json"
+    valid_chunks = _read_json(chunks_path)
+    article2 = _chunk_with_provision(valid_chunks, "Article 2")
+    article2_index = valid_chunks.index(article2)
+    assert article2["location"]["page"] == 2
+
+    cases = [
+        (
+            lambda chunks: chunks[article2_index]["location"].__setitem__("page", 999),
+            "location.page 999 is out of range for the referenced source text (3 pages)",
+        ),
+        (
+            lambda chunks: chunks[article2_index]["location"].__setitem__("page", 3),
+            "conflicts with provision record 'Article 2' page 2",
+        ),
+        (
+            lambda chunks: chunks[article2_index]["location"].__setitem__("page", 1),
+            "precedes provision record 'Article 2' page 2",
+        ),
+        (
+            lambda chunks: chunks[article2_index]["location"].__setitem__("page_end", 1),
+            "location.page_end 1 precedes location.page 2",
+        ),
+        (
+            lambda chunks: chunks[0]["location"].__setitem__("page_end", 99),
+            "location.page_end 99 is out of range",
+        ),
+        (
+            lambda chunks: chunks[article2_index]["location"].__setitem__("page", "2"),
+            "location.page must be an integer",
+        ),
+    ]
+    for mutate, fragment in cases:
+        chunks = json.loads(json.dumps(valid_chunks, ensure_ascii=False))
+        mutate(chunks)
+        _write_json(chunks_path, chunks)
+        with pytest.raises(ProjectionFailure) as exc_info:
+            load_corpus(settings)
+        message = str(exc_info.value)
+        assert "integrity validation" in message
+        assert fragment in message, (fragment, message)
+    _write_json(chunks_path, valid_chunks)
+    load_corpus(settings)
+
+
+def test_provision_record_tampering_is_rejected(tmp_path):
+    cases = [
+        (
+            lambda records: records[1]["location"].__setitem__("provision_number", "Article 9"),
+            "location.provision_number 'Article 9' conflicts with its number",
+        ),
+        (
+            lambda records: records[1].__setitem__("number", "Article 9"),
+            "location.provision_number 'Article 2' conflicts with its number",
+        ),
+        (
+            lambda records: records[1]["location"].__setitem__(
+                "char_start", records[1]["location"]["char_start"] + 1
+            ),
+            "text does not match extracted text",
+        ),
+    ]
+    for index, (mutator, fragment) in enumerate(cases):
+        case_dir = tmp_path / f"prov_case_{index}"
+        case_dir.mkdir()
+        ws, settings, sid = _import_snapshot(case_dir)
+        records_path = settings.sources_path / sid / "provisions.json"
+        records = _read_json(records_path)
+        mutator(records)
+        _write_json(records_path, records)
+        with pytest.raises(ProjectionFailure) as exc_info:
+            load_corpus(settings)
+        message = str(exc_info.value)
+        assert "integrity validation" in message
+        assert fragment in message, (fragment, message)
+
+
+def test_newlines_in_txt_markdown_docx_and_legacy_offsets_validate(tmp_path):
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "data").mkdir()
+    settings = make_settings(workspace)
+    service = SourceService(settings)
+
+    wrapped_txt = tmp_path / "docs" / "wrapped.txt"
+    wrapped_txt.parent.mkdir(parents=True, exist_ok=True)
+    wrapped_txt.write_text(
+        "Wrapped Regulation\n\n"
+        "Article 1 This paragraph is wrapped\nacross two source lines.\n\n"
+        "Article 2 The second paragraph also\nwraps across lines.\n\n"
+        "Article 3 Final provision.\n",
+        encoding="utf-8",
+    )
+    wrapped_md = tmp_path / "docs" / "wrapped.md"
+    wrapped_md.write_text(
+        "# Wrapped Markdown Regulation\n\n"
+        "Article 1 This markdown paragraph\nwraps across two lines.\n\n"
+        "Article 2 The second markdown paragraph\ncontinues on the next line.\n",
+        encoding="utf-8",
+    )
+    soft_docx = make_docx_with_soft_breaks(
+        tmp_path / "docs" / "soft.docx",
+        [
+            "Article 1 First provision.",
+            ["Article 2 Second provision.", "Article 3 Third provision."],
+            "Article 4 Final provision.",
+        ],
+    )
+    jobs = {
+        "txt": service.import_local_file(wrapped_txt, {"title": "Wrapped TXT"}),
+        "markdown": service.import_local_file(wrapped_md, {"title": "Wrapped MD"}),
+        "docx": service.import_local_file(soft_docx, {"title": "Soft Break DOCX"}),
+    }
+    for name, job in jobs.items():
+        assert job.status == "parsed" and job.parse_status == "ok", name
+        assert job.source_id
+    load_corpus(settings)
+
+    # DOCX intra-paragraph soft breaks share one paragraph; relabelling the
+    # provision or pointing it at the neighbouring real provision must fail.
+    docx_sid = jobs["docx"].source_id
+    docx_chunks_path = settings.sources_path / docx_sid / "chunks.json"
+    valid_docx_chunks = _read_json(docx_chunks_path)
+    docx_chunks = json.loads(json.dumps(valid_docx_chunks, ensure_ascii=False))
+    docx_target = next(c for c in docx_chunks if c.get("provision_number") == "Article 2")
+    docx_target["provision_number"] = "Article 3"
+    docx_target["location"]["provision_number"] = "Article 3"
+    _write_json(docx_chunks_path, docx_chunks)
+    with pytest.raises(ProjectionFailure) as exc_info:
+        load_corpus(settings)
+    assert "does not belong to provision" in str(exc_info.value)
+
+    docx_chunks = json.loads(json.dumps(valid_docx_chunks, ensure_ascii=False))
+    docx_target = next(c for c in docx_chunks if c.get("provision_number") == "Article 2")
+    docx_target["location"]["paragraph"] = 3
+    _write_json(docx_chunks_path, docx_chunks)
+    with pytest.raises(ProjectionFailure) as exc_info:
+        load_corpus(settings)
+    assert "is not located at location.paragraph 3" in str(exc_info.value)
+
+    # Legacy chunks without offsets still validate, but mislabelled legacy
+    # chunks are rejected.
+    legacy_root = tmp_path / "legacy"
+    legacy_root.mkdir()
+    workspace2, settings2, legacy_sid = _import_snapshot(legacy_root)
+    source_dir = settings2.sources_path / legacy_sid
+    chunks = _read_json(source_dir / "chunks.json")
+    legacy_chunks = []
+    for chunk in chunks:
+        location = {
+            key: value
+            for key, value in (chunk.get("location") or {}).items()
+            if key not in {"char_start", "char_end"}
+        }
+        legacy_chunks.append({"text": chunk["text"], "location": location})
+    _write_json(source_dir / "chunks.json", legacy_chunks)
+    load_corpus(settings2)
+
+    legacy_target = next(
+        c for c in legacy_chunks if c["location"].get("provision_number") == "Article 2"
+    )
+    legacy_target["provision_number"] = "Article 999"
+    legacy_target["location"]["provision_number"] = "Article 999"
+    legacy_target["location"]["paragraph"] = 999
+    _write_json(source_dir / "chunks.json", legacy_chunks)
+    with pytest.raises(ProjectionFailure) as exc_info:
+        load_corpus(settings2)
+    assert "provision_number" in str(exc_info.value)
+
+
+def test_spaced_chinese_provision_numbers_in_docx_validate(tmp_path):
+    workspace = tmp_path / "ws"
+    workspace.mkdir()
+    (workspace / "data").mkdir()
+    settings = make_settings(workspace)
+    soft_docx = make_docx_with_soft_breaks(
+        tmp_path / "docs" / "spaced.docx",
+        [
+            ["第 十 二 条 第一项。", "第 4 5 条 第二项。"],
+            "第 十 三 条 第三项。",
+        ],
+    )
+    job = SourceService(settings).import_local_file(soft_docx, {"title": "Spaced DOCX"})
+    assert job.status == "parsed" and job.parse_status == "ok"
+    sid = job.source_id
+    assert sid
+    load_corpus(settings)
+
+    chunks_path = settings.sources_path / sid / "chunks.json"
+    chunks = _read_json(chunks_path)
+    target = _chunk_with_provision(chunks, "第45条")
+    target["provision_number"] = "第十三条"
+    target["location"]["provision_number"] = "第十三条"
+    _write_json(chunks_path, chunks)
+    with pytest.raises(ProjectionFailure) as exc_info:
+        load_corpus(settings)
+    assert "does not belong to provision" in str(exc_info.value)
 
 
 @pytest.mark.parametrize(
@@ -449,6 +695,85 @@ def test_mislabelled_chunk_provision_and_paragraph_fail_sync_and_keep_old_index(
     evidence = stale_answer["claims"][0]["evidence"][0]
     assert evidence["provision_number"] == "Article 2"
     assert "paragraph 999" not in str(evidence.get("location") or "")
+
+
+@pytest.mark.parametrize(
+    ("mutator", "fragment"),
+    [
+        (_mutate_chunk_provision_top_only, "conflicts with"),
+        (_mutate_chunk_location_provision_only, "conflicts with"),
+        (_mutate_chunk_paragraph_out_of_range, "location.paragraph 999 is out of range"),
+        (_mutate_chunk_provision_nonexistent, "does not exist"),
+        (_mutate_chunk_provision_other_existing, "does not belong to provision"),
+    ],
+)
+def test_chunk_label_tamper_variants_fail_sync_preserve_index_and_recover(
+    tmp_path, mutator, fragment
+):
+    root = tmp_path / "repo"
+    root.mkdir()
+    env = prepare_synced_repo(root)
+    settings = env["settings"]
+    manager = env["manager"]
+    source_id = env["source_id"]
+    initial_sha = env["commit"]
+    question = "Applicants shall submit Form A within 15 working days"
+
+    initial_answer = _compare(settings, question)
+    assert initial_answer["claims"][0]["evidence"][0]["provision_number"] == "Article 2"
+    active_before = _tree_state(root)
+
+    source_dir = root / "data" / "sources" / source_id
+    chunks_path = source_dir / "chunks.json"
+    valid_chunks_bytes = chunks_path.read_bytes()
+    ws = root
+    mutator(ws, settings, source_id)
+
+    tampered_sha = git_commit_all(root, f"tamper labels: {mutator.__name__}")
+    assert tampered_sha != initial_sha
+    with pytest.raises(ProjectionFailure) as exc_info:
+        manager.sync(revision=tampered_sha)
+    message = str(exc_info.value)
+    assert source_id in message
+    assert "integrity validation" in message
+    assert fragment in message, (mutator.__name__, message)
+
+    status = manager.status()
+    assert status["sync"]["status"] == "failed"
+    assert status["sync"]["can_retry"] is True
+    assert status["sync"]["previous_index_preserved"] is True
+    assert status["sync"]["active_revision"] == initial_sha
+    assert status["active_index"]["wiki_revision"] == initial_sha
+    assert _tree_state(root) == active_before
+
+    # The old published index remains queryable with the authentic labels.
+    stale_answer = _compare(settings, question)
+    assert stale_answer["index_metadata"]["wiki_revision"] == initial_sha
+    stale_text = json.dumps(stale_answer, ensure_ascii=False)
+    assert "Article 999" not in stale_text
+    evidence = stale_answer["claims"][0]["evidence"][0]
+    assert evidence["provision_number"] == "Article 2"
+    assert "paragraph 999" not in str(evidence.get("location") or "")
+
+    # Restoring the authentic chunk snapshot and syncing the fixed revision
+    # publishes a new active index and answers with the real Article 2 again.
+    chunks_path.write_bytes(valid_chunks_bytes)
+    fixed_sha = git_commit_all(root, f"restore labels after {mutator.__name__}")
+    assert fixed_sha != tampered_sha
+    recovered = manager.sync(revision=fixed_sha)
+    assert recovered.sync["status"] == "succeeded"
+    assert recovered.sync["target_revision"] == fixed_sha
+    assert recovered.sync["can_retry"] is False
+    assert recovered.active_index["wiki_revision"] == fixed_sha
+    assert manager.status()["sync"]["status"] == "succeeded"
+
+    recovered_answer = _compare(settings, question)
+    assert recovered_answer["index_metadata"]["wiki_revision"] == fixed_sha
+    recovered_text = json.dumps(recovered_answer, ensure_ascii=False)
+    assert "Article 999" not in recovered_text
+    recovered_evidence = recovered_answer["claims"][0]["evidence"][0]
+    assert recovered_evidence["provision_number"] == "Article 2"
+    assert "paragraph 999" not in str(recovered_evidence.get("location") or "")
 
 
 def test_actual_import_formats_validate(tmp_path):

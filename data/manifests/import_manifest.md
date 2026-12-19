@@ -1,6 +1,6 @@
 # Import manifest
 
-Updated: 2026-12-17T11:12:39Z
+Updated: 2026-12-18T10:36:30Z
 
 ## Sources
 
@@ -12,6 +12,7 @@ Updated: 2026-12-17T11:12:39Z
 | src_029c845e047c | 陕西省行政执法证件管理办法 | 陕西省人民政府 | 2002-03-25 | effective | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/nszfgz/202208/t20220804_2233178.html | 029c845e047cf90f | ok | not_needed | 22 | 2026-12-17T10:51:41Z |
 | src_03d539d2e929 | 陕西省实施行政许可听证暂行办法 | 陕西省人民政府 | 2005-11-24 | effective | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/nszfgz/202208/t20220804_2233099.html | 03d539d2e9296908 | ok | not_needed | 31 | 2026-12-17T10:51:40Z |
 | src_07bd0fff3236 | 中华人民共和国药品管理法 | 全国人民代表大会常务委员会 | 2019-08-26 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff8080816f3cbb3c016f46242d6127ed | 07bd0fff3236ce58 | ok | not_needed | 167 | 2026-12-17T10:51:29Z |
+| src_0bec978acd1d | 道路交通安全违法行为处理程序规定 | 公安部 | 2020-04-07 | effective | national | local_file | https://gdga.gd.gov.cn/attachment/0/412/412620/2977616.pdf | 0bec978acd1d88f9 | ok | not_needed | 98 | 2026-12-18T07:55:15Z |
 | src_0ee676b738e8 | 中华人民共和国行政诉讼法 | 全国人民代表大会 | 2017-06-27 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=2c909fdd678bf17901678bf858550a0f | 0ee676b738e8173f | ok | not_needed | 117 | 2026-12-17T10:51:18Z |
 | src_13ca48827d4f | 中华人民共和国行政复议法实施条例 | 国务院 | 2026-04-29 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff8081819dfcb526019e0ac7ce234ece | 13ca48827d4fa7ec | ok | not_needed | 90 | 2026-12-17T10:51:17Z |
 | src_1b0b369dd690 | 陕西省优化营商环境条例 | 陕西省人民代表大会常务委员会 | 2018-03-31 | amended | shaanxi | url | https://flk.npc.gov.cn/detail?bbbs=2c90e5ba6200715a0162f59003c23c0a | 1b0b369dd690b47c | ok | not_needed | 88 | 2026-12-17T10:51:33Z |
@@ -30,6 +31,7 @@ Updated: 2026-12-17T11:12:39Z
 | src_4f83c2ad1830 | 重大行政决策程序暂行条例 | 国务院 | 2019-04-20 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff8080816f3cbb3c016f414513241f87 | 4f83c2ad1830fc73 | ok | not_needed | 54 | 2026-12-17T10:51:23Z |
 | src_532b34ed570c | 陕西省测绘地理信息局关于印发《陕西省测绘地理信息行业信用管理办法》的通知 | 省测绘地理信息局 | 2021-01-18 | unknown | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/gfxwj/202208/t20220814_2245697.html | 532b34ed570c58b4 | ok | not_needed | 22 | 2026-12-17T10:51:47Z |
 | src_53ff7d818f3b | 中华人民共和国行政许可法 | 全国人民代表大会常务委员会 | 2003-08-27 | amended | national | url | https://flk.npc.gov.cn/detail?bbbs=2c909fdd678bf17901678bf616a602c1 | 53ff7d818f3b37eb | ok | not_needed | 96 | 2026-12-17T10:51:14Z |
+| src_57c043c568a1 | 道路交通事故处理程序规定 | 公安部 | 2017-07-22 | effective | national | local_file | https://www.gov.cn/zhengce/2021-12/25/content_5712900.htm | 57c043c568a13fcb | ok | not_needed | 130 | 2026-12-18T08:02:51Z |
 | src_5be09b1c621f | 陕西省人民政府起草地方性法规草案制定政府规章程序规定 | 陕西省人民政府 | 2018-08-12 | effective | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/nszfgz/202208/t20220804_2233078.html | 5be09b1c621f78ad | ok | not_needed | 42 | 2026-12-17T10:53:35Z |
 | src_61a02837736b | 陕西省价格条例 | 陕西省人民代表大会常务委员会 | 2017-07-27 | effective | shaanxi | url | https://flk.npc.gov.cn/detail?bbbs=4028abcc6127779301612851e698119f | 61a02837736b4740 | ok | not_needed | 66 | 2026-12-17T10:51:36Z |
 | src_66a271b3db02 | 关于印发《陕西省地震安全性评价从业单位信用管理办法》的通知 | 省地震局 | 2022-08-24 | unknown | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/gfxwj/202210/t20221027_2257337.html | 66a271b3db02e2af | ok | not_needed | 46 | 2026-12-17T10:51:43Z |
@@ -44,6 +46,7 @@ Updated: 2026-12-17T11:12:39Z
 | src_79ec40722b28 | 国务院对确需保留的行政审批项目设定行政许可的决定 | 国务院 | 2016-08-25 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff8080816f3cbb3c016f40fde5bc1053 | 79ec40722b28d281 | ok | not_needed | 22 | 2026-12-17T10:51:28Z |
 | src_7a026d69f02f | 陕西省基础测绘管理办法 | 陕西省人民政府 | 2016-03-20 | effective | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/nszfgz/202208/t20220804_2233114.html | 7a026d69f02f0ac5 | ok | not_needed | 31 | 2026-12-17T10:51:40Z |
 | src_7de388f50707 | 行政法规制定程序条例 | 国务院 | 2026-05-15 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff8081819e20a843019e3ef37f7d692e | 7de388f507070694 | ok | not_needed | 56 | 2026-12-17T10:51:33Z |
+| src_7e12d825f7dc | 最高人民法院 最高人民检察院 公安部 司法部关于办理醉酒危险驾驶刑事案件的意见 | 最高人民法院、最高人民检察院、公安部、司法部 | 2023-12-18 | unknown | national | local_file | https://www.spp.gov.cn/spp/xwfbh/wsfbt/202312/t20231218_637161.shtml | 7e12d825f7dc7cb7 | ok | not_needed | 31 | 2026-12-18T08:15:45Z |
 | src_7e624d03106d | 陕西省依法行政监督办法 | 陕西省人民政府 | 2007-09-29 | effective | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/nszfgz/202208/t20220804_2233118.html | 7e624d03106d5fbd | ok | not_needed | 37 | 2026-12-17T10:51:40Z |
 | src_7f0a59c8b80a | 陕西省药品监督管理局办公室关于印发《陕西省药品监管领域首次轻微违法行为不予行政处罚清单》的通知 | 省药品监督管理局 | 2024-10-14 | unknown | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/gfxwj/202508/t20250828_3559607.html | 7f0a59c8b80a9118 | ok | not_needed | 6 | 2026-12-17T10:51:42Z |
 | src_80ba4f928689 | 陕西省大数据条例 | 陕西省人民代表大会常务委员会 | 2022-09-29 | effective | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/zcwjk/dfxfg/202402/t20240226_2320576.html | 80ba4f9286893d28 | ok | not_needed | 89 | 2026-12-17T10:51:49Z |
@@ -54,6 +57,7 @@ Updated: 2026-12-17T11:12:39Z
 | src_8f5da5c99606 | 中华人民共和国消费者权益保护法 | 全国人民代表大会常务委员会 | 2013-10-25 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=2c909fdd678bf17901678bf7670606ef | 8f5da5c99606d7d1 | ok | not_needed | 71 | 2026-12-17T10:51:29Z |
 | src_917b8a28f46e | 中华人民共和国行政复议法 | 全国人民代表大会常务委员会 | 2017-09-01 | amended | national | url | https://flk.npc.gov.cn/detail?bbbs=2c909fdd678bf17901678bf86f120a73 | 917b8a28f46e6c00 | ok | not_needed | 50 | 2026-12-17T10:51:16Z |
 | src_925e3cb69788 | 陕西省行政执法监督条例 | 陕西省人民代表大会常务委员会 | 2023-11-30 | effective | shaanxi | url | https://flk.npc.gov.cn/detail?bbbs=ff8081818d170a71018d1b5a76c50f37 | 925e3cb69788f304 | ok | not_needed | 31 | 2026-12-17T10:29:45Z |
+| src_93330b249663 | 中华人民共和国道路交通安全法(2021 修正) | 全国人民代表大会常务委员会 | 2021-04-29 | effective | national | local_file | https://www.kbs.gov.cn/zwgk/xzzfgk/xzzfsxqd/202609/P020260914566216756792.pdf | 93330b249663a0c3 | ok | not_needed | 137 | 2026-12-18T06:18:33Z |
 | src_933e15eea28d | 最高人民法院关于适用《中华人民共和国行政诉讼法》的解释 | 最高人民法院 | 2018-02-06 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=2c90e5ba65c68cf70167f29d0e604ec4 | 933e15eea28d623d | ok | not_needed | 164 | 2026-12-17T10:51:18Z |
 | src_9a0d451088f1 | 中华人民共和国立法法 | 全国人民代表大会 | 2023-03-13 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff808181865edc140186d9d6f1cb2503 | 9a0d451088f1360a | ok | not_needed | 131 | 2026-12-17T10:51:27Z |
 | src_9af17d80ed7a | 中华人民共和国民营经济促进法 | 全国人民代表大会常务委员会 | 2025-04-30 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff8081819667441b0196867ec42b2b7a | 9af17d80ed7adef2 | ok | not_needed | 87 | 2026-12-17T10:51:31Z |
@@ -81,6 +85,7 @@ Updated: 2026-12-17T11:12:39Z
 | src_d60afde00b22 | 优化营商环境条例 | 国务院 | 2019-10-22 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff8080816f3cbb3c016f4147c4821ff1 | d60afde00b22d62e | ok | not_needed | 79 | 2026-12-17T10:51:22Z |
 | src_d6840269b675 | 促进个体工商户发展条例 | 国务院 | 2022-10-01 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=ff808181844232f7018576dc2a6c609c | d6840269b6756716 | ok | not_needed | 40 | 2026-12-17T10:51:26Z |
 | src_d81290cda422 | 中华人民共和国行政强制法 | 全国人民代表大会常务委员会 | 2011-06-30 | effective | national | url | https://flk.npc.gov.cn/detail?bbbs=2c909fdd678bf17901678bf72f7a0613 | d81290cda422913a | ok | not_needed | 82 | 2026-12-17T10:51:17Z |
+| src_d971ea982352 | 车辆驾驶人员血液、呼气酒精含量阈值与检验（GB 19522-2024） | 国家市场监督管理总局、国家标准化管理委员会 | 2024-04-29 | effective | national | local_file | https://jtgl.beijing.gov.cn/jgj/jgxx/flfg/qt/744068801/2026071510472765403.pdf | d971ea982352c06e | ok | not_needed | 2 | 2026-12-18T08:16:38Z |
 | src_da8e7cdecb07 | 法规规章备案条例 | 国务院 | 2001-12-14 | repealed | national | url | https://flk.npc.gov.cn/detail?bbbs=ff8080816f3cbb3c016f4048479f026d | da8e7cdecb072b4c | ok | not_needed | 23 | 2026-12-17T10:51:33Z |
 | src_de67155c9335 | 陕西省各级人民代表大会常务委员会规范性文件备案审查规定 | 陕西省人民代表大会常务委员会 | 2024-01-12 | effective | shaanxi | url | https://flk.npc.gov.cn/detail?bbbs=ff8081818def4e1c018e549a38597aaf | de67155c933532a4 | ok | not_needed | 31 | 2026-12-17T10:51:35Z |
 | src_e1eadd2c665a | 陕西省人民政府办公厅关于推进重大建设项目批准和实施、公共资源配置、社会公益事业建设领域政府信息公开的实施意见 | 陕西省人民政府 | 2018-06-25 | unknown | shaanxi | url | https://www.shaanxi.gov.cn/zfxxgk/fdzdgknr/zcwj/gfxwj/202208/t20220805_2233416.html | e1eadd2c665a97c0 | ok | not_needed | 10 | 2026-12-17T10:51:48Z |
@@ -95,4 +100,6 @@ Updated: 2026-12-17T11:12:39Z
 
 ## Recent failed import jobs
 
-None.
+| Job ID | Filename | Origin | Stage | Error | Attempts | Updated |
+| --- | --- | --- | --- | --- | --- | --- |
+| imp-20261218060255-f793cc | 85a16272c21047eca076f1866478325e.pdf | url | download | HTTP request failed for https://wb.flk.npc.gov.cn/flfg/PDF/85a16272c21047eca076f1866478325e.pdf: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1000)> | 1 | 2026-12-18T06:02:55Z |

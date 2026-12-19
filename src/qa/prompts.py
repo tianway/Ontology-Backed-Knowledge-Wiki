@@ -7,6 +7,7 @@ from datetime import date
 from typing import Any
 
 from .models import Evidence, UncertaintyNotice
+from .user_role import role_presentation_block
 
 SYSTEM_PROMPT = """You are a legal knowledge assistant answering questions over public legal and procedural source material.
 
@@ -62,7 +63,7 @@ ANSWER_SCHEMA: dict[str, Any] = {
 USER_PROMPT_TEMPLATE = """Question: {question}
 
 Query date: {query_date} ({mode} validity requested)
-Approach: {approach_label}
+Approach: {approach_label}{role_block}
 Retrieval notices:
 {notices}{conflict_block}{case_block}
 
@@ -137,6 +138,7 @@ def build_answer_messages(
     evidence: list[Evidence],
     notices: list[UncertaintyNotice],
     conflicts: list[dict[str, Any]] | None = None,
+    user_role: str | None = None,
 ) -> list[dict[str, str]]:
     """Build chat messages for either approach.
 
@@ -167,6 +169,7 @@ def build_answer_messages(
         conflict_block=conflict_block,
         case_block=case_block,
         evidence=format_evidence(evidence),
+        role_block=role_presentation_block(user_role),
     )
     return [
         {"role": "system", "content": SYSTEM_PROMPT},

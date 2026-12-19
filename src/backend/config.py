@@ -198,10 +198,24 @@ class Settings(BaseSettings):
     log_json: bool = True
     log_file: Path | None = None
 
+    # --- optional single-user local development role ----------------------
+    # Only used when the host has not injected an authenticated request.user.
+    # Never read from client request bodies, options or headers.
+    user_role: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("OKW_USER_ROLE"),
+    )
+
     @field_validator("llm_base_url", "llm_model", "embedding_base_url", "embedding_model", mode="before")
     @classmethod
     def _clean_text_fields(cls, value: Any) -> Any:
         return _clean_optional_text(value)
+
+    @field_validator("user_role", mode="before")
+    @classmethod
+    def _clean_user_role(cls, value: Any) -> Any:
+        cleaned = _clean_optional_text(value)
+        return cleaned.lower() if isinstance(cleaned, str) else cleaned
 
     @field_validator("llm_model", "embedding_model", mode="before")
     @classmethod
@@ -411,6 +425,11 @@ class Settings(BaseSettings):
             )
         if not self.active_pointer_path.exists():
             warnings.append("No active index has been published yet; run 'sync' or 'rebuild'.")
+        if self.user_role:
+            warnings.append(
+                "OKW_USER_ROLE is set: single-user local development fallback role "
+                f"{self.user_role!r} is used when no authenticated request.user is present."
+            )
         return warnings
 
     def redacted_dict(self) -> dict[str, Any]:

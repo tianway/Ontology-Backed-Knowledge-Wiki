@@ -577,13 +577,20 @@ def build_query_anchor(
     *,
     regulation_titles: Iterable[str] = (),
     sources: Iterable[dict[str, Any]] = (),
+    historical: bool = False,
 ) -> QueryAnchor | None:
-    """Build an anchor for an explicit single-regulation + article query.
+    """Build an anchor for a single-regulation + article query.
 
     Returns None for multi-document/comparison/general queries or queries
     without an article provision.  Supports library full names with or without
     ``《》``, reasonable abbreviations (e.g. dropping ``中华人民共和国`` or a
     provincial prefix) and Chinese article numerals.
+
+    When ``historical`` is True the anchor matches the same regulation
+    identity across version-marked snapshots (e.g. ``示例现行条例`` and
+    ``示例旧版条例``) so a historical query can still resolve to the version
+    that was in force on the requested date.  The requested article numbers
+    remain strictly enforced.
     """
     target_keys = frozenset(
         key
@@ -637,7 +644,8 @@ def build_query_anchor(
             for identity, sids in resolved.items():
                 mention_resolutions.append((raw_title, {identity: sids}))
         else:
-            mention_resolutions.append((raw_title, {alias: set()}))
+            unknown = _title_core(raw_title) if historical else alias
+            mention_resolutions.append((raw_title, {unknown or alias: set()}))
 
     # Scan unbracketed question text (bracketed titles already handled).
     raw_question = unicodedata.normalize("NFKC", str(question or ""))
@@ -690,6 +698,16 @@ def build_query_anchor(
     for _raw_label, mapping in mention_resolutions:
         if identity in mapping:
             source_ids.update(mapping[identity])
+    if historical:
+        # Historical queries resolve to the regulation identity family (all
+        # version-marked snapshots of the same regulation).  Whether a given
+        # snapshot was in force on the query date is decided by the caller's
+        # validity filter, not by the title mention.
+        for source in source_list:
+            if _source_identity(source) == identity:
+                sid = _source_sid(source)
+                if sid:
+                    source_ids.add(sid)
     # Only keep aliases that actually belong to the matched source_id(s).
     # Another regulation or version that merely shares the version-stripped
     # core identity (e.g. 示例现行条例 vs 示例旧版条例) must not be mixed in.
@@ -742,13 +760,14 @@ def evidence_matches_anchor(evidence: Any, anchor: QueryAnchor) -> tuple[bool, s
             getattr(evidence, "regulation_name", None),
             getattr(evidence, "source_title", None),
         ]
-        if any(value for value in title_values):
-            if not any(
-                _norm_title(value) in anchor.aliases
-                for value in title_values
-                if value
-            ):
-                return False, "evidence source does not match explicitly requested regulation"
+        if not any(value for value in title_values):
+            return False, "evidence source does not match explicitly requested regulation"
+        if not any(
+            _norm_title(value) in anchor.aliases
+            for value in title_values
+            if value
+        ):
+            return False, "evidence source does not match explicitly requested regulation"
 
     provision_raw = getattr(evidence, "provision_number", None)
     location = getattr(evidence, "location", None) or {}
@@ -778,3 +797,442 @@ def filter_evidence_for_anchor(
         else:
             filtered.append((ev, reason))
     return kept, filtered
+
+
+# ---------------------------------------------------------------------------
+# Explicit regulation+provision pairing (multi-regulation, multi-provision)
+# ---------------------------------------------------------------------------
+
+_QUERY_PROVISION_RE = re.compile(
+    rf"第\s*([{_CN_NUM}]+)\s*条(?:\s*之\s*([{_CN_NUM}]+))?"
+)
+_QUERY_ARTICLE_RE = re.compile(r"\b(?:article|art\.?)\s*([0-9]+)\s*([a-z])?\b", re.IGNORECASE)
+_TITLE_STRIP_RE = re.compile(r"[《》〈〉\s\"'“”‘’·•.,，。:：;；()（）\[\]【】]")
+_SENTENCE_SPLIT_RE = re.compile(r"[。？?！!；;\n\r]+")
+_CLAUSE_SPLIT_RE = re.compile(
+    r"(?:以及|并且|而非|而不是|或者|还是|和|与|及|、|,|，|/|&|\band\b|\bor\b)",
+    re.IGNORECASE,
+)
+
+
+@dataclass(frozen=True)
+class RequiredProvision:
+    """One explicitly requested (regulation, provision) pair.
+
+    Multi-regulation questions keep explicit pairings (e.g.
+    ``《A》第一条和《B》第二条`` becomes ``[(A, 第一条), (B, 第二条)]``) and are
+    never expanded into a Cartesian product of regulations x provisions.
+    """
+
+    regulation_label: str
+    provision_label: str
+    provision_key: str
+    anchor: QueryAnchor
+
+    def display(self) -> str:
+        return f"《{self.regulation_label}》{self.provision_label}"
+
+
+def _compact_title_text(text: str) -> tuple[str, list[int]]:
+    """Lowercase ``text`` like ``_norm_title`` while keeping source offsets."""
+    chars: list[str] = []
+    offsets: list[int] = []
+    for index, ch in enumerate(text.lower()):
+        if _TITLE_STRIP_RE.match(ch):
+            continue
+        chars.append(ch)
+        offsets.append(index)
+    return "".join(chars), offsets
+
+
+def _query_provision_events(question: str) -> list[tuple[int, int, str, str]]:
+    """Return (start, end, raw_label, canonical_key) for each article mention."""
+    events: list[tuple[int, int, str, str]] = []
+    for match in _QUERY_PROVISION_RE.finditer(question):
+        raw = re.sub(r"\s+", " ", match.group(0)).strip()
+        key = canonical_provision_number(match.group(0))
+        if key:
+            events.append((match.start(), match.end(), raw, key))
+    for match in _QUERY_ARTICLE_RE.finditer(question):
+        key = canonical_provision_number(match.group(0))
+        if key:
+            raw = re.sub(r"\s+", " ", match.group(0)).strip()
+            events.append((match.start(), match.end(), raw, key))
+    events.sort(key=lambda item: item[0])
+    return events
+
+
+def _build_regulation_resolver(sources: list[dict[str, Any]]):
+    alias_to_sources: dict[str, dict[str, dict[str, Any]]] = {}
+    alias_exact_identities: dict[str, set[str]] = {}
+    source_by_id: dict[str, dict[str, Any]] = {}
+    for source in sources:
+        sid = _source_sid(source)
+        titles = _source_titles(source)
+        if not titles:
+            continue
+        identity = _source_identity(source)
+        if sid:
+            source_by_id.setdefault(sid, source)
+        for title in titles:
+            exact = _norm_title(title)
+            for alias in _title_aliases(title):
+                alias_to_sources.setdefault(alias, {}).setdefault(identity, {})
+                if sid:
+                    alias_to_sources[alias][identity][sid] = source
+                if alias == exact:
+                    alias_exact_identities.setdefault(alias, set()).add(identity)
+
+    def resolve(label: str, *, historical: bool) -> tuple[str, frozenset[str], tuple[str, ...]]:
+        alias = _norm_title(label)
+        candidates = alias_to_sources.get(alias, {})
+        exact_ids = alias_exact_identities.get(alias, set())
+        identities = exact_ids if exact_ids else set(candidates)
+        if len(identities) == 1:
+            identity = next(iter(identities))
+            sids: set[str] = set(candidates.get(identity, {}))
+            if historical:
+                for source in sources:
+                    if _source_identity(source) == identity:
+                        sid = _source_sid(source)
+                        if sid:
+                            sids.add(sid)
+            alias_set: set[str] = set()
+            for sid in sids:
+                source = source_by_id.get(sid)
+                if source is None:
+                    continue
+                for title in _source_titles(source):
+                    alias_set.update(_title_aliases(title))
+            if not alias_set:
+                alias_set.add(identity)
+            return identity, frozenset(sids), tuple(sorted(alias_set))
+        # Unknown explicit title (or an unresolved/ambiguous abbreviation):
+        # keep the requested title as the identity so other regulations are
+        # rejected rather than silently accepted.
+        unknown = _title_core(label) if historical else alias
+        return (unknown or alias), frozenset(), (unknown or alias,)
+
+    return resolve
+
+
+def build_query_requirements(
+    question: str,
+    provision_numbers: Iterable[str] = (),
+    *,
+    regulation_titles: Iterable[str] = (),
+    sources: Iterable[dict[str, Any]] = (),
+    historical: bool = False,
+) -> list[RequiredProvision]:
+    """Extract explicit (regulation, provision) pairs from a question.
+
+    Pairing is by explicit mention: a provision belongs to the nearest
+    preceding regulation mention (within the same sentence/clause when
+    possible), and each requested pair is matched independently.  A model that
+    has ``《A》第一条和《B》第二条`` must therefore not satisfy ``B 第二条`` with
+    ``A 第二条``.  Queries without an explicit regulation title or without an
+    article number return an empty list (normal retrieval is unchanged).
+    """
+    source_list = [item for item in sources if isinstance(item, dict)]
+    raw_question = unicodedata.normalize("NFKC", str(question or ""))
+    if not raw_question.strip():
+        return []
+    resolve = _build_regulation_resolver(source_list)
+
+    # -- regulation mentions (bracketed and known unbracketed aliases) ----
+    mentions: list[tuple[int, int, str]] = []
+    bracket_spans: list[tuple[int, int]] = []
+    for match in REGULATION_BRACKET_RE.finditer(raw_question):
+        label = match.group(0)[1:-1].strip()
+        if label:
+            mentions.append((match.start(), match.end(), label))
+            bracket_spans.append((match.start(), match.end()))
+    known_aliases: set[str] = set()
+    for source in source_list:
+        for title in _source_titles(source):
+            known_aliases.update(_title_aliases(title))
+    masked_chars = list(raw_question)
+    for start, end in bracket_spans:
+        for idx in range(start, end):
+            masked_chars[idx] = " "
+    compacted, offsets = _compact_title_text("".join(masked_chars))
+    covered: list[tuple[int, int]] = []
+    for alias in sorted(known_aliases, key=len, reverse=True):
+        if len(alias) < 3:
+            continue
+        search_from = 0
+        while True:
+            idx = compacted.find(alias, search_from)
+            if idx < 0:
+                break
+            end_idx = idx + len(alias)
+            if not any(idx < c_end and end_idx > c_start for c_start, c_end in covered):
+                covered.append((idx, end_idx))
+                start = offsets[idx]
+                end = offsets[end_idx - 1] + 1
+                label = raw_question[start:end].strip()
+                if label:
+                    mentions.append((start, end, label))
+            search_from = idx + 1
+    # Drop alias matches that overlap a bracketed title.
+    mentions = [
+        mention
+        for mention in mentions
+        if not any(
+            mention[0] < b_end and mention[1] > b_start and mention[0] != b_start
+            for b_start, b_end in bracket_spans
+        )
+    ]
+    mentions.sort(key=lambda item: (item[0], -(item[1] - item[0])))
+    if not mentions:
+        return []
+
+    # -- provision mentions -------------------------------------------------
+    provision_events = _query_provision_events(raw_question)
+    if not provision_events:
+        # Fall back to caller-supplied provision numbers (single regulation
+        # only, mirroring build_query_anchor's legacy call style).
+        supplied: list[tuple[str, str]] = []
+        seen_supplied: set[str] = set()
+        for number in provision_numbers:
+            key = canonical_provision_number(number)
+            raw_label = str(number).strip()
+            if key and key not in seen_supplied:
+                seen_supplied.add(key)
+                supplied.append((raw_label, key))
+        if not supplied:
+            return []
+        if len({_norm_title(label) for _, _, label in mentions}) > 1:
+            # Multiple regulation mentions without positional pairing: do
+            # not guess a Cartesian assignment.
+            return []
+        start, _end, label = mentions[0]
+        identity, source_ids, aliases = resolve(label, historical=historical)
+        return [
+            RequiredProvision(
+                regulation_label=label,
+                provision_label=raw_label,
+                provision_key=key,
+                anchor=QueryAnchor(
+                    identity=identity,
+                    aliases=aliases,
+                    source_ids=source_ids,
+                    provision_keys=frozenset({key}),
+                    label=label,
+                ),
+            )
+            for raw_label, key in supplied
+        ]
+
+    # -- pair each provision with its regulation mention -------------------
+    # A provision belongs to the most recent regulation mention; when several
+    # provisions follow one regulation (《A》第一条和第九百九十九条) they all
+    # belong to that regulation.  A new regulation mention starts a new pair
+    # group, so 《A》第一条和《B》第二条 never becomes A×{{1,2}} or {A,B}×1.
+    events: list[tuple[int, str, Any]] = []
+    for start, end, label in mentions:
+        events.append((start, "regulation", (start, end, label)))
+    for start, end, raw_label, key in provision_events:
+        events.append((start, "provision", (start, end, raw_label, key)))
+    events.sort(key=lambda item: (item[0], 0 if item[1] == "regulation" else 1))
+
+    @dataclass
+    class _Pair:
+        mention: tuple[int, int, str]
+        provision: tuple[int, int, str, str]
+
+    pairs: list[_Pair] = []
+    current_mention: tuple[int, int, str] | None = None
+    leading_provisions: list[tuple[int, int, str, str]] = []
+    seen_pairs: set[tuple[str, str]] = set()
+
+    def _emit(mention: tuple[int, int, str], provision: tuple[int, int, str, str]) -> None:
+        pair_key = (_norm_title(mention[2]), provision[3])
+        if pair_key in seen_pairs:
+            return
+        seen_pairs.add(pair_key)
+        pairs.append(_Pair(mention=mention, provision=provision))
+
+    for _start, kind, payload in events:
+        if kind == "regulation":
+            current_mention = payload
+            continue
+        provision = payload
+        if current_mention is None:
+            leading_provisions.append(provision)
+        else:
+            _emit(current_mention, provision)
+
+    if leading_provisions:
+        # Provisions mentioned before any regulation title: only safe to pair
+        # when the question names exactly one distinct regulation.
+        distinct_labels = {_norm_title(label) for _, _, label in mentions}
+        if len(distinct_labels) == 1:
+            for provision in leading_provisions:
+                _emit(mentions[0], provision)
+
+    requirements: list[RequiredProvision] = []
+    for pair in pairs:
+        _m_start, _m_end, label = pair.mention
+        _p_start, _p_end, raw_label, key = pair.provision
+        identity, source_ids, aliases = resolve(label, historical=historical)
+        requirements.append(
+            RequiredProvision(
+                regulation_label=label,
+                provision_label=raw_label,
+                provision_key=key,
+                anchor=QueryAnchor(
+                    identity=identity,
+                    aliases=aliases,
+                    source_ids=source_ids,
+                    provision_keys=frozenset({key}),
+                    label=label,
+                ),
+            )
+        )
+    return requirements
+
+
+def _is_substantive_evidence(evidence: Any) -> bool:
+    checker = getattr(evidence, "is_substantive", None)
+    if callable(checker):
+        try:
+            return bool(checker())
+        except Exception:
+            return True
+    return True
+
+
+def evidence_matches_requirement(
+    evidence: Any, requirement: RequiredProvision
+) -> tuple[bool, str]:
+    return evidence_matches_anchor(evidence, requirement.anchor)
+
+
+def filter_evidence_for_requirements(
+    evidence: Iterable[Any], requirements: Iterable[RequiredProvision]
+) -> tuple[list[Any], list[tuple[Any, str]]]:
+    requirement_list = list(requirements)
+    items = list(evidence)
+    if not requirement_list:
+        return items, []
+    kept: list[Any] = []
+    rejected: list[tuple[Any, str]] = []
+    for ev in items:
+        reasons: list[str] = []
+        matched = False
+        for requirement in requirement_list:
+            ok, reason = evidence_matches_requirement(ev, requirement)
+            if ok:
+                matched = True
+                break
+            reasons.append(reason)
+        if matched:
+            kept.append(ev)
+        else:
+            rejected.append((ev, reasons[0] if reasons else "no matching requested regulation/provision"))
+    return kept, rejected
+
+
+def uncovered_requirements(
+    requirements: Iterable[RequiredProvision],
+    evidence: Iterable[Any],
+    *,
+    substantive_only: bool = True,
+) -> list[RequiredProvision]:
+    items = list(evidence)
+    missing: list[RequiredProvision] = []
+    for requirement in requirements:
+        covered = False
+        for ev in items:
+            if substantive_only and not _is_substantive_evidence(ev):
+                continue
+            if evidence_matches_requirement(ev, requirement)[0]:
+                covered = True
+                break
+        if not covered:
+            missing.append(requirement)
+    return missing
+
+
+def requirement_trace_record(requirement: RequiredProvision) -> dict[str, Any]:
+    return {
+        "regulation": requirement.regulation_label,
+        "provision": requirement.provision_label,
+        "provision_key": requirement.provision_key,
+        "identity": requirement.anchor.identity,
+        "aliases": list(requirement.anchor.aliases),
+        "source_ids": sorted(requirement.anchor.source_ids),
+    }
+
+
+def requirement_trace_record_key(record: dict[str, Any]) -> tuple[str, str]:
+    """Stable identity of a serialized requirement (regulation + provision key)."""
+    return (
+        str(record.get("regulation") or "").strip(),
+        str(record.get("provision_key") or "").strip(),
+    )
+
+
+def requirement_trace_records(
+    requirements: Iterable[RequiredProvision],
+) -> list[dict[str, Any]]:
+    return [requirement_trace_record(requirement) for requirement in requirements]
+
+
+def _anchor_from_trace_record(record: dict[str, Any]) -> QueryAnchor | None:
+    if not isinstance(record, dict):
+        return None
+    provision_key = str(record.get("provision_key") or "").strip()
+    identity = str(record.get("identity") or "").strip()
+    if not provision_key or not identity:
+        return None
+    aliases = record.get("aliases") or [identity]
+    source_ids = record.get("source_ids") or []
+    return QueryAnchor(
+        identity=identity,
+        aliases=tuple(str(alias) for alias in aliases),
+        source_ids=frozenset(str(sid) for sid in source_ids),
+        provision_keys=frozenset({provision_key}),
+        label=str(record.get("regulation") or identity),
+    )
+
+
+def requirement_display_label(record: dict[str, Any]) -> str:
+    regulation = str(record.get("regulation") or record.get("identity") or "").strip()
+    provision = str(record.get("provision") or "").strip()
+    if not provision and record.get("provision_key"):
+        provision = f"第{record['provision_key']}条"
+    return f"《{regulation}》{provision}" if regulation else provision
+
+
+def requirement_gap_message(records: Iterable[dict[str, Any]]) -> str:
+    labels: list[str] = []
+    for record in records:
+        label = requirement_display_label(record)
+        if label and label not in labels:
+            labels.append(label)
+    joined = "；".join(labels)
+    return (
+        "Requested regulation/provision evidence is missing or not in force for the "
+        f"query date: {joined}. The answer is incomplete for these requested provisions."
+    )
+
+
+def missing_trace_requirements(
+    records: Iterable[dict[str, Any]], evidence: Iterable[Any]
+) -> list[dict[str, Any]]:
+    """Return trace requirement records not covered by substantive ``evidence``."""
+    items = list(evidence)
+    missing: list[dict[str, Any]] = []
+    for record in records:
+        anchor = _anchor_from_trace_record(record)
+        if anchor is None:
+            continue
+        covered = any(
+            evidence_matches_anchor(ev, anchor)[0] and _is_substantive_evidence(ev)
+            for ev in items
+        )
+        if not covered:
+            missing.append(record)
+    return missing

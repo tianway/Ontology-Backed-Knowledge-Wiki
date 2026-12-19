@@ -642,15 +642,26 @@ def validate_wiki(
 
 def _validate_common(page: ParsedPage, rel: str, issues: list[WikiIssue]) -> None:
     fm = page.frontmatter
+    parsed_dates: dict[str, Any] = {}
     for key in ("publication_date", "effective_from", "effective_to", "fetched_at", "imported_at"):
         if key in fm and fm[key] not in (None, ""):
             if key in {"publication_date", "effective_from", "effective_to"}:
                 try:
-                    parse_date_value(fm[key])
+                    parsed_dates[key] = parse_date_value(fm[key])
                 except ValueError as exc:
                     _issue(issues, rel, key, str(exc), _field_line(page, key))
             elif not isinstance(fm[key], (str, int, float)):
                 _issue(issues, rel, key, f"{key} must be a string", _field_line(page, key))
+    start = parsed_dates.get("effective_from")
+    end = parsed_dates.get("effective_to")
+    if start is not None and end is not None and end <= start:
+        _issue(
+            issues,
+            rel,
+            "effective_to",
+            "effective_to must be strictly later than effective_from",
+            _field_line(page, "effective_to"),
+        )
     if "validity_status" in fm and not _valid_status_raw(fm.get("validity_status")):
         _issue(
             issues,
@@ -822,14 +833,15 @@ _CN_DIGITS = {
 }
 _CN_UNITS = {"十": 10, "百": 100, "千": 1000}
 _CN_NUMERAL_CHARS = "0-9０-９零〇○一二两三四五六七八九十百千万"
+_CN_NUMERAL_PATTERN = rf"[{_CN_NUMERAL_CHARS}](?:\s*[{_CN_NUMERAL_CHARS}])*"
 _CN_PROVISION_RE = re.compile(
-    rf"^第\s*([{_CN_NUMERAL_CHARS}]+)\s*条(?:\s*之\s*([{_CN_NUMERAL_CHARS}]+))?$"
+    rf"^第\s*({_CN_NUMERAL_PATTERN})\s*条(?:\s*之\s*({_CN_NUMERAL_PATTERN}))?$"
 )
 _ARTICLE_PROVISION_RE = re.compile(r"^(?:article|art\.?)\s*([0-9]+)\s*([a-z])?$", re.IGNORECASE)
 _PLAIN_PROVISION_RE = re.compile(r"^([0-9]+)(?:\.([0-9]+))?$")
 _SOURCE_MARKER_RE = re.compile(
     rf"(?m)^[ \t\u3000]*(?:#{{1,6}}[ \t]*)?"
-    rf"(?P<cn>第\s*[{_CN_NUMERAL_CHARS}]+\s*条(?:\s*之\s*[{_CN_NUMERAL_CHARS}]+)?)"
+    rf"(?P<cn>第\s*{_CN_NUMERAL_PATTERN}\s*条(?:\s*之\s*{_CN_NUMERAL_PATTERN})?)"
     rf"|(?P<en>(?:article|art\.?)\s*[0-9]+[a-z]?)(?![a-z0-9])",
     re.IGNORECASE,
 )
@@ -842,7 +854,7 @@ _WHITESPACE_RE = re.compile(r"\s+")
 
 
 def _cn_numeral_to_int(raw: str) -> int | None:
-    text = unicodedata.normalize("NFKC", str(raw or "")).strip()
+    text = re.sub(r"\s+", "", unicodedata.normalize("NFKC", str(raw or "")))
     if not text:
         return None
     if text.isdigit():

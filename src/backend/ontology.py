@@ -197,6 +197,12 @@ def format_date(value: date | datetime | str | None) -> str | None:
     return parsed.isoformat() if parsed else None
 
 
+def validate_effective_dates(effective_from: date | None, effective_to: date | None) -> None:
+    """Reject empty or inverted validity intervals (``effective_to`` is exclusive)."""
+    if effective_from is not None and effective_to is not None and effective_to <= effective_from:
+        raise ValueError("effective_to must be strictly later than effective_from")
+
+
 class SourceLocation(BaseModel):
     """Location in an original source document (page, heading, paragraph, ...)."""
 
@@ -298,12 +304,7 @@ class Validity(BaseModel):
 
     @model_validator(mode="after")
     def _check_dates(self) -> "Validity":
-        if (
-            self.effective_from is not None
-            and self.effective_to is not None
-            and self.effective_to <= self.effective_from
-        ):
-            raise ValueError("effective_to must be strictly later than effective_from")
+        validate_effective_dates(self.effective_from, self.effective_to)
         return self
 
     def is_in_force(self, as_of: date) -> bool | None:
@@ -541,6 +542,11 @@ class Source(OntologyEntity):
     def _doc_type(cls, value: Any) -> Any:
         return normalize_document_type(value)
 
+    @model_validator(mode="after")
+    def _check_effective_dates(self) -> "Source":
+        validate_effective_dates(self.effective_from, self.effective_to)
+        return self
+
     @classmethod
     def create_id(cls, sha256_hex: str) -> str:
         return stable_ids.stable_source_id(sha256_hex)
@@ -612,6 +618,11 @@ class Regulation(OntologyEntity):
     @classmethod
     def _jurisdiction(cls, value: Any) -> Any:
         return normalize_jurisdiction(value, default="national") or "national"
+
+    @model_validator(mode="after")
+    def _check_effective_dates(self) -> "Regulation":
+        validate_effective_dates(self.effective_from, self.effective_to)
+        return self
 
     @classmethod
     def create_id(cls, title: str, **kwargs: Any) -> str:

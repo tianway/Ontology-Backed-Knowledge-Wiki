@@ -30,6 +30,7 @@ from .models import (
     utcnow,
 )
 from .scoring import ScoringConfig, ScoringError, score_answer
+from .user_role import normalize_user_role
 
 ApproachName = Literal["wiki_ssot", "vector_rag"]
 DEFAULT_APPROACHES: tuple[ApproachName, ...] = ("wiki_ssot", "vector_rag")
@@ -586,13 +587,26 @@ class EvaluationRunner:
                         top_k=self.engines[selected_approaches[0]].config.retrieval.top_k,
                     ),
                 )
+                # Simulated evaluation persona from the question's metadata is
+                # supplied identically to both approaches.  Only the role token
+                # is used; expected answers/reference material are never sent.
+                simulated_role = normalize_user_role(
+                    (question.metadata or {}).get("target_user_role")
+                )
                 for approach in selected_approaches:
                     verify_unpinned_unchanged()
                     engine = self.engines[approach]
                     started_q = time.perf_counter()
                     answer: Answer | None = None
                     try:
-                        answer = engine.answer(request, today=self.today)
+                        if simulated_role is None:
+                            # Keep the legacy call shape for engines/wrappers
+                            # that do not accept a role keyword.
+                            answer = engine.answer(request, today=self.today)
+                        else:
+                            answer = engine.answer(
+                                request, today=self.today, user_role=simulated_role
+                            )
                         runtime_ms = (time.perf_counter() - started_q) * 1000
                         try:
                             score = score_answer(
@@ -631,7 +645,10 @@ class EvaluationRunner:
                         answer=answer,
                         review=review,
                         expected=expected,
-                        details=details,
+                        details={
+                            **details,
+                            "simulated_user_role": simulated_role,
+                        },
                     )
                     results.append(result)
                     summary = summaries[approach]

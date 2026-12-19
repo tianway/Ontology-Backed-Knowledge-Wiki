@@ -9,6 +9,12 @@ from typing import Any
 
 from .backend import SharedBackendAdapter
 from .config import QAConfig
+from .grounding import (
+    canonical_provision_number,
+    missing_trace_requirements,
+    requirement_display_label,
+    requirement_gap_message,
+)
 from .llm import GenerationClient, GenerationResult, ModelCallError, ModelOutputError
 from .models import (
     Answer,
@@ -24,6 +30,7 @@ from .models import (
 )
 from .prompts import build_answer_messages
 from .retrieval import RetrievalBundle, VectorRAGRetriever, WikiRetriever
+from .user_role import normalize_user_role
 
 CASE_SECTIONS = (
     "applicable_basis",
@@ -99,6 +106,172 @@ def _claim_has_substantive_support(claim: AnswerClaim) -> bool:
     if claim.section in NO_EVIDENCE_SECTIONS or claim.kind in NO_EVIDENCE_KINDS:
         return False
     return any(ev.is_substantive() for ev in claim.evidence)
+
+
+_LEXICAL_TOKEN_RE = re.compile(r"[A-Za-z0-9]+|[\u4e00-\u9fff]+")
+_CJK_RUN_RE = re.compile(r"^[\u4e00-\u9fff]+$")
+_CJK_CHAR_RE = re.compile(r"[\u4e00-\u9fff]")
+_EVIDENCE_ID_RE = re.compile(r"\bE\d+\b")
+_ARABIC_QUANTITY_RE = re.compile(r"\d+(?:\.\d+)?")
+_CN_QUANTITY_RE = re.compile(
+    r"(?:第)?([零〇○一二两三四五六七八九十百千万亿]+)"
+    r"(?=个工作日|工作日|个月|个?月|日|天|年|周|小时|分钟|元|块|角|%|％|"
+    r"条|款|项|次|倍|份|人|名|家|页|章|节|岁|平方米|公里|米|公斤|千克|克)"
+)
+_CLAUSE_SPLIT_RE = re.compile(r"[。；;！!？?\n，,]+|(?<!\d)\.(?!\d)")
+_SUMMARY_META_RE = re.compile(
+    "|".join(
+        [r"\b" + word + r"\b" for word in (
+            "offline", "simulated", "answer", "summary", "grounded", "retrieved",
+            "evidence", "structured", "analysis", "fictional", "scenario", "based",
+            "partial", "case", "nested", "output", "from", "in", "on", "of", "the",
+            "to", "is", "are", "was", "were", "a", "an", "and", "or", "as",
+            "this", "that",
+        )]
+        + sorted(
+            (
+                "有证据支持", "证据支持", "结构化", "仅供参考", "示例摘要", "基于",
+                "检索", "证据", "支持", "摘要", "示例", "总结", "回答", "答案",
+                "分析", "案例", "参考", "说明", "概述", "以上", "如下", "综上",
+                "所述", "的", "有", "本", "该",
+            ),
+            key=len,
+            reverse=True,
+        )
+    ),
+    re.IGNORECASE,
+)
+
+
+def _lexical_tokens(text: str) -> set[str]:
+    """Lowercase word tokens plus CJK bigrams (single CJK chars kept as-is)."""
+    tokens: set[str] = set()
+    for match in _LEXICAL_TOKEN_RE.finditer(text or ""):
+        piece = match.group(0)
+        if _CJK_RUN_RE.match(piece):
+            if len(piece) == 1:
+                tokens.add(piece)
+            else:
+                tokens.update(piece[i : i + 2] for i in range(len(piece) - 1))
+        else:
+            tokens.add(piece.lower())
+    return tokens
+
+
+def _canonical_number(raw: str) -> str:
+    if "." in raw:
+        normalized = raw.rstrip("0").rstrip(".")
+        return normalized or "0"
+    return str(int(raw))
+
+
+def _extract_quantities(text: str) -> set[str]:
+    """Extract canonical numeric quantities (Arabic digits and Chinese numerals).
+
+    Evidence IDs such as ``E999`` are not quantities.  Chinese numerals are only
+    read when followed by a unit/measure word, so words like 一定/一般 do not
+    register as fabricated numbers.
+    """
+    cleaned = _EVIDENCE_ID_RE.sub(" ", text or "")
+    values: set[str] = set()
+    for match in _ARABIC_QUANTITY_RE.finditer(cleaned):
+        values.add(_canonical_number(match.group(0)))
+    for match in _CN_QUANTITY_RE.finditer(cleaned):
+        canonical = canonical_provision_number(f"第{match.group(1)}条")
+        if canonical and canonical.isdigit():
+            values.add(canonical)
+    return values
+
+
+def _evidence_verification_text(evidence: list[Evidence]) -> str:
+    parts: list[str] = []
+    for ev in evidence:
+        parts.extend(
+            str(value)
+            for value in (
+                ev.excerpt,
+                ev.provision_number,
+                ev.regulation_name,
+                ev.source_title,
+                ev.metadata.get("wiki_claim_text"),
+            )
+            if value
+        )
+    return " ".join(parts)
+
+
+def _claim_text_grounded_in_evidence(text: str, evidence: list[Evidence]) -> bool:
+    """Conservative check that a claim's content comes from its cited evidence.
+
+    Rejects fabricated quantities (amounts, durations, percentages) that do not
+    appear in the cited evidence, and claims in the same script as the evidence
+    that share almost no lexical content with it.  Cross-language paraphrases
+    and generic placeholder wording are not rejected lexically.
+    """
+    evidence_text = _evidence_verification_text(evidence)
+    if not evidence_text.strip():
+        return True
+    if _extract_quantities(text) - _extract_quantities(evidence_text):
+        return False
+    claim_tokens = _lexical_tokens(text)
+    if not claim_tokens:
+        return True
+    claim_has_cjk = bool(_CJK_CHAR_RE.search(text or ""))
+    evidence_has_cjk = bool(_CJK_CHAR_RE.search(evidence_text))
+    if claim_has_cjk != evidence_has_cjk:
+        return True
+    evidence_tokens = _lexical_tokens(evidence_text)
+    if not evidence_tokens:
+        return True
+    overlap = len(claim_tokens & evidence_tokens)
+    if claim_has_cjk:
+        # CJK text is tokenized into overlapping bigrams; a fabricated claim
+        # still shares generic bigrams with any Chinese sentence.
+        return overlap / len(claim_tokens) >= 0.25
+    # Latin-script claims: allow short generic placeholder claims (no digits,
+    # no substantive overlap) while rejecting longer unrelated assertions.
+    if overlap == 0 and not _ARABIC_QUANTITY_RE.search(_EVIDENCE_ID_RE.sub(" ", text or "")):
+        return True
+    return overlap / len(claim_tokens) >= 0.25
+
+
+def _is_meta_only(fragment: str) -> bool:
+    remaining = _SUMMARY_META_RE.sub("", fragment or "")
+    remaining = re.sub(r"[\s\W_]+", "", remaining, flags=re.UNICODE)
+    return not remaining
+
+
+def _summary_grounded_in_claims(summary: str, claims: list[AnswerClaim]) -> bool:
+    """True only when every clause of the summary is grounded in supported claims.
+
+    Each clause must have its quantities present in the supported claims and,
+    unless it is purely meta/framing text, enough lexical overlap with them.
+    An empty or unverifiable summary returns False so callers fall back to the
+    deterministic grounded summary.
+    """
+    text = (summary or "").strip()
+    if not text:
+        return False
+    claim_text = "\n".join(claim.text or "" for claim in claims)
+    claim_tokens = _lexical_tokens(claim_text)
+    claim_quantities = _extract_quantities(claim_text)
+    clauses = [part.strip() for part in _CLAUSE_SPLIT_RE.split(text) if part.strip()]
+    if not clauses:
+        return _is_meta_only(text)
+    saw_content = False
+    for clause in clauses:
+        if _is_meta_only(clause):
+            continue
+        saw_content = True
+        if _extract_quantities(clause) - claim_quantities:
+            return False
+        tokens = _lexical_tokens(clause)
+        if tokens and claim_tokens:
+            if len(tokens & claim_tokens) / len(tokens) < 0.3:
+                return False
+        elif tokens and not claim_tokens:
+            return False
+    return saw_content or _is_meta_only(text)
 
 
 def parse_model_json(text: str) -> dict[str, Any]:
@@ -198,7 +371,11 @@ class BaseQAEngine:
         request: QueryRequest,
         *,
         today: date | None = None,
+        user_role: str | None = None,
     ) -> Answer:
+        # Per-request presentation role resolved by the trusted caller; it is
+        # never stored on the engine, so concurrent requests cannot leak roles.
+        request_role = normalize_user_role(user_role)
         bundle = self._retrieve(request, today=today)
         plan = bundle.plan
         index_metadata = self._index_metadata()
@@ -260,6 +437,7 @@ class BaseQAEngine:
             evidence=bundle.evidence,
             notices=base_notices,
             conflicts=conflicts_payload,
+            user_role=request_role,
         )
         try:
             result = self.llm.generate(messages, json_mode=True)
@@ -385,6 +563,19 @@ class BaseQAEngine:
                     claim_metadata["non_substantive_evidence_ids"] = non_substantive_ids
                 claim_evidence = substantive_claim_evidence
                 valid_ids = [ev.evidence_id for ev in claim_evidence if ev.evidence_id]
+            if (
+                supported
+                and substantive_claim_evidence
+                and not _claim_text_grounded_in_evidence(text, substantive_claim_evidence)
+            ):
+                # Citing a valid evidence ID is not enough when the claim text
+                # asserts an unrelated amount/fact absent from that evidence.
+                supported = False
+                claim_metadata["ungrounded_claim_text"] = True
+                if valid_ids:
+                    claim_metadata["ungrounded_evidence_ids"] = list(valid_ids)
+                claim_evidence = []
+                valid_ids = []
             claim = AnswerClaim(
                 claim_id=f"C{idx}",
                 text=text,
@@ -474,18 +665,82 @@ class BaseQAEngine:
                 claims, bundle, notices, generated=True
             )
 
+        # Explicit regulation/provision citation coverage: every requested
+        # (regulation, provision) pair must be backed by a substantive final
+        # citation; otherwise report the missing pair(s) so a partial answer is
+        # never presented as a complete "answered" result.
+        required_trace = bundle.trace.retrieval_params.get("query_requirements") or []
+        if required_trace:
+            cited_evidence = _dedupe_evidence(
+                [
+                    ev
+                    for claim in claims
+                    for ev in claim.evidence
+                    if ev.is_substantive()
+                ]
+            )
+            missing_cited = missing_trace_requirements(required_trace, cited_evidence)
+            if missing_cited:
+                reported_labels = {
+                    requirement_display_label(record)
+                    for record in missing_cited
+                    if any(
+                        n.kind == "evidence_gap"
+                        and requirement_display_label(record) in n.message
+                        for n in notices
+                    )
+                }
+                unreported = [
+                    record
+                    for record in missing_cited
+                    if requirement_display_label(record) not in reported_labels
+                ]
+                if unreported:
+                    notices.append(
+                        UncertaintyNotice(
+                            kind="evidence_gap",
+                            message=requirement_gap_message(unreported),
+                        )
+                    )
+
         substantive_supported_claims = [
             c for c in claims if _claim_has_substantive_support(c)
         ]
-        if (unsupported_claims or invalid_ref_claims) and substantive_supported_claims:
+        summary_replaced_for_grounding = False
+        if substantive_supported_claims and (
+            unsupported_claims or invalid_ref_claims
+        ):
             # The model's free-text summary is not grounded when any claim was
-            # rejected (missing/invalid evidence IDs or non-substantive
-            # context).  Replace it with a deterministic summary of the
-            # supported claims; the unsupported items remain visible and are
-            # individually marked unsupported below.
+            # rejected (missing/invalid evidence IDs, non-substantive context,
+            # or claim text unrelated to cited evidence).  Replace it with a
+            # deterministic summary of the supported claims; the unsupported
+            # items remain visible and are individually marked unsupported.
             grounded = _grounded_summary(substantive_supported_claims)
             if grounded:
                 summary = grounded
+        elif substantive_supported_claims and not _summary_grounded_in_claims(
+            summary, substantive_supported_claims
+        ):
+            # Even when every claim is individually supported, the top-level
+            # summary may assert an unrelated conclusion.  Keep only what can
+            # be verified against supported claims; otherwise fall back to the
+            # deterministic grounded summary.
+            grounded = _grounded_summary(substantive_supported_claims)
+            if grounded:
+                if summary:
+                    summary_replaced_for_grounding = True
+                summary = grounded
+        if summary_replaced_for_grounding:
+            notices.append(
+                UncertaintyNotice(
+                    kind="unsupported_claim",
+                    message=(
+                        "The model summary was not grounded in the supported claims "
+                        "and was replaced with a deterministic summary derived only "
+                        "from those claims."
+                    ),
+                )
+            )
         if not substantive_supported_claims:
             # No claim is tied to substantive, traceable evidence: refuse a
             # certain legal conclusion and replace any confident model summary

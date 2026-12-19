@@ -13,13 +13,21 @@ from .backend import SharedBackendAdapter, _as_dict, _first, normalize_chunk, no
 from .config import ConfigurationError, RetrievalConfig
 from .grounding import (
     QueryAnchor,
+    RequiredProvision,
     align_evidence_to_source,
     build_query_anchor,
+    build_query_requirements,
     canonical_provision_number,
     evidence_matches_anchor,
+    evidence_matches_requirement,
     filter_evidence_for_anchor,
+    filter_evidence_for_requirements,
     get_source_index,
+    missing_trace_requirements,
     normalize_match_text,
+    requirement_gap_message,
+    requirement_trace_records,
+    uncovered_requirements,
 )
 from .llm import EmbeddingClient
 from .models import (
@@ -518,6 +526,7 @@ class WikiRetriever:
         plan: QueryPlan,
         resolver: "_SourceEvidenceResolver | None" = None,
         anchor: QueryAnchor | None = None,
+        requirements: list[RequiredProvision] | None = None,
     ) -> tuple[list[Evidence], list[WikiClaim], list[GraphFact]]:
         evidence: list[Evidence] = []
         claims: list[WikiClaim] = []
@@ -527,9 +536,22 @@ class WikiRetriever:
             if plan.regulation_titles
             else (anchor.label if anchor is not None else None)
         )
+        lookup_pairs: list[tuple[str, str | None]] = []
+        if requirements:
+            # Explicit multi-regulation queries keep their pairings: each
+            # provision is looked up only under its paired regulation instead
+            # of combining every regulation with every provision.
+            seen_pairs: set[tuple[str, str]] = set()
+            for requirement in requirements:
+                pair = (requirement.provision_label, requirement.regulation_label)
+                if pair not in seen_pairs:
+                    seen_pairs.add(pair)
+                    lookup_pairs.append(pair)
+        else:
+            lookup_pairs = [(number, regulation) for number in plan.provision_numbers]
         if self.backend.supports_provision_lookup():
-            for number in plan.provision_numbers:
-                chunks = self.backend.lookup_provision(number, regulation=regulation)
+            for number, lookup_regulation in lookup_pairs:
+                chunks = self.backend.lookup_provision(number, regulation=lookup_regulation)
                 for chunk in chunks:
                     # Lookup may append compiled Wiki chunks after raw source
                     # chunks; Wiki text is retrieval context, never evidence.
@@ -537,13 +559,13 @@ class WikiRetriever:
                         continue
                     evidence.append(_evidence_from_chunk(chunk, "provision_lookup"))
         elif self.backend.supports_graph():
-            for number in plan.provision_numbers:
+            for number, lookup_regulation in lookup_pairs:
                 result = self.backend.graph_query(
                     GraphQuery(
                         query_type="provision_lookup",
                         entity=number,
                         entity_type="Provision",
-                        filters={"regulation": regulation} if regulation else {},
+                        filters={"regulation": lookup_regulation} if lookup_regulation else {},
                         limit=self.config.top_k,
                     )
                 )
@@ -709,8 +731,23 @@ class WikiRetriever:
             plan.provision_numbers,
             regulation_titles=plan.regulation_titles,
             sources=source_catalog,
+            historical=plan.historical,
         )
-        if anchor is not None:
+        requirements = build_query_requirements(
+            plan.question,
+            plan.provision_numbers,
+            regulation_titles=plan.regulation_titles,
+            sources=source_catalog,
+            historical=plan.historical,
+        )
+        if requirements:
+            trace.retrieval_params["query_requirements"] = requirement_trace_records(
+                requirements
+            )
+            summary_anchor = _single_query_anchor_summary(requirements)
+            if summary_anchor is not None:
+                trace.retrieval_params["query_anchor"] = summary_anchor
+        elif anchor is not None:
             trace.retrieval_params["query_anchor"] = {
                 "identity": anchor.identity,
                 "source_ids": sorted(anchor.source_ids),
@@ -736,7 +773,7 @@ class WikiRetriever:
         if "provision_lookup" in plan.channels and plan.provision_numbers:
             trace.channels_attempted.append("provision_lookup")
             pl_evidence, pl_claims, pl_facts = self._provision_lookup(
-                plan, resolver=resolver, anchor=anchor
+                plan, resolver=resolver, anchor=anchor, requirements=requirements
             )
             evidence.extend(pl_evidence)
             claims.extend(pl_claims)
@@ -840,14 +877,14 @@ class WikiRetriever:
             channels_used.append("hybrid")
             evidence.extend(h_evidence)
         filtered_out = list(trace.filtered_out) + filtered_additions
-        # Historical date queries name the regulation as known today, but the
-        # version in force on the requested date may be an earlier/amended
-        # snapshot sharing the same regulation identity.  Do not discard it
-        # with the current-title source anchor.
-        anchor_for_filter = anchor if not plan.historical else None
-        if anchor_for_filter is not None:
-            anchored_evidence, anchor_rejected = filter_evidence_for_anchor(
-                active_evidence, anchor_for_filter
+        # Explicit regulation/provision requirements apply to BOTH current and
+        # historical queries.  Historical anchors resolve to the regulation's
+        # version family (see build_query_requirements(..., historical=True))
+        # so the version in force on the requested date is still kept, while
+        # the requested article numbers and regulation identity stay enforced.
+        if requirements:
+            anchored_evidence, anchor_rejected = filter_evidence_for_requirements(
+                active_evidence, requirements
             )
             for rejected_ev, reason in anchor_rejected:
                 filtered_out.append(
@@ -884,13 +921,14 @@ class WikiRetriever:
                     continue
             active_claims.append(claim)
 
-        if anchor_for_filter is not None:
+        if requirements:
             active_claims = [
                 claim
                 for claim in active_claims
                 if any(
-                    evidence_matches_anchor(ev, anchor_for_filter)[0]
+                    evidence_matches_requirement(ev, requirement)[0]
                     for ev in claim.evidence
+                    for requirement in requirements
                 )
             ]
 
@@ -909,6 +947,31 @@ class WikiRetriever:
             for ev in conflict.evidence:
                 if not ev.evidence_id:
                     ev.evidence_id = id_by_key.get(_evidence_key(ev))
+
+        if requirements:
+            missing_requirements = uncovered_requirements(requirements, active_evidence)
+            missing_keys = {
+                (record["regulation"], record["provision_key"])
+                for record in requirement_trace_records(missing_requirements)
+            }
+            covered_requirements = [
+                r
+                for r in requirements
+                if (r.regulation_label, r.provision_key) not in missing_keys
+            ]
+            trace.retrieval_params["query_coverage"] = {
+                "covered": requirement_trace_records(covered_requirements),
+                "missing": requirement_trace_records(missing_requirements),
+            }
+            if missing_requirements:
+                notices.append(
+                    UncertaintyNotice(
+                        kind="evidence_gap",
+                        message=requirement_gap_message(
+                            requirement_trace_records(missing_requirements)
+                        ),
+                    )
+                )
 
         if plan.historical:
             notices.append(
@@ -1011,6 +1074,30 @@ class WikiRetriever:
 
 def plan_graph_hops(config: RetrievalConfig, plan: QueryPlan) -> int:
     return max(1, config.graph_hops)
+
+
+def _single_query_anchor_summary(
+    requirements: list[RequiredProvision],
+) -> dict[str, Any] | None:
+    """Backward-compatible ``query_anchor`` trace summary for single-regulation queries."""
+    if not requirements:
+        return None
+    first = requirements[0].anchor
+    for requirement in requirements[1:]:
+        anchor = requirement.anchor
+        if (
+            anchor.identity != first.identity
+            or anchor.source_ids != first.source_ids
+            or anchor.aliases != first.aliases
+        ):
+            return None
+    return {
+        "identity": first.identity,
+        "source_ids": sorted(first.source_ids),
+        "provision_keys": sorted(
+            {requirement.provision_key for requirement in requirements}
+        ),
+    }
 
 
 def _match_evidence_id(ev: Evidence, active: list[Evidence]) -> str | None:
@@ -2437,10 +2524,21 @@ class VectorRAGRetriever:
             plan.provision_numbers,
             regulation_titles=plan.regulation_titles,
             sources=vector_sources,
+            historical=plan.historical,
         )
-        if vector_anchor is not None and not plan.historical:
-            anchored_kept, anchor_rejected = filter_evidence_for_anchor(
-                kept_evidence, vector_anchor
+        requirements = build_query_requirements(
+            plan.question,
+            plan.provision_numbers,
+            regulation_titles=plan.regulation_titles,
+            sources=vector_sources,
+            historical=plan.historical,
+        )
+        if requirements:
+            # Apply the explicit regulation/provision constraints for current
+            # AND historical queries; historical anchors keep same-regulation
+            # versions that are valid on the query date.
+            anchored_kept, anchor_rejected = filter_evidence_for_requirements(
+                kept_evidence, requirements
             )
             for rejected_ev, reason in anchor_rejected:
                 filtered_out.append(
@@ -2453,6 +2551,13 @@ class VectorRAGRetriever:
                     }
                 )
             kept_evidence = anchored_kept
+            trace.retrieval_params["query_requirements"] = requirement_trace_records(
+                requirements
+            )
+            summary_anchor = _single_query_anchor_summary(requirements)
+            if summary_anchor is not None:
+                trace.retrieval_params["query_anchor"] = summary_anchor
+        elif vector_anchor is not None:
             trace.retrieval_params["query_anchor"] = {
                 "identity": vector_anchor.identity,
                 "source_ids": sorted(vector_anchor.source_ids),
@@ -2460,6 +2565,30 @@ class VectorRAGRetriever:
             }
         evidence = _assign_evidence_ids(kept_evidence)
         trace.filtered_out = filtered_out
+        if requirements:
+            missing_requirements = uncovered_requirements(requirements, evidence)
+            missing_keys = {
+                (record["regulation"], record["provision_key"])
+                for record in requirement_trace_records(missing_requirements)
+            }
+            covered_requirements = [
+                r
+                for r in requirements
+                if (r.regulation_label, r.provision_key) not in missing_keys
+            ]
+            trace.retrieval_params["query_coverage"] = {
+                "covered": requirement_trace_records(covered_requirements),
+                "missing": requirement_trace_records(missing_requirements),
+            }
+            if missing_requirements:
+                notices.append(
+                    UncertaintyNotice(
+                        kind="evidence_gap",
+                        message=requirement_gap_message(
+                            requirement_trace_records(missing_requirements)
+                        ),
+                    )
+                )
         if plan.historical:
             notices.append(
                 UncertaintyNotice(

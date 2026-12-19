@@ -218,6 +218,8 @@ def _build_parser() -> argparse.ArgumentParser:
     p_download.add_argument("--publication-date", default=None)
     p_download.add_argument("--validity-status", default=None)
     p_download.add_argument("--jurisdiction", default=None)
+    p_download.add_argument("--effective-from", default=None)
+    p_download.add_argument("--effective-to", default=None)
     p_download.add_argument("--document-type", default=None)
     p_download.add_argument("--compile", action="store_true")
     p_download.add_argument("--force", action="store_true")

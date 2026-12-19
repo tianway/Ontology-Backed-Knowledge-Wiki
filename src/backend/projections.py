@@ -271,6 +271,152 @@ def _locate_original_snapshot(sid: str, source_dir: Path, meta: dict[str, Any]) 
     return resolved
 
 
+def _is_int(value: Any) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool)
+
+
+def _meta_page_count(meta: dict[str, Any]) -> int:
+    value = meta.get("page_count")
+    if value in (None, ""):
+        metadata = meta.get("metadata")
+        if isinstance(metadata, dict):
+            value = metadata.get("page_count")
+    return value if _is_int(value) and value > 0 else 0
+
+
+def _parse_provision_records(
+    sid: str,
+    provisions: list[Any] | None,
+    extracted: str,
+    page_count: int,
+) -> dict[str, list[dict[str, Any]]]:
+    """Validate ``provisions.json`` records and index them by canonical number.
+
+    The records are part of the source snapshot: their number, character range
+    and text must agree with the extracted text, so a chunk cannot be
+    "verified" against a fabricated provision record.
+    """
+    records: dict[str, list[dict[str, Any]]] = {}
+    if not provisions:
+        return records
+    text_index = _cached_source_index(extracted)
+    paragraph_count = len(text_index.paragraphs)
+    for index, raw in enumerate(provisions):
+        if not isinstance(raw, dict):
+            raise _snapshot_failure(sid, f"provision record #{index} must be a JSON object")
+        number = raw.get("number")
+        if not isinstance(number, str) or not number.strip():
+            raise _snapshot_failure(sid, f"provision record #{index} has an invalid number")
+        number = number.strip()
+        key = _canonical_provision_number(number)
+        if key is None:
+            raise _snapshot_failure(
+                sid, f"provision record #{index} has unrecognized number {number!r}"
+            )
+        location = raw.get("location")
+        if location is None:
+            location = {}
+        elif not isinstance(location, dict):
+            raise _snapshot_failure(
+                sid, f"provision record #{index} ({number}) location must be a JSON object"
+            )
+        loc_prov_raw = location.get("provision_number")
+        if loc_prov_raw not in (None, ""):
+            if not isinstance(loc_prov_raw, str):
+                raise _snapshot_failure(
+                    sid,
+                    f"provision record #{index} ({number}) location.provision_number must be a string",
+                )
+            loc_key = _canonical_provision_number(loc_prov_raw)
+            if loc_key is None or loc_key != key:
+                raise _snapshot_failure(
+                    sid,
+                    f"provision record #{index} ({number}) location.provision_number "
+                    f"{loc_prov_raw!r} conflicts with its number",
+                )
+        char_start = location.get("char_start")
+        char_end = location.get("char_end")
+        has_start = char_start not in (None, "")
+        has_end = char_end not in (None, "")
+        if has_start != has_end:
+            raise _snapshot_failure(
+                sid,
+                f"provision record #{index} ({number}) location has only one of "
+                "char_start/char_end",
+            )
+        if has_start:
+            if (
+                not _is_int(char_start)
+                or not _is_int(char_end)
+                or char_start < 0
+                or char_end > len(extracted)
+                or char_start >= char_end
+            ):
+                raise _snapshot_failure(
+                    sid,
+                    f"provision record #{index} ({number}) has invalid char range "
+                    f"{char_start}:{char_end} for extracted text length {len(extracted)}",
+                )
+            text = raw.get("text")
+            if isinstance(text, str) and text.strip():
+                if normalize_whitespace(extracted[char_start:char_end]) != normalize_whitespace(text):
+                    raise _snapshot_failure(
+                        sid,
+                        f"provision record #{index} ({number}) text does not match extracted text "
+                        f"at char {char_start}:{char_end}",
+                    )
+            spans = text_index.spans_for(key)
+            if not any(
+                span_start <= char_start and char_end <= span_end
+                for span_start, span_end in spans
+            ):
+                raise _snapshot_failure(
+                    sid,
+                    f"provision record #{index} ({number}) char range {char_start}:{char_end} "
+                    "does not belong to that provision in the referenced source text",
+                )
+        for field_name in ("paragraph", "paragraph_end", "page", "page_end", "line_start", "line_end"):
+            value = location.get(field_name)
+            if value not in (None, "") and not _is_int(value):
+                raise _snapshot_failure(
+                    sid,
+                    f"provision record #{index} ({number}) location.{field_name} must be an integer",
+                )
+        paragraph = location.get("paragraph")
+        if paragraph not in (None, "") and has_start:
+            if paragraph < 1 or paragraph > paragraph_count:
+                raise _snapshot_failure(
+                    sid,
+                    f"provision record #{index} ({number}) location.paragraph {paragraph} is out "
+                    f"of range for the referenced source text ({paragraph_count} paragraphs)",
+                )
+            p_start, p_end, _ = text_index.paragraphs[paragraph - 1]
+            if not (p_start <= char_start < p_end):
+                raise _snapshot_failure(
+                    sid,
+                    f"provision record #{index} ({number}) char range {char_start}:{char_end} "
+                    f"is not located at location.paragraph {paragraph}",
+                )
+        page = location.get("page")
+        if page not in (None, ""):
+            if page_count <= 0 or page < 1 or page > page_count:
+                raise _snapshot_failure(
+                    sid,
+                    f"provision record #{index} ({number}) location.page {page} is out of range "
+                    f"for the referenced source text ({page_count} pages)",
+                )
+        if has_start:
+            records.setdefault(key, []).append(
+                {
+                    "number": number,
+                    "key": key,
+                    "location": location,
+                    "text": raw.get("text") if isinstance(raw.get("text"), str) else "",
+                }
+            )
+    return records
+
+
 def _validate_chunk_location_metadata(
     sid: str,
     chunk_index: int,
@@ -279,15 +425,33 @@ def _validate_chunk_location_metadata(
     start: int,
     end: int,
     extracted: str,
+    *,
+    provision_records: dict[str, list[dict[str, Any]]] | None = None,
+    page_count: int = 0,
 ) -> None:
-    """Verify chunk provision/paragraph labels match the extracted source text.
+    """Verify chunk provision/paragraph/page/line labels match the source.
 
     Character offsets alone are not enough: a chunk whose text/offsets are
     authentic must not be published with a fabricated or mislabelled
-    ``provision_number`` / ``location.provision_number`` / ``paragraph``.
+    ``provision_number`` / ``location.provision_number`` / ``paragraph`` /
+    ``page`` / line metadata.  Labels are checked against the extracted text
+    markers, the snapshot's ``provisions.json`` records and the chunk's own
+    character range.
     """
-    chunk_prov_raw = str(raw_chunk.get("provision_number")).strip() if raw_chunk.get("provision_number") not in (None, "") else ""
-    loc_prov_raw = str(location.get("provision_number")).strip() if location.get("provision_number") not in (None, "") else ""
+    chunk_prov_value = raw_chunk.get("provision_number")
+    if chunk_prov_value not in (None, ""):
+        if not isinstance(chunk_prov_value, str):
+            raise _snapshot_failure(
+                sid, f"chunk #{chunk_index} provision_number must be a string"
+            )
+    chunk_prov_raw = str(chunk_prov_value).strip() if chunk_prov_value not in (None, "") else ""
+    loc_prov_value = location.get("provision_number")
+    if loc_prov_value not in (None, ""):
+        if not isinstance(loc_prov_value, str):
+            raise _snapshot_failure(
+                sid, f"chunk #{chunk_index} location.provision_number must be a string"
+            )
+    loc_prov_raw = str(loc_prov_value).strip() if loc_prov_value not in (None, "") else ""
     chunk_key: str | None = None
     loc_key: str | None = None
     if chunk_prov_raw:
@@ -329,6 +493,28 @@ def _validate_chunk_location_metadata(
                 sid,
                 f"chunk #{chunk_index} char range {start}:{end} does not belong to provision "
                 f"{effective_raw!r}",
+            )
+
+    covering_records: list[dict[str, Any]] = []
+    if effective_key and provision_records:
+        candidates = provision_records.get(effective_key, [])
+        if not candidates:
+            raise _snapshot_failure(
+                sid,
+                f"chunk #{chunk_index} provision_number {effective_raw!r} does not exist in the "
+                "source provisions snapshot",
+            )
+        covering_records = [
+            record
+            for record in candidates
+            if int(record["location"]["char_start"]) <= start
+            and end <= int(record["location"]["char_end"])
+        ]
+        if not covering_records:
+            raise _snapshot_failure(
+                sid,
+                f"chunk #{chunk_index} char range {start}:{end} does not belong to provision "
+                f"record {effective_raw!r}",
             )
 
     paragraph_count = len(text_index.paragraphs)
@@ -393,6 +579,131 @@ def _validate_chunk_location_metadata(
                 f"provision {effective_raw!r}",
             )
 
+    page_raw = location.get("page")
+    page: int | None = None
+    if page_raw not in (None, ""):
+        if not _is_int(page_raw):
+            raise _snapshot_failure(
+                sid, f"chunk #{chunk_index} location.page must be an integer"
+            )
+        page = page_raw
+        if page_count <= 0 or page < 1 or page > page_count:
+            raise _snapshot_failure(
+                sid,
+                f"chunk #{chunk_index} location.page {page} is out of range for the "
+                f"referenced source text ({page_count} pages)",
+            )
+    page_end_raw = location.get("page_end")
+    page_end: int | None = None
+    if page_end_raw not in (None, ""):
+        if not _is_int(page_end_raw):
+            raise _snapshot_failure(
+                sid, f"chunk #{chunk_index} location.page_end must be an integer"
+            )
+        page_end = page_end_raw
+        if page is None:
+            raise _snapshot_failure(
+                sid, f"chunk #{chunk_index} location.page_end requires location.page"
+            )
+        if page_end < page:
+            raise _snapshot_failure(
+                sid,
+                f"chunk #{chunk_index} location.page_end {page_end} precedes location.page {page}",
+            )
+        if page_count <= 0 or page_end < 1 or page_end > page_count:
+            raise _snapshot_failure(
+                sid,
+                f"chunk #{chunk_index} location.page_end {page_end} is out of range for the "
+                f"referenced source text ({page_count} pages)",
+            )
+
+    line_start_raw = location.get("line_start")
+    line_start: int | None = None
+    if line_start_raw not in (None, ""):
+        if not _is_int(line_start_raw):
+            raise _snapshot_failure(
+                sid, f"chunk #{chunk_index} location.line_start must be an integer"
+            )
+        line_start = line_start_raw
+        if line_start < 1:
+            raise _snapshot_failure(
+                sid,
+                f"chunk #{chunk_index} location.line_start {line_start} is out of range",
+            )
+    line_end_raw = location.get("line_end")
+    line_end: int | None = None
+    if line_end_raw not in (None, ""):
+        if not _is_int(line_end_raw):
+            raise _snapshot_failure(
+                sid, f"chunk #{chunk_index} location.line_end must be an integer"
+            )
+        line_end = line_end_raw
+        if line_start is None:
+            raise _snapshot_failure(
+                sid, f"chunk #{chunk_index} location.line_end requires location.line_start"
+            )
+        if line_end < line_start:
+            raise _snapshot_failure(
+                sid,
+                f"chunk #{chunk_index} location.line_end {line_end} precedes "
+                f"location.line_start {line_start}",
+            )
+
+    for record in covering_records:
+        rec_location = record["location"]
+        rec_number = record["number"]
+        rec_start = int(rec_location["char_start"])
+        starts_record = start == rec_start
+        rec_paragraph = rec_location.get("paragraph")
+        if _is_int(rec_paragraph) and paragraph is not None:
+            if paragraph < rec_paragraph:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{chunk_index} location.paragraph {paragraph} precedes provision "
+                    f"record {rec_number!r} paragraph {rec_paragraph}",
+                )
+            if starts_record and paragraph != rec_paragraph:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{chunk_index} location.paragraph {paragraph} conflicts with "
+                    f"provision record {rec_number!r} paragraph {rec_paragraph}",
+                )
+        rec_page = rec_location.get("page")
+        if _is_int(rec_page) and page is not None:
+            if page < rec_page:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{chunk_index} location.page {page} precedes provision record "
+                    f"{rec_number!r} page {rec_page}",
+                )
+            if starts_record and page != rec_page:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{chunk_index} location.page {page} conflicts with provision "
+                    f"record {rec_number!r} page {rec_page}",
+                )
+        rec_line_start = rec_location.get("line_start")
+        rec_line_end = rec_location.get("line_end")
+        if _is_int(rec_line_start) and line_start is not None:
+            if line_start < rec_line_start:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{chunk_index} location.line_start {line_start} precedes provision "
+                    f"record {rec_number!r} line_start {rec_line_start}",
+                )
+            if starts_record and line_start != rec_line_start:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{chunk_index} location.line_start {line_start} conflicts with "
+                    f"provision record {rec_number!r} line_start {rec_line_start}",
+                )
+            if _is_int(rec_line_end) and line_end is not None and line_end > rec_line_end:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{chunk_index} location.line_end {line_end} exceeds provision "
+                    f"record {rec_number!r} line_end {rec_line_end}",
+                )
+
 
 def _validate_source_snapshot(
     sid: str,
@@ -401,6 +712,7 @@ def _validate_source_snapshot(
     meta: dict[str, Any],
     chunks: list[Any],
     extracted: str,
+    provisions: list[Any] | None = None,
 ) -> None:
     """Verify source provenance and chunk/extracted-text consistency before projection.
 
@@ -494,6 +806,11 @@ def _validate_source_snapshot(
     covered_until = 0
     norm_ext: str | None = None
     norm_offsets: list[tuple[int, int]] | None = None
+    page_count = _meta_page_count(meta)
+    provision_records = _parse_provision_records(sid, provisions, extracted, page_count)
+    prev_page_end: int | None = None
+    prev_line_start: int | None = None
+    prev_line_end: int | None = None
 
     for index, raw_chunk in enumerate(chunks):
         if not isinstance(raw_chunk, dict):
@@ -584,8 +901,47 @@ def _validate_source_snapshot(
                     sid, f"chunk #{index} could not be aligned to extracted text at char {start}:{end}"
                 )
         _validate_chunk_location_metadata(
-            sid, index, raw_chunk, location, start, end, extracted
+            sid,
+            index,
+            raw_chunk,
+            location,
+            start,
+            end,
+            extracted,
+            provision_records=provision_records,
+            page_count=page_count,
         )
+
+        page_raw = location.get("page")
+        if _is_int(page_raw):
+            page_end_raw = location.get("page_end")
+            effective_page_end = page_end_raw if _is_int(page_end_raw) else page_raw
+            if prev_page_end is not None and page_raw < prev_page_end:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{index} location.page {page_raw} precedes the previous chunk's "
+                    f"page {prev_page_end}",
+                )
+            prev_page_end = effective_page_end
+
+        line_start_raw = location.get("line_start")
+        if _is_int(line_start_raw):
+            line_end_raw = location.get("line_end")
+            effective_line_end = line_end_raw if _is_int(line_end_raw) else line_start_raw
+            if prev_line_start is not None and line_start_raw < prev_line_start:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{index} location.line_start {line_start_raw} precedes the previous "
+                    f"chunk's line_start {prev_line_start}",
+                )
+            if prev_line_end is not None and effective_line_end < prev_line_end:
+                raise _snapshot_failure(
+                    sid,
+                    f"chunk #{index} location.line_end {effective_line_end} precedes the "
+                    f"previous chunk's line_end {prev_line_end}",
+                )
+            prev_line_start = line_start_raw
+            prev_line_end = effective_line_end
 
         if start <= prev_start:
             raise _snapshot_failure(
@@ -715,7 +1071,22 @@ def load_corpus(
             raise ProjectionFailure(
                 f"Extracted text for {sid!r} is unreadable: {exc}", stage="projection"
             ) from exc
-        _validate_source_snapshot(sid, source_dir, raw_entry, meta, chunks, text_value)
+        provisions_file = source_dir / "provisions.json"
+        provisions_value: list[Any] | None = None
+        if provisions_file.exists():
+            try:
+                provisions_value = json.loads(provisions_file.read_text(encoding="utf-8"))
+            except (OSError, UnicodeError, json.JSONDecodeError) as exc:
+                raise ProjectionFailure(
+                    f"Provision snapshot for {sid!r} is unreadable: {exc}", stage="projection"
+                ) from exc
+            if not isinstance(provisions_value, list):
+                raise ProjectionFailure(
+                    f"Provision snapshot for {sid!r} must be a JSON list", stage="projection"
+                )
+        _validate_source_snapshot(
+            sid, source_dir, raw_entry, meta, chunks, text_value, provisions_value
+        )
         meta["parse_status"] = parse_status
         source_meta_by_id[sid] = meta
         source_texts[sid] = text_value

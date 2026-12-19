@@ -452,6 +452,8 @@ class SourceCandidate(BaseModel):
     url: str = Field(min_length=1)
     issuing_authority: str | None = None
     publication_date: str | None = None
+    effective_from: str | None = None
+    effective_to: str | None = None
     validity_status: str = "unknown"
     jurisdiction: str | None = None
     document_type: str = "other"
@@ -476,7 +478,7 @@ class SourceCandidate(BaseModel):
             raise ValueError("must be an http(s) URL with a hostname")
         return value
 
-    @field_validator("publication_date", mode="before")
+    @field_validator("publication_date", "effective_from", "effective_to", mode="before")
     @classmethod
     def _date(cls, value: Any) -> Any:
         if value is None or value == "":
@@ -486,6 +488,11 @@ class SourceCandidate(BaseModel):
         except ValueError as exc:
             raise ValueError(str(exc)) from exc
         return parsed.isoformat() if parsed else None
+
+    @model_validator(mode="after")
+    def _check_effective_dates(self) -> "SourceCandidate":
+        validate_effective_date_range(self.effective_from, self.effective_to)
+        return self
 
     @field_validator("validity_status", mode="before")
     @classmethod
@@ -1305,6 +1312,16 @@ class SourceService:
 
         manifest = self.store.load_manifest()
         existing_meta = manifest.get("sources", {}).get(source_id)
+        disk_meta: dict[str, Any] | None = None
+        if isinstance(existing_meta, dict):
+            meta_path = self.store.meta_path(source_id)
+            if meta_path.exists():
+                try:
+                    loaded_meta = json.loads(meta_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    loaded_meta = None
+                if isinstance(loaded_meta, dict):
+                    disk_meta = loaded_meta
 
         existing_job_model: ImportJob | None = None
         if existing_job is not None:
@@ -1319,8 +1336,10 @@ class SourceService:
                     return latest
                 existing_job_model = latest
 
-        existing_invalid_dates = bool(existing_meta) and _effective_range_invalid(
-            existing_meta.get("effective_from"), existing_meta.get("effective_to")
+        existing_invalid_dates = any(
+            _effective_range_invalid(meta.get("effective_from"), meta.get("effective_to"))
+            for meta in (existing_meta, disk_meta)
+            if isinstance(meta, dict)
         )
         # Duplicate of a successfully parsed source: never create a second
         # record.  An existing record with an invalid effective-date range
@@ -1674,6 +1693,11 @@ class SourceService:
                 existing_job=existing_model,
             )
         except ImportFailure as exc:
+            # Metadata/date-range validation failures are request validation
+            # errors, not transient import failures: reject them consistently
+            # with local uploads instead of persisting a failed job.
+            if exc.field and str(exc.field).startswith("metadata."):
+                raise
             return fail(exc.message, "import")
         except Exception as exc:
             return fail(f"{type(exc).__name__}: {exc}", "import")

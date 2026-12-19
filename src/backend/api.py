@@ -45,6 +45,7 @@ try:  # QA package lives alongside backend under src/.
     from qa.config import QAConfig
     from qa.llm import build_generation_client
     from qa.models import QueryOptions, QueryRequest
+    from qa.user_role import normalize_user_role, resolve_request_user_role
 except Exception as exc:  # pragma: no cover - import error surfaces clearly at runtime
     WikiQAEngine = None  # type: ignore[assignment]
     VectorRAGEngine = None  # type: ignore[assignment]
@@ -55,6 +56,8 @@ except Exception as exc:  # pragma: no cover - import error surfaces clearly at 
     build_generation_client = None  # type: ignore[assignment]
     QueryOptions = None  # type: ignore[assignment]
     QueryRequest = None  # type: ignore[assignment]
+    normalize_user_role = None  # type: ignore[assignment]
+    resolve_request_user_role = None  # type: ignore[assignment]
     _QA_IMPORT_ERROR: Exception | None = exc
 else:
     _QA_IMPORT_ERROR = None
@@ -320,7 +323,10 @@ def create_app(
             raise QAConfigurationError("QA generation client is unavailable.")
         return build_generation_client(config.llm)
 
-    def _answer_query(payload: Any) -> dict[str, Any]:
+    def _answer_query(payload: Any, *, request: Request | None = None) -> dict[str, Any]:
+        # Request body is parsed as a plain dict on purpose: only the optional
+        # top-level `user_role` field is read for presentation focus; nested
+        # options, other body keys, query string and headers are ignored.
         if not isinstance(payload, dict):
             raise ValidationFailure("Request body must be a JSON object.", stage="validation")
         question_raw = payload.get("question")
@@ -400,7 +406,7 @@ def create_app(
                     field="graph_hops",
                 ) from exc
 
-        request = QueryRequest(
+        query_request = QueryRequest(
             question=question,
             options=QueryOptions(
                 query_date=query_date,
@@ -410,13 +416,37 @@ def create_app(
             ),
         )
 
+        # Presentation role priority: authenticated request.user profile role,
+        # then optional top-level body `user_role`, then the local-development
+        # OKW_USER_ROLE fallback.  Invalid/unknown values are ignored safely.
+        # It is passed per call and never stored on the app or engines.
+        user_role = None
+        if resolve_request_user_role is not None:
+            requested_role = payload.get("user_role")
+            fallback_role = resolved_settings.user_role
+            if normalize_user_role is not None:
+                fallback_role = normalize_user_role(fallback_role)
+            user_role = resolve_request_user_role(
+                request,
+                requested_role=requested_role,
+                fallback_role=fallback_role,
+            )
+
         with _query_backend(app) as qa_backend:
             llm = _resolve_llm()
+
+            def _run_engine(engine: Any) -> Any:
+                if user_role is None:
+                    return engine.answer(query_request)
+                return engine.answer(query_request, user_role=user_role)
+
             if mode == "wiki":
-                wiki_answer = WikiQAEngine(qa_backend, llm, config).answer(request)
+                wiki_answer = _run_engine(WikiQAEngine(qa_backend, llm, config))
                 baseline_comparison = None
                 if include_comparison:
-                    baseline_answer = VectorRAGEngine(qa_backend, llm, config).answer(request)
+                    baseline_answer = _run_engine(
+                        VectorRAGEngine(qa_backend, llm, config)
+                    )
                     baseline_comparison = answer_to_api_payload(
                         baseline_answer, mode="vector_baseline"
                     )
@@ -431,7 +461,7 @@ def create_app(
                 }
                 return result
             if mode == "vector_baseline":
-                answer = VectorRAGEngine(qa_backend, llm, config).answer(request)
+                answer = _run_engine(VectorRAGEngine(qa_backend, llm, config))
                 result = answer_to_api_payload(answer, mode="vector_baseline")
                 result["index_metadata"] = {
                     **(result.get("index_metadata") or {}),
@@ -439,8 +469,8 @@ def create_app(
                 }
                 return result
             # compare: both engines read the same pinned snapshot.
-            wiki_answer = WikiQAEngine(qa_backend, llm, config).answer(request)
-            baseline_answer = VectorRAGEngine(qa_backend, llm, config).answer(request)
+            wiki_answer = _run_engine(WikiQAEngine(qa_backend, llm, config))
+            baseline_answer = _run_engine(VectorRAGEngine(qa_backend, llm, config))
             baseline_payload = answer_to_api_payload(baseline_answer, mode="vector_baseline")
             result = answer_to_api_payload(
                 wiki_answer,
@@ -459,8 +489,8 @@ def create_app(
 
     @app.post("/api/query")
     @app.post("/api/ask")
-    def post_query(payload: Any = Body(...)) -> dict[str, Any]:
-        return _answer_query(payload)
+    def post_query(request: Request, payload: Any = Body(...)) -> dict[str, Any]:
+        return _answer_query(payload, request=request)
 
     # --- imports ----------------------------------------------------------
     @app.post("/api/import/upload")
