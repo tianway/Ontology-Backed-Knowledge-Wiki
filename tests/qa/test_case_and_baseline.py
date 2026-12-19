@@ -277,3 +277,21 @@ def test_wiki_and_vector_prompts_share_system_prompt_and_answer_format():
         assert "Evidence (cite these IDs only)" in user
         assert "Produce the JSON answer now." in user
     assert wiki_llm.calls[0][-1]["content"] != vector_llm.calls[0][-1]["content"]
+
+
+def test_baseline_chunks_split_on_provision_boundaries_and_expose_provision_numbers():
+    from qa.retrieval import _provision_aware_chunks
+
+    backend = make_backend()
+    index = BaselineVectorIndex(HashingEmbedder(), chunk_size=800, chunk_overlap=100).build(
+        backend.source_documents
+    )
+    new_chunks = [chunk for chunk in index.all_chunks() if chunk.source_id == "src-new"]
+    assert {chunk.provision_number for chunk in new_chunks} == {"第一条", "第二条"}
+    for chunk in new_chunks:
+        assert chunk.provision_number in (chunk.metadata.get("provision_numbers") or [])
+
+    pieces = _provision_aware_chunks("第一条 " + "内容。" * 100 + "第二条 另一规定。", 40, 10)
+    assert pieces[0]["provision_number"] == "第一条"
+    assert pieces[-1]["provision_number"] == "第二条"
+    assert all(piece["provision_number"] for piece in pieces)

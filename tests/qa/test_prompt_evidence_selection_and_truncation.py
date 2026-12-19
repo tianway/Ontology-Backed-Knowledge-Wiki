@@ -16,8 +16,8 @@ from qa.answer import WikiQAEngine
 from qa.api_adapter import answer_to_api_payload
 from qa.config import DEFAULT_LLM_MAX_TOKENS, ModelConfig, QAConfig, RetrievalConfig
 from qa.llm import OpenAICompatibleClient
-from qa.prompts import SYSTEM_PROMPT
-from qa.models import GraphFact, GraphResult, QueryOptions, QueryRequest, WikiClaim
+from qa.prompts import SYSTEM_PROMPT, format_evidence
+from qa.models import Evidence, GraphFact, GraphResult, QueryOptions, QueryRequest, WikiClaim
 from qa.memory_backend import InMemoryKnowledgeBackend
 
 TODAY = date(2026, 12, 17)
@@ -102,7 +102,7 @@ def test_graph_query_with_84_facts_trims_prompt_evidence_within_top_k_and_keeps_
             "src-noise",
             "示例噪声条例",
             f"第{idx}条",
-            f"第{idx}条 与问题无关的示例噪声条款内容。",
+            f"第{idx}条 示例办理流程相关的噪声条款内容。",
         )
         for idx in range(1, 84)
     ]
@@ -286,9 +286,9 @@ def test_fictional_case_selection_preserves_evidence_across_sources_within_budge
 
 
 def test_default_max_tokens_is_bounded_increase_and_configured_value_is_passed_to_llm():
-    assert DEFAULT_LLM_MAX_TOKENS == 4096
-    assert ModelConfig().max_tokens == 4096
-    assert ModelConfig.from_env({}).max_tokens == 4096
+    assert DEFAULT_LLM_MAX_TOKENS == 8192
+    assert ModelConfig().max_tokens == 8192
+    assert ModelConfig.from_env({}).max_tokens == 8192
 
     backend = make_backend()
     llm = FakeLLM()
@@ -316,7 +316,7 @@ def test_default_max_tokens_is_bounded_increase_and_configured_value_is_passed_t
     assert default_answer.model is not None
     assert default_answer.model.extra.get("finish_reason") == "stop"
     assert "truncated" not in default_answer.model.extra
-    assert default_llm.call_kwargs[0]["max_tokens"] == 4096
+    assert default_llm.call_kwargs[0]["max_tokens"] == 8192
 
 
 def test_prompt_instructs_terse_single_point_claims_and_evidence_ids():
@@ -385,7 +385,7 @@ def test_verbose_evidence_input_still_produces_parseable_answer_with_evidence_id
     assert "truncated" not in answer.model.extra
 
 
-def test_truncated_model_output_returns_safe_error_not_partial_json():
+def test_truncated_model_output_retries_once_then_returns_safe_error_not_partial_json():
     backend = make_backend()
     truncated = '{"summary": "示例申请", "claims": [{"text": "示例申请应当在'
     llm = FakeLLM(lambda messages: truncated, finish_reason="length")
@@ -397,17 +397,52 @@ def test_truncated_model_output_returns_safe_error_not_partial_json():
     assert answer.status == "error"
     assert answer.claims == []
     assert answer.citations == []
-    assert llm.call_kwargs[0]["max_tokens"] == 4096
+    # One retry with a larger completion budget before giving up.
+    assert [kw["max_tokens"] for kw in llm.call_kwargs] == [8192, 16384]
     assert answer.summary.startswith("The answer could not be generated")
     assert "truncated" in (answer.error or "")
     assert "finish_reason='length'" in (answer.error or "")
+    assert "max_tokens=16384" in (answer.error or "")
     assert answer.model is not None
     assert answer.model.extra.get("finish_reason") == "length"
+    assert answer.model.extra.get("max_tokens") == 16384
     assert answer.model.extra.get("truncated") is True
     payload = answer_to_api_payload(answer)
     assert payload["status"] == "error"
     assert payload["claims"] == []
     assert payload["validity_notice"] == "insufficient_evidence"
+
+
+def test_truncated_first_attempt_recovers_on_larger_budget_retry():
+    backend = make_backend()
+    llm = FakeLLM(finish_reasons=["length", "stop"])
+    engine = WikiQAEngine(backend, llm, QAConfig())
+    answer = engine.answer(
+        QueryRequest(question="《示例现行条例》第一条规定了什么？"),
+        today=TODAY,
+    )
+    assert answer.status in {"answered", "answered_with_caveats"}
+    assert [kw["max_tokens"] for kw in llm.call_kwargs] == [8192, 16384]
+    assert answer.claims
+    assert answer.model is not None
+    assert answer.model.extra.get("finish_reason") == "stop"
+    assert "truncated" not in answer.model.extra
+
+
+def test_long_evidence_excerpt_is_clipped_in_prompt_to_keep_json_complete():
+    long_excerpt = "第三十二条 " + "示例补正规则内容。" * 200
+    evidence = Evidence.model_validate(
+        _evidence(
+            "src-long",
+            "示例条例",
+            "第三十二条",
+            long_excerpt,
+        )
+    )
+    prompt = format_evidence([evidence])
+    assert len(prompt) < len(long_excerpt)
+    assert "…[truncated]" in prompt
+    assert "第三十二条" in prompt
 
 
 def test_truncated_flag_does_not_affect_normal_stop_finish_reason():
@@ -482,13 +517,14 @@ def test_openai_compatible_client_reports_length_finish_reason_as_safe_error():
         thread.join(timeout=2)
     assert _TruncatedResponseHandler.requests
     assert _TruncatedResponseHandler.requests[0]["body"]["max_tokens"] == 32
+    assert _TruncatedResponseHandler.requests[1]["body"]["max_tokens"] == 64
     assert answer.status == "error"
     assert answer.claims == []
     assert answer.citations == []
     assert "truncated" in (answer.error or "")
     assert "finish_reason='length'" in (answer.error or "")
-    assert "max_tokens=32" in (answer.error or "")
+    assert "max_tokens=64" in (answer.error or "")
     assert answer.model is not None
     assert answer.model.extra.get("finish_reason") == "length"
-    assert answer.model.extra.get("max_tokens") == 32
+    assert answer.model.extra.get("max_tokens") == 64
     assert answer.model.extra.get("truncated") is True

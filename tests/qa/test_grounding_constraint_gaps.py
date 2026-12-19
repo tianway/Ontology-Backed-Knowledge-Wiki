@@ -289,21 +289,21 @@ def test_all_explicit_pairs_covered_is_answered_for_vector_with_separate_chunks(
     assert [item["provision_key"] for item in coverage["covered"]] == ["1", "2"]
 
 
-def test_vector_default_chunk_merging_two_articles_reports_missing_second_article():
-    # A single baseline chunk only has provision_number 第一条 even though its
-    # text spans both articles; the second requested pair must still be reported
-    # as uncovered instead of silently answered.
+def test_vector_default_chunking_keeps_articles_separate_and_covers_both():
+    # Baseline chunks split at statutory provision boundaries, so the default
+    # 800-char chunking keeps 第一条 and 第二条 as separately labelled chunks
+    # and both explicitly requested pairs are covered.
     answer, llm = _ask(
         "vector",
         "《示例现行条例》第一条和第二条分别规定什么？",
     )
-    assert answer.status == "answered_with_caveats"
+    assert answer.status == "answered"
     assert len(llm.calls) == 1
-    assert [(ev.source_id, ev.provision_number) for ev in answer.citations] == [
-        ("src-new", "第一条")
-    ]
-    messages = _gap_messages(answer)
-    assert any("示例现行条例" in m and "第二条" in m for m in messages)
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-new", "第一条"),
+        ("src-new", "第二条"),
+    }
+    assert _gap_messages(answer) == []
 
 
 # ---------------------------------------------------------------------------

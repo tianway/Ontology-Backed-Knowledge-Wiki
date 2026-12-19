@@ -8,7 +8,7 @@ from helpers import FakeLLM, default_responder, evidence_ids_from_prompt, make_b
 from qa.answer import VectorRAGEngine, WikiQAEngine, parse_model_json
 from qa.config import QAConfig
 from qa.llm import ModelCallError, ModelOutputError
-from qa.models import QueryOptions, QueryRequest
+from qa.models import GraphFact, QueryOptions, QueryRequest
 from qa.retrieval import detect_case_query, extract_provision_numbers, plan_query
 
 
@@ -83,12 +83,32 @@ def test_relation_question_uses_controlled_graph_query():
     )
     assert answer.status == "answered"
     assert "graph" in answer.retrieval.channels_used
-    assert "hybrid" not in answer.retrieval.channels_used
+    # Hybrid retrieval always supplements graph results so wrong graph seeds
+    # cannot crowd out relevant hybrid evidence.
+    assert "hybrid" in answer.retrieval.channels_used
     assert answer.retrieval.graph_hits >= 1
     assert any(ev.retrieval_channel == "graph" for ev in answer.citations)
     graph_evidence = [ev for ev in answer.citations if ev.retrieval_channel == "graph"]
     assert graph_evidence[0].official_url == "https://example.invalid/sources/src-new"
     assert graph_evidence[0].provision_number == "第二条"
+
+
+def test_fictional_case_keeps_hybrid_supplement_after_concept_pages():
+    backend = make_backend()
+    llm = FakeLLM()
+    engine = WikiQAEngine(backend, llm, QAConfig())
+    question = "如果示例申请逾期了该怎么办？"
+    assert plan_query(QueryRequest(question=question)).intent == "fictional_case"
+    answer = engine.answer(
+        QueryRequest(question=question),
+        today=date(2026, 12, 17),
+    )
+    assert "concept_pages" in answer.retrieval.channels_used
+    # Concept/procedure pages rarely cover every expected provision on their
+    # own; hybrid always supplements so case questions keep source-level hits.
+    assert "hybrid" in answer.retrieval.channels_used
+    assert answer.retrieval.concept_hits >= 1
+    assert answer.retrieval.hybrid_hits >= 1
 
 
 def test_graph_miss_falls_back_to_hybrid_retrieval():
@@ -238,3 +258,53 @@ def test_parse_model_json_handles_code_fences():
     assert data["summary"] == "ok"
     with pytest.raises(ModelOutputError):
         parse_model_json("no object here")
+
+
+def test_colloquial_question_without_article_number_routes_to_hybrid():
+    today = date(2026, 12, 17)
+    question = "窗口收到申请材料不齐，补正告知的期限怎么算？"
+    plan = plan_query(QueryRequest(question=question), today=today)
+    assert plan.intent == "general"
+    assert plan.channels == ["hybrid"]
+    backend = make_backend()
+    engine = WikiQAEngine(backend, FakeLLM(), QAConfig())
+    answer = engine.answer(QueryRequest(question=question), today=today)
+    assert "hybrid" in answer.retrieval.channels_used
+    assert answer.status in {"answered", "answered_with_caveats"}
+
+
+def test_graph_evidence_unrelated_to_question_is_filtered_before_prompt():
+    backend = make_backend()
+    backend.graph_facts = [
+        GraphFact.model_validate(
+            {
+                "subject": "示例办理流程",
+                "subject_type": "Procedure",
+                "relation": "related_to",
+                "object": "示例受理机关",
+                "object_type": "Concept",
+                "evidence": [
+                    {
+                        "source_id": "src-unrelated",
+                        "source_title": "无关条例",
+                        "regulation_name": "无关条例",
+                        "provision_number": "第九十九条",
+                        "official_url": "https://example.invalid/sources/src-unrelated",
+                        "excerpt": "第九十九条 与问题毫不相干的其他领域管理事项。",
+                        "location": {"page": 1, "heading": "第九十九条"},
+                        "validity": {"status": "effective", "effective_from": "2020-01-01"},
+                    }
+                ],
+            }
+        )
+    ]
+    backend.graph_paths = []
+    llm = FakeLLM()
+    engine = WikiQAEngine(backend, llm, QAConfig())
+    answer = engine.answer(
+        QueryRequest(question="示例办理流程与示例受理机关有什么关系？"),
+        today=date(2026, 12, 17),
+    )
+    assert "hybrid" in answer.retrieval.channels_used
+    assert all(ev.source_id != "src-unrelated" for ev in answer.citations)
+    assert "src-unrelated" not in llm.calls[0][-1]["content"]

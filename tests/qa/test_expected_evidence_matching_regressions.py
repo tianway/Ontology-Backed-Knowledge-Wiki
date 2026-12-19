@@ -223,7 +223,10 @@ def test_antonym_excerpt_answer_is_categorized_as_citation_error_when_retrieval_
     )
     assert result.error_category == "citation_error"
     assert result.scores.citation_location == pytest.approx(0.0)
-    assert result.scores.evidence_support == pytest.approx(0.0)
+    # evidence_support counts claims backed by any substantive citation;
+    # expected-evidence coverage is reported separately in details.
+    assert result.scores.evidence_support == pytest.approx(1.0)
+    assert result.details.get("claims_with_expected_evidence") == 0
 
 
 def test_wrong_location_answer_is_categorized_as_retrieval_miss():
@@ -429,5 +432,67 @@ def test_score_answer_flags_semantic_excerpt_mismatch_as_citation_error():
         ],
     )
     assert result.scores.citation_location == pytest.approx(0.0)
-    assert result.scores.evidence_support == pytest.approx(0.0)
+    # evidence_support counts claims backed by any substantive citation;
+    # expected-evidence coverage is reported separately in details.
+    assert result.scores.evidence_support == pytest.approx(1.0)
+    assert result.details.get("claims_with_expected_evidence") == 0
+    assert result.error_category == "citation_error"
+
+
+def test_expected_provision_matches_chunk_listing_multiple_provisions():
+    expected = _spec(
+        provision_number="第二条",
+        location={"page": 1, "heading": "第二条"},
+    )
+    excerpt = (
+        "第一条 示例申请应当在十个工作日内提出。\n"
+        "第二条 申请材料包括示例申请表和身份证明。"
+    )
+    actual = _ev(
+        provision_number="第一条",
+        excerpt=excerpt,
+        location={"chunk_index": 0, "char_start": 0, "char_end": len(excerpt)},
+        metadata={"provision_numbers": ["第一条", "第二条"]},
+    )
+    assert match_expected_evidence(expected, actual) == 1.0
+
+
+def test_evidence_support_counts_substantive_citations_and_reports_expected_coverage():
+    question = _question()
+    correct = _evidence_preview(
+        _ev(provision_number="第三条", excerpt="第三条 示例申请应当在十个工作日内提出。", location={"paragraph": 12})
+    )
+    other = _evidence_preview(
+        _ev(
+            provision_number="第四条",
+            excerpt="第四条 其他规定。",
+            location={"paragraph": 40},
+        )
+    )
+    claim = AnswerClaim(
+        claim_id="C1",
+        text="其他规定。",
+        kind="basis",
+        section="general",
+        evidence=[other],
+        evidence_ids=["E1"],
+        supported=True,
+    )
+    answer = make_answer(
+        summary="其他规定。",
+        claims=[claim],
+        citations=[other],
+        retrieved=[correct, other],
+        query_plan={"intent": "provision_lookup"},
+    )
+    result = score_answer(
+        question,
+        answer,
+        corpus_sources=[
+            {"id": "A", "title": "示例A条例", "official_url": "https://example.invalid/sources/A"}
+        ],
+    )
+    assert result.scores.evidence_support == pytest.approx(1.0)
+    assert result.details["claims_with_substantive_evidence"] == 1
+    assert result.details["claims_with_expected_evidence"] == 0
     assert result.error_category == "citation_error"

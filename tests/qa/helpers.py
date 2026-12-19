@@ -31,18 +31,20 @@ class FakeLLM:
         model_version: str = "fake-v1",
         temperature: float = 0.0,
         finish_reason: str = "stop",
+        finish_reasons: list[str] | None = None,
     ) -> None:
         self.responder = responder or default_responder
         self.calls: list[list[dict[str, str]]] = []
         self.call_kwargs: list[dict[str, Any]] = []
         self.finish_reason = finish_reason
+        self.finish_reasons = list(finish_reasons) if finish_reasons else None
         self._info = {
             "provider": provider,
             "model": model,
             "model_version": model_version,
             "base_url": "fake://local",
             "temperature": temperature,
-            "max_tokens": 4096,
+            "max_tokens": 8192,
         }
 
     @property
@@ -68,13 +70,18 @@ class FakeLLM:
             text = output
         else:
             text = json.dumps(output, ensure_ascii=False)
+        finish_reason = self.finish_reason
+        if self.finish_reasons is not None:
+            call_index = len(self.calls) - 1
+            if call_index < len(self.finish_reasons):
+                finish_reason = self.finish_reasons[call_index]
         return GenerationResult(
             text=text,
             provider=self._info["provider"],
             model=self._info["model"],
             model_version=self._info["model_version"],
             usage={"prompt_tokens": 10, "completion_tokens": 10},
-            finish_reason=self.finish_reason,
+            finish_reason=finish_reason,
             latency_ms=1.0,
             raw={},
         )

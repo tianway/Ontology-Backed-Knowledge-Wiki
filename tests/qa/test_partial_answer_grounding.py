@@ -401,3 +401,54 @@ def test_claim_with_wrong_duration_citing_valid_evidence_is_unsupported(approach
     payload = answer_to_api_payload(answer)
     assert payload["validity_notice"] == "insufficient_evidence"
     assert "十五个工作日" not in payload["answer"]
+
+
+def test_unsupported_claim_is_repaired_once_with_cited_evidence():
+    backend = make_backend()
+    calls = {"n": 0}
+
+    def responder(messages):
+        calls["n"] += 1
+        ids = evidence_ids_from_prompt(messages)
+        if "not backed by the supplied evidence IDs" in messages[-1]["content"]:
+            return {
+                "summary": GROUNDED_CLAIM,
+                "claims": [
+                    {
+                        "text": GROUNDED_CLAIM,
+                        "kind": "finding",
+                        "section": "general",
+                        "evidence_ids": [ids[0]],
+                    }
+                ],
+                "uncertainty": {"insufficient_evidence": False},
+            }
+        return {
+            "summary": GROUNDED_CLAIM,
+            "claims": [
+                {
+                    "text": GROUNDED_CLAIM,
+                    "kind": "finding",
+                    "section": "general",
+                    "evidence_ids": [ids[0]],
+                },
+                {
+                    "text": "无证据的建议。",
+                    "kind": "recommendation",
+                    "section": "general",
+                    "evidence_ids": [],
+                },
+            ],
+            "uncertainty": {"insufficient_evidence": False},
+        }
+
+    llm = FakeLLM(responder)
+    engine = WikiQAEngine(backend, llm, QAConfig())
+    answer = engine.answer(
+        QueryRequest(question="《示例现行条例》第一条规定了什么？"),
+        today=date(2026, 12, 17),
+    )
+    assert calls["n"] == 2
+    assert all(claim.supported for claim in answer.claims)
+    assert not any(notice.kind == "unsupported_claim" for notice in answer.notices)
+    assert answer.status == "answered"

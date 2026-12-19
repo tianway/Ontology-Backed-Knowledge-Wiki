@@ -75,6 +75,18 @@ Evidence (cite these IDs only):
 Produce the JSON answer now."""
 
 
+MAX_EVIDENCE_EXCERPT_CHARS = 800
+MAX_WIKI_CLAIM_CHARS = 800
+
+
+def _clip_prompt_text(text: str, limit: int) -> str:
+    """Bound long statutory text in the prompt to keep JSON answers complete."""
+    value = str(text or "").strip()
+    if len(value) <= limit:
+        return value
+    return value[:limit].rstrip() + " …[truncated]"
+
+
 def format_evidence(evidence: list[Evidence]) -> str:
     if not evidence:
         return "(no evidence retrieved)"
@@ -103,18 +115,28 @@ def format_evidence(evidence: list[Evidence]) -> str:
         ]
         if ev.metadata.get("superseded_context"):
             lines.append("  context: superseded/not-in-force version kept only for version comparison")
+        excerpt_text = (ev.excerpt or "").strip()
         wiki_claim_text = ev.metadata.get("wiki_claim_text")
         if wiki_claim_text:
-            lines.append(f"  compiled wiki claim: {str(wiki_claim_text).strip()}")
+            claim_text = str(wiki_claim_text).strip()
+            # Avoid sending the same statutory text twice when the compiled
+            # claim duplicates the source excerpt.
+            if claim_text and claim_text != excerpt_text:
+                lines.append(
+                    f"  compiled wiki claim: {_clip_prompt_text(claim_text, MAX_WIKI_CLAIM_CHARS)}"
+                )
             if ev.metadata.get("claim_id"):
                 lines.append(f"  wiki claim_id: {ev.metadata['claim_id']}")
         wiki_context_text = ev.metadata.get("wiki_context_text")
         if wiki_context_text:
             lines.append(
                 "  wiki context (compiled/derived retrieval context, NOT an original "
-                f"source excerpt): {str(wiki_context_text).strip()}"
+                f"source excerpt): {_clip_prompt_text(str(wiki_context_text), MAX_WIKI_CLAIM_CHARS)}"
             )
-        lines.append(f"  excerpt: {(ev.excerpt or '').strip() or '(no excerpt)'}")
+        lines.append(
+            "  excerpt: "
+            + (_clip_prompt_text(excerpt_text, MAX_EVIDENCE_EXCERPT_CHARS) or "(no excerpt)")
+        )
         if not ev.is_substantive():
             lines.append(
                 "  provenance_warning: no traceable original source location; "

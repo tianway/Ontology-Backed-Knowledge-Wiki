@@ -68,9 +68,8 @@ VERSION_PATTERNS = re.compile(
     re.IGNORECASE,
 )
 RELATION_PATTERNS = re.compile(
-    r"(关系|关联|涉及|需要|条件|材料|流程|程序|步骤|如何|怎么|办理|依据|有哪些|哪些|"
-    r"分别|以及|进而|前置|依赖于|related|relation|procedure|require|how\s+to|which|"
-    r"prerequisite|applicable)",
+    r"(关系|关联|前置|依赖于|前提|联系|"
+    r"related|relation|prerequisite|depends\s+on)",
     re.IGNORECASE,
 )
 COMPARISON_PATTERNS = re.compile(
@@ -605,6 +604,16 @@ def _evidence_matches_title_aliases(ev: Evidence, aliases: set[str]) -> bool:
     return any(_norm_title_key(value) in aliases for value in _evidence_title_values(ev))
 
 
+def _page_matches_query(query_tokens: set[str], page: WikiPageRecord) -> bool:
+    """Accept a concept/procedure page only when it shares enough terms with the question."""
+    if not query_tokens:
+        return True
+    parts = [page.title or "", str(page.frontmatter.get("summary") or "")]
+    parts.extend(getattr(claim, "text", "") or "" for claim in page.claims)
+    page_tokens = _relevance_tokens(" ".join(part for part in parts if part))
+    return len(query_tokens & page_tokens) >= 2
+
+
 def _mentioned_source_ids(question: str, sources: list[dict[str, Any]]) -> set[str]:
     """Source ids whose known title/alias is explicitly mentioned in the question."""
     if not question or not sources:
@@ -1085,11 +1094,13 @@ class WikiRetriever:
         pages = self.backend.search_wiki_pages(
             plan.question, page_types=page_types, top_k=top_k
         )
+        query_tokens = _relevance_tokens(plan.question)
         pages = [
             p
             for p in pages
             if p.page_type in page_types
             and (p.score is None or p.score >= self.config.wiki_score_threshold)
+            and _page_matches_query(query_tokens, p)
         ]
         evidence: list[Evidence] = []
         claims: list[WikiClaim] = []
@@ -1161,6 +1172,7 @@ class WikiRetriever:
         plan: QueryPlan,
         seed_pages: list[WikiPageRecord],
         resolver: "_SourceEvidenceResolver | None" = None,
+        query_tokens: set[str] | None = None,
     ) -> tuple[list[GraphFact], list[Evidence]]:
         if not self.backend.supports_graph():
             return [], []
@@ -1227,6 +1239,32 @@ class WikiRetriever:
             if key not in seen_ev:
                 seen_ev.add(key)
                 dedup_evidence.append(ev)
+        if query_tokens and not plan.regulation_titles and not plan.provision_numbers:
+            # Without a named regulation/provision, graph traversal is only
+            # supplementary: drop facts whose evidence text shares no
+            # meaningful terms with the question so wrong seed pages cannot
+            # crowd out hybrid evidence.  The graph triple statement itself is
+            # not counted (it always repeats the seed entity).
+            dedup_evidence = [
+                ev
+                for ev in dedup_evidence
+                if len(
+                    query_tokens
+                    & _relevance_tokens(
+                        " ".join(
+                            str(part)
+                            for part in (
+                                ev.regulation_name,
+                                ev.source_title,
+                                ev.provision_number,
+                                ev.excerpt,
+                            )
+                            if part
+                        )
+                    )
+                )
+                >= 2
+            ]
         return dedup_facts, dedup_evidence
 
     def _hybrid(
@@ -1470,6 +1508,7 @@ class WikiRetriever:
             }
 
         # Channel 1: concept/procedure pages (preferred for concept and case questions)
+        cp_evidence: list[Evidence] = []
         if "concept_pages" in plan.channels:
             trace.channels_attempted.append("concept_pages")
             cp_pages, cp_evidence, cp_claims = self._concept_pages(
@@ -1498,7 +1537,7 @@ class WikiRetriever:
                 trace.graph_hits += len(pl_facts)
 
         # Channel 3: graph relations / multi-hop
-        if "graph" in plan.channels and self.backend.supports_graph():
+        def _run_graph_channel() -> None:
             trace.channels_attempted.append("graph")
             seed_pages = pages[:2]
             resolved_seed_pages: list[WikiPageRecord] = []
@@ -1512,7 +1551,12 @@ class WikiRetriever:
                     pages.extend(seed_pages)
                 except AttributeError:
                     seed_pages = []
-            g_facts, g_evidence = self._graph(plan, seed_pages, resolver=resolver)
+            g_facts, g_evidence = self._graph(
+                plan,
+                seed_pages,
+                resolver=resolver,
+                query_tokens=_relevance_tokens(plan.question),
+            )
             # Only use graph evidence when it meets the minimum fact threshold.
             if len(g_facts) >= self.config.graph_fallback_min_facts:
                 graph_facts.extend(g_facts)
@@ -1534,6 +1578,9 @@ class WikiRetriever:
                 trace.filtered_out.append(
                     {"channel": "graph", "reason": "graph returned no matching facts"}
                 )
+
+        if "graph" in plan.channels and self.backend.supports_graph():
+            _run_graph_channel()
         elif "graph" in plan.channels:
             trace.channels_attempted.append("graph")
             trace.filtered_out.append(
@@ -1545,12 +1592,11 @@ class WikiRetriever:
         if plan.intent == "concept" and evidence:
             # Concept pages succeeded; still add hybrid only if evidence is thin.
             need_hybrid = len(evidence) < self.config.min_evidence
-        if plan.intent == "relation_multi_hop" and len(graph_facts) >= self.config.graph_fallback_min_facts:
-            need_hybrid = False
-        if plan.intent == "fictional_case" and evidence and len(evidence) >= self.config.min_evidence:
-            # Case analysis benefits from compiled procedure/concept pages; only
-            # fall back to hybrid when those produced no evidence.
-            need_hybrid = False
+        # fictional_case keeps hybrid as a supplement: concept/procedure pages
+        # often cover only part of the expected source provisions, while the
+        # hybrid channel adds relevant source/wiki chunks. Evidence selection
+        # below ranks and trims the merged candidates, so the concept-page
+        # evidence is not evicted merely because hybrid returned something.
         if plan.intent == "provision_lookup" and evidence:
             need_hybrid = False
 
@@ -1561,6 +1607,15 @@ class WikiRetriever:
             trace.hybrid_hits = len(h_chunks)
             if h_chunks:
                 channels_used.append("hybrid")
+
+        if (
+            not evidence
+            and "graph" not in plan.channels
+            and self.backend.supports_graph()
+        ):
+            # General/long-tail questions whose hybrid search returned nothing
+            # fall back to controlled graph lookup as a last resort.
+            _run_graph_channel()
 
         # Enrich missing citation fields from the shared source registry.
         evidence = _enrich_evidence_from_sources(evidence, self.backend)
@@ -1791,6 +1846,7 @@ class WikiRetriever:
                 "validity": ev.validity.model_dump(mode="json") if ev.validity else None,
                 "wiki_page": ev.wiki_page,
                 "chunk_id": ev.chunk_id,
+                "metadata": dict(ev.metadata),
             }
             for ev in active_evidence
         ]
@@ -1964,6 +2020,81 @@ def chunk_text(text: str, chunk_size: int = 800, overlap: int = 100) -> list[dic
             break
         next_start = max(start + 1, end - overlap)
         start = next_start
+    return chunks
+
+
+_PROVISION_HEADER_RE = re.compile(
+    r"(第\s*[0-9一二三四五六七八九十百千零〇两]+\s*条|Article\s+\d+)", re.IGNORECASE
+)
+
+
+def _normalize_provision_label(raw: str) -> str:
+    value = str(raw or "").strip()
+    if value.lower().startswith("article"):
+        digits = re.search(r"\d+", value)
+        return f"Article {digits.group(0)}" if digits else value
+    return re.sub(r"\s+", "", value)
+
+
+def _provision_numbers_in_text(text: str) -> list[str]:
+    numbers: list[str] = []
+    for match in _PROVISION_HEADER_RE.finditer(text or ""):
+        label = _normalize_provision_label(match.group(1))
+        if label and label not in numbers:
+            numbers.append(label)
+    return numbers
+
+
+def _provision_aware_chunks(
+    text: str, chunk_size: int, overlap: int
+) -> list[dict[str, Any]]:
+    """Ordinary vector chunks split at statutory provision boundaries first.
+
+    Long provisions are still split with the same fixed-size overlapping
+    chunker, but each chunk is labelled with the provision it belongs to so a
+    chunk is never attributed to a neighbouring article by its first heading.
+    Documents without provision headings keep the plain fixed-size chunking.
+    """
+    stripped = (text or "").strip()
+    if not stripped:
+        return []
+    matches = list(_PROVISION_HEADER_RE.finditer(stripped))
+    if not matches:
+        return chunk_text(stripped, chunk_size, overlap)
+    segments: list[tuple[int, int, str | None]] = []
+    if matches[0].start() > 0:
+        segments.append((0, matches[0].start(), None))
+    for idx, match in enumerate(matches):
+        start = match.start()
+        end = matches[idx + 1].start() if idx + 1 < len(matches) else len(stripped)
+        segments.append((start, end, _normalize_provision_label(match.group(1))))
+    chunks: list[dict[str, Any]] = []
+    for seg_start, seg_end, label in segments:
+        seg_text = stripped[seg_start:seg_end]
+        if not seg_text.strip():
+            continue
+        lead = len(seg_text) - len(seg_text.lstrip())
+        if len(seg_text.strip()) <= chunk_size:
+            chunks.append(
+                {
+                    "chunk_index": len(chunks),
+                    "char_start": seg_start + lead,
+                    "char_end": seg_end,
+                    "text": seg_text.strip(),
+                    "provision_number": label,
+                }
+            )
+            continue
+        for piece in chunk_text(seg_text, chunk_size, overlap):
+            chunks.append(
+                {
+                    "chunk_index": len(chunks),
+                    "char_start": seg_start + lead + piece["char_start"],
+                    "char_end": seg_start + lead + piece["char_end"],
+                    "text": piece["text"],
+                    "provision_number": label,
+                }
+            )
     return chunks
 
 
@@ -2969,12 +3100,16 @@ class BaselineVectorIndex:
             if not doc["text"].strip():
                 continue
             validity = normalize_validity(doc.get("validity"))
-            for piece in chunk_text(doc["text"], self.chunk_size, self.chunk_overlap):
+            for piece in _provision_aware_chunks(doc["text"], self.chunk_size, self.chunk_overlap):
                 location = {
                     "chunk_index": piece["chunk_index"],
                     "char_start": piece["char_start"],
                     "char_end": piece["char_end"],
                 }
+                provision_numbers = _provision_numbers_in_text(piece["text"])
+                chunk_provision = piece.get("provision_number") or _infer_provision_number(piece["text"])
+                if chunk_provision and chunk_provision not in provision_numbers:
+                    provision_numbers.insert(0, chunk_provision)
                 chunks.append(
                     SourceChunkRecord(
                         chunk_id=f"{source_id or 'doc'}:baseline:{piece['chunk_index']}",
@@ -2983,10 +3118,14 @@ class BaselineVectorIndex:
                         location=location,
                         source_title=doc["title"],
                         regulation_name=doc["regulation_name"],
-                        provision_number=_infer_provision_number(piece["text"]),
+                        provision_number=chunk_provision,
                         official_url=doc["official_url"],
                         validity=validity,
-                        metadata={"baseline_chunk_index": piece["chunk_index"], **doc["metadata"]},
+                        metadata={
+                            "baseline_chunk_index": piece["chunk_index"],
+                            "provision_numbers": provision_numbers,
+                            **doc["metadata"],
+                        },
                     )
                 )
         self._chunks = chunks
@@ -3375,6 +3514,7 @@ class VectorRAGRetriever:
                 "score": ev.score,
                 "validity": ev.validity.model_dump(mode="json") if ev.validity else None,
                 "wiki_page": ev.wiki_page,
+                "metadata": dict(ev.metadata),
             }
             for ev in evidence
         ]

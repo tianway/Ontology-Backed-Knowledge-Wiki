@@ -14,7 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
-DEFAULT_LLM_MAX_TOKENS = 4096
+DEFAULT_LLM_MAX_TOKENS = 8192
 DEFAULT_PROMPT_VERSION = "qa-wiki-v1"
 DEFAULT_BASELINE_PROMPT_VERSION = "qa-vector-v1"
 SILICONFLOW_DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1"

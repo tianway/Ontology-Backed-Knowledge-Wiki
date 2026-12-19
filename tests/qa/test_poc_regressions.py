@@ -597,7 +597,10 @@ def test_scoring_rejects_same_source_wrong_provision_and_location_with_same_text
         ],
     )
     assert result.scores.citation_location == pytest.approx(0.0)
-    assert result.scores.evidence_support == pytest.approx(0.0)
+    # The claim cites substantive evidence, but it is the wrong provision;
+    # expected-evidence coverage is tracked separately in details.
+    assert result.scores.evidence_support == pytest.approx(1.0)
+    assert result.details.get("claims_with_expected_evidence") == 0
     assert result.error_category == "retrieval_miss"
     assert "Retrieved evidence covered 0 of 1" in (result.error_reason or "")
     assert match_expected_evidence(question.expected_evidence[0], wrong) == 0.0
@@ -624,7 +627,8 @@ def test_scoring_same_source_wrong_provision_or_location_is_retrieval_miss(actua
         corpus_sources=[{"id": "A", "title": "示例A条例"}],
     )
     assert result.scores.citation_location == pytest.approx(0.0)
-    assert result.scores.evidence_support == pytest.approx(0.0)
+    assert result.scores.evidence_support == pytest.approx(1.0)
+    assert result.details.get("claims_with_expected_evidence") == 0
     assert result.error_category == "retrieval_miss"
 
 
@@ -658,7 +662,8 @@ def test_scoring_correct_retrieval_but_wrong_citation_is_citation_error(wrong_kw
     )
     assert result.error_category == "citation_error"
     assert result.scores.citation_location == pytest.approx(0.0)
-    assert result.scores.evidence_support == pytest.approx(0.0)
+    assert result.scores.evidence_support == pytest.approx(1.0)
+    assert result.details.get("claims_with_expected_evidence") == 0
     assert "Cited evidence covered 0 of 1" in (result.error_reason or "")
 
 
@@ -728,7 +733,8 @@ def test_scoring_rejects_identical_text_impersonating_cross_document_source():
     )
     assert result.scores.cross_document_coverage == pytest.approx(0.0)
     assert result.scores.citation_location == pytest.approx(0.0)
-    assert result.scores.evidence_support == pytest.approx(0.0)
+    assert result.scores.evidence_support == pytest.approx(1.0)
+    assert result.details.get("claims_with_expected_evidence") == 0
     assert result.error_category == "retrieval_miss"
 
 

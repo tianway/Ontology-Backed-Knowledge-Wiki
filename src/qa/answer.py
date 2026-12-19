@@ -513,6 +513,27 @@ class BaseQAEngine:
         try:
             result = self.llm.generate(messages, **generate_kwargs)
             if is_truncated_finish_reason(result.finish_reason):
+                # Retry once with a larger completion budget before treating a
+                # truncated JSON answer as a failure.  Partial JSON is never
+                # parsed or presented as an answer.
+                info = getattr(self.llm, "info", {}) or {}
+                effective_max_tokens = configured_max_tokens
+                if effective_max_tokens is None:
+                    info_max = info.get("max_tokens")
+                    effective_max_tokens = (
+                        info_max
+                        if isinstance(info_max, int)
+                        and not isinstance(info_max, bool)
+                        and info_max > 0
+                        else None
+                    )
+                if effective_max_tokens is not None:
+                    retry_max_tokens = effective_max_tokens * 2
+                    retry_kwargs = dict(generate_kwargs)
+                    retry_kwargs["max_tokens"] = retry_max_tokens
+                    result = self.llm.generate(messages, **retry_kwargs)
+                    configured_max_tokens = retry_max_tokens
+            if is_truncated_finish_reason(result.finish_reason):
                 # The output hit the model/token limit: partial JSON is never
                 # parsed or presented as an answer.
                 info = getattr(self.llm, "info", {}) or {}
@@ -548,13 +569,26 @@ class BaseQAEngine:
                     ),
                 )
             data = parse_model_json(result.text)
-            return self._build_answer(
+            answer = self._build_answer(
                 request=request,
                 bundle=bundle,
                 data=data,
                 result=result,
                 index_metadata=index_metadata,
             )
+            if not plan.is_case and any(not claim.supported for claim in answer.claims):
+                repaired = self._repair_unsupported_claims(
+                    messages=messages,
+                    result=result,
+                    request=request,
+                    bundle=bundle,
+                    index_metadata=index_metadata,
+                    generate_kwargs=generate_kwargs,
+                    original_answer=answer,
+                )
+                if repaired is not None:
+                    return repaired
+            return answer
         except (ModelCallError, ModelOutputError) as exc:
             return Answer(
                 question=request.question,
@@ -571,6 +605,62 @@ class BaseQAEngine:
                 retrieval=bundle.trace,
                 error=str(exc),
             )
+
+    def _repair_unsupported_claims(
+        self,
+        *,
+        messages: list[dict[str, str]],
+        result: GenerationResult,
+        request: QueryRequest,
+        bundle: RetrievalBundle,
+        index_metadata: dict[str, Any],
+        generate_kwargs: dict[str, Any],
+        original_answer: Answer,
+    ) -> Answer | None:
+        """Ask the model once to cite or remove claims lacking valid evidence.
+
+        Only accepted when the repaired answer has fewer unsupported claims;
+        otherwise the original answer (with its explicit unsupported notices)
+        is kept.  Repair failures never turn a valid answer into an error.
+        """
+        unsupported = [c for c in original_answer.claims if not c.supported]
+        if not unsupported:
+            return None
+        listing = "; ".join(f"{c.claim_id}: {c.text}" for c in unsupported)
+        repair_prompt = (
+            "Your previous JSON answer contained claims that are not backed by the supplied "
+            f"evidence IDs: {listing}. Rewrite the complete JSON answer. Every claim must cite "
+            "one or more evidence IDs from the supplied evidence list that support its text; "
+            "remove any claim that cannot be supported by a supplied evidence ID. Return only "
+            "the complete JSON object with the same schema."
+        )
+        repair_messages = [dict(message) for message in messages]
+        for message in reversed(repair_messages):
+            if message.get("role") == "user":
+                message["content"] = f"{message.get('content', '')}\n\n{repair_prompt}"
+                break
+        try:
+            repair_result = self.llm.generate(repair_messages, **generate_kwargs)
+        except (ModelCallError, ModelOutputError):
+            return None
+        if is_truncated_finish_reason(repair_result.finish_reason):
+            return None
+        try:
+            repair_data = parse_model_json(repair_result.text)
+        except ModelOutputError:
+            return None
+        repaired = self._build_answer(
+            request=request,
+            bundle=bundle,
+            data=repair_data,
+            result=repair_result,
+            index_metadata=index_metadata,
+        )
+        original_unsupported = len(unsupported)
+        repaired_unsupported = sum(1 for c in repaired.claims if not c.supported)
+        if repaired_unsupported < original_unsupported:
+            return repaired
+        return None
 
     def _build_answer(
         self,

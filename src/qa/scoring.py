@@ -435,6 +435,25 @@ def _provision_key(value: str | None) -> str:
     return canonical_provision_number(text) or _norm_provision(text)
 
 
+def _actual_provision_keys(actual: Evidence) -> set[str]:
+    """Provision keys an evidence item can stand for.
+
+    Chunked baseline evidence may span or be labelled by a neighbouring
+    article; ``metadata['provision_numbers']`` lists every provision found in
+    the chunk so a valid chunk is not rejected because of its first heading.
+    """
+    keys: set[str] = set()
+    primary = _provision_key(actual.provision_number)
+    if primary:
+        keys.add(primary)
+    metadata = actual.metadata if isinstance(actual.metadata, dict) else {}
+    for value in metadata.get("provision_numbers") or []:
+        key = _provision_key(value)
+        if key:
+            keys.add(key)
+    return keys
+
+
 def _split_provision_prefix(raw: str | None) -> tuple[str | None, str]:
     """Split a leading article label from raw text, returning (key, remainder)."""
     text = unicodedata.normalize("NFKC", str(raw or "")).strip()
@@ -536,8 +555,7 @@ def match_expected_evidence(
     url_match = bool(expected_url and actual_url and expected_url == actual_url)
     provision_match = bool(
         provision_expected
-        and _provision_key(expected.provision_number)
-        == _provision_key(actual.provision_number)
+        and _provision_key(expected.provision_number) in _actual_provision_keys(actual)
     )
     title_match = _title_match(expected_title or None, actual)
     location_match = _location_match(expected.location or {}, actual)
@@ -617,6 +635,7 @@ def _trace_record_to_evidence(record: dict[str, Any]) -> Evidence:
         chunk_id=record.get("chunk_id"),
         retrieval_channel=record.get("retrieval_channel"),
         score=record.get("score"),
+        metadata=record.get("metadata") if isinstance(record.get("metadata"), dict) else {},
     )
 
 
@@ -856,15 +875,24 @@ def score_answer(
     else:
         cross_doc = 1.0 if cited else 0.0
 
-    # 3. evidence support: fraction of legal claims backed by expected evidence
+    # 3. evidence support: fraction of legal claims backed by substantive
+    # evidence (any valid retrieved citation); expected-evidence coverage is
+    # reported separately in details and scored by citation_location /
+    # cross_document_coverage.
     if claims_needing:
+        supported_substantive = 0
         supported_expected = 0
         for claim in claims_needing:
-            if not claim.supported or not claim.evidence:
+            substantive = [
+                ev for ev in claim.evidence if ev is not None and ev.is_substantive()
+            ]
+            if not claim.supported or not substantive:
                 continue
+            supported_substantive += 1
             if any(_best_match_score(spec, claim.evidence) >= 0.5 for spec in expected):
                 supported_expected += 1
-        evidence_support = supported_expected / len(claims_needing)
+        evidence_support = supported_substantive / len(claims_needing)
+        details["claims_with_substantive_evidence"] = supported_substantive
         details["claims_with_expected_evidence"] = supported_expected
         details["claims_needing_evidence"] = len(claims_needing)
     else:

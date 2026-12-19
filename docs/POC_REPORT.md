@@ -6,7 +6,7 @@
 
 当前资料清单包含91份已成功解析的官方来源和1条历史失败下载任务。master提交64bacbb已包含该91源语料、目录（data/catalog/entities.yaml）与108个Wiki页面；活动索引idx-20261219-082148-64bacbb与该revision对应并已发布，包含91个source_id、108个Wiki页面、5,016个source chunks和4,414条provisions，使用SiliconFlow BAAI/bge-m3 1024维嵌入。代码、目录、Wiki与评测题已提交到 master（数据提交 64bacbb）；其后仅文档与评测结果提交不改变索引内容，当前状态以 python -m backend.cli status 为准。
 
-- 全量Python套件485项通过、158 warnings（最近代理记录，含date test修复后复跑）；SiliconFlow Embedding/Rerank provider专项70项通过；后端Wiki路由专项测试6项与Wiki编辑API专测10项通过。主审独立复测：倒置有效日期目标17项通过、同步状态/active pointer目标9项通过、chunk条号/段号错标专项28项通过；真实load_corpus(Settings())独立读取并通过91份source_docs、91份source chunk快照和5,016个chunks。前端本轮复跑：76项测试通过（本轮文档更新前复跑验证），类型检查及生产构建通过；Wiki校验通过108页、0个问题。
+- 全量Python套件494项通过、158 warnings（最近代理记录，含date test修复与评测失败修复回归后复跑）；SiliconFlow Embedding/Rerank provider专项70项通过；后端Wiki路由专项测试6项与Wiki编辑API专测10项通过。主审独立复测：倒置有效日期目标17项通过、同步状态/active pointer目标9项通过、chunk条号/段号错标专项28项通过；真实load_corpus(Settings())独立读取并通过91份source_docs、91份source chunk快照和5,016个chunks。前端本轮复跑：76项测试通过（本轮文档更新前复跑验证），类型检查及生产构建通过；Wiki校验通过108页、0个问题。
 - 已完成项：倒置日期修复、同步状态/active pointer失败回滚、后端chunk条号/段号错标发布阻断、交通元数据官方效力核验、91源语料提交与活动索引发布均已交付；SiliconFlow Embedding/Rerank已恢复可调用并启用，活动索引已使用BAAI/bge-m3 1024维嵌入重建；Wiki REST接口和前端全中文“知识库/Wiki”浏览页面已实现，当前活动索引真实运行列表total=108；40道评测题已由用户在本会话中确认人工审核通过，正式双方案评测已完成并留下真实报告（见“六、正式双方案评测”）。但正式评测暴露大量检索未命中、引用失败和11次生成截断，当前系统不能宣称已达到生产或法律问答质量验收；仍需完成宿主登录集成及针对失败项的检索与生成质量改进（详见“八、仍需完成”）。
 - 交通元数据官方效力核验：src_93330b249663《道路交通安全法》(2021修正) effective_from由2004-05-01更正为2021-04-29、validity_status由amended更正为effective（8章124条）；src_0bec978acd1d第157号令与src_57c043c568a1第146号令均由unknown更正为effective；GB 19522-2024保持effective；醉驾意见缺官方效力登记，保留unknown。所有更正均有官方来源，对应source、meta、manifest与Wiki跨文件一致。
 - 评测题库有40道中文公安岗位工作题、126条来源证据和27道按至少两个不同source_id计算的多来源题（eval032删除不适用的陕西来源后，由旧124/28更新；评测题类别cross_document为8道，eval validator的cross_document类别结果28不等于独立source计数）。用户于2026-12-19T07:03:06Z在本会话中确认40道评测题已人工审核通过，可作为正式评测集；40道题现均为approved（reviewer=human-review-confirmed为审计值，不代表具体个人身份），evaluation/questions.approved.json与.csv已存在，当前与questions.draft.json/.csv内容逐字节相同。JSON/CSV validate均valid且一致，excerpt/source/offset独立核对126条无问题。正式双方案评测已完成，结果仅保存在被.gitignore忽略的本机目录`data/tmp/eval/formal_run/`，未提交。
@@ -103,19 +103,19 @@ JSON与CSV validate均valid且一致。用户已于2026-12-19T07:03:06Z在本会
 - 向量基线配置：独立原始来源分块索引，chunk_size=800、chunk_overlap=100，91份文档共1,081个chunks，cosine_similarity检索，不混入关键词，也不回退hybrid；与Wiki索引的5,016个source chunks（900/100）不是同一分块。
 - 评测执行批处理：正式评测代码在运行时对原始向量索引的嵌入请求按64条一批分批调用，原因是单次输入超过约700条时服务返回HTTP 500或超时。这是本次评测代码的执行方式，不能据此宣称生产检索路径已通过验证，也不应把vector_rag结果表述为已验证的生产检索表现。
 - 可比性边界：两方案固定在同一已批准题库（含canonical dataset_sha256）、同一活动索引与revision、同一evaluation_today、同一生成模型与温度/max_tokens、同一确定性评分器下，仅在这些固定快照条件下可比；但检索路径本身不同（Wiki为graph/hybrid并在hybrid阶段启用rerank，vector_rag为原始来源800字分块、无rerank、无关键词或hybrid回退），因此差异反映整体管线差异而非单一变量消融。评分为确定性词面匹配，不是语义蕴含或法律专业质量结论。
-- 质量结论：正式评测证明真实API调用链路可完成80次双方案运行并产出可审计报告，但11次截断、大量检索未命中与引用失败表明当前系统不能宣称已达到生产可用或法律问答质量验收标准。
+- 质量结论：正式评测证明真实API调用链路可完成80次双方案运行并产出可审计报告，该次评测存在11次截断、大量检索未命中与引用失败，不能宣称达到生产可用或法律问答质量验收标准；评测后已实施相应修复（见第八节第4条），但尚未在新索引上重跑正式评测。
 
 ## 七、测试结果与验证限制
 
 | 检查 | 命令 | 结果 |
 | --- | --- | --- |
-| 后端代理全套测试 | python -m pytest tests/backend -q --tb=short --timeout=300 | 含于全量Python套件（485 passed） |
-| QA代理套件 | python -m pytest tests/qa -q --tb=short --timeout=240 | 含于全量Python套件（485 passed） |
+| 后端代理全套测试 | python -m pytest tests/backend -q --tb=short --timeout=300 | 含于全量Python套件（494 passed） |
+| QA代理套件 | python -m pytest tests/qa -q --tb=short --timeout=240 | 含于全量Python套件（494 passed） |
 | 倒置有效日期目标（主审独立复测） | 日期有效性回归目标测试 | 17 passed |
 | 同步状态/active pointer目标（主审独立复测） | 同步状态/active pointer回滚目标测试 | 9 passed |
 | chunk条号/段号错标专项（主审独立复测） | 错标chunk条号/段号发布阻断专项测试 | 28 passed |
 | 真实语料读取（主审独立） | load_corpus(Settings()) | 91份source_docs、91份source chunk快照、5,016 chunks，通过 |
-| 全量Python套件（最近代理记录） | python -m pytest -q --timeout=300 --disable-warnings --tb=short -p no:cacheprovider | 485 passed、158 warnings（含date test修复后复跑） |
+| 全量Python套件（最近代理记录） | python -m pytest -q --timeout=300 --disable-warnings --tb=short -p no:cacheprovider | 494 passed、158 warnings（含date test修复与评测失败修复回归后复跑） |
 | SiliconFlow provider专项 | Embedding/Rerank目标测试 | 70 passed；真实SiliconFlow Embedding单条调用返回1024维；真实POST rerank调用启用，真实Wiki trace显示provider/model、candidate_count=16、returned_count=8、status=ok |
 | 后端Wiki路由与编辑专项 | Wiki pages/page API测试 + Wiki编辑/分支PR API测试 | 6 passed + 10 passed；当前活动索引真实运行列表total=108，详情sources/src_ce59b6f49a9e正文38027字符/83 claims |
 | 前端测试 | npm --prefix frontend test | 本轮文档更新前复跑：76 passed；Wiki浏览UI全中文，含“知识库/Wiki”导航 |
@@ -132,5 +132,5 @@ QA生成回答测试使用FakeLLM、HashingEmbedder及合成语料；request.use
 1. 数据提交与活动索引发布已完成（master数据提交64bacbb，活动索引idx-20261219-082148-64bacbb，覆盖91源与108个Wiki页面）；仍需针对交通题做独立检索验证；其后文档与评测状态提交不改变索引内容。
 2. 将宿主登录系统的认证中间件接入FastAPI，为request.user注入用户档案并端到端验证岗位读取（当前profile优先级仅由合成ASGI认证测试覆盖）；本地OKW_USER_ROLE只作开发兜底。
 3. 40道题与126条证据已由用户在本会话中确认人工审核通过并记录approved状态（reviewer=human-review-confirmed为审计值）；如后续修改题目、参考答案、证据或语料revision，应重新完成人工审核并更新reviewer/reviewed_at，不能仅凭旧授权继续复用。
-4. 正式双方案评测已完成（run_id=8b2f34257653），报告仅保存在被.gitignore忽略的`data/tmp/eval/formal_run/`，未提交；结果暴露11次生成截断、63条retrieval_miss与5条citation_error，当前系统尚未通过法律问答质量验收，不能宣称达到生产或法律问答质量。评测运行于重建跨来源页面之前的活动索引idx-20261219-043435-35bbae4（91页）；新索引idx-20261219-082148-64bacbb（108页）尚未重跑对比。仍需针对检索未命中、citation_error和截断问题改进检索与生成，并在同一已批准题库与语料revision上重跑对比；向量评测代码中的64条批处理仅是本次执行方式，不代表生产检索实现已验证。
+4. 正式双方案评测已完成（run_id=8b2f34257653），报告仅保存在被.gitignore忽略的`data/tmp/eval/formal_run/`，未提交；结果暴露11次生成截断、63条retrieval_miss与5条citation_error，当前系统尚未通过法律问答质量验收，不能宣称达到生产或法律问答质量。评测运行于重建跨来源页面之前的活动索引idx-20261219-043435-35bbae4（91页）；新索引idx-20261219-082148-64bacbb（108页）尚未重跑对比。评测后已针对检索未命中、citation_error和截断问题实施修复（默认max_tokens=8192与截断后×2重试一次、提示词证据摘录截断至800字符并去重、RELATION_PATTERNS收紧避免口语题误入纯graph路由、graph路由后始终由hybrid补充、fictional_case始终保留hybrid补充、概念页查询相关度过滤、图证据与问题词面相关度过滤、hybrid无结果时回退graph、向量基线按“第X条”边界分块并输出provision_numbers元数据、无支持证据claim的修复重试、evidence_support按实质证据引用计算并将预期证据覆盖保留在claims_with_expected_evidence明细与citation_location/cross_document_coverage中）；修复后全量Python套件494项通过。仍需在同一已批准题库与语料revision（当前活动索引idx-20261219-082148-64bacbb）上重跑正式双方案评测以确认改进幅度；修复后尚未重跑正式评测，第六节历史数字保持不变。2026-12-19在活动索引idx-20261219-082148-64bacbb上对40道已批准题做过一次仅检索（不调用生成模型）抽查：39题成功（eval-014因SiliconFlow Embedding接口返回HTTP 400未完成），期望证据匹配均值0.4817，完全覆盖8题、部分覆盖24题、零覆盖7题（eval-009、eval-010、eval-016、eval-017、eval-019、eval-038、eval-040）；通道分布为仅hybrid 22题、concept_pages+graph+hybrid 15题、graph+hybrid 2题。该抽查只衡量检索命中，不含生成与评分，替代不了正式双方案评测。向量评测代码中的64条批处理仅是本次执行方式，不代表生产检索实现已验证。
 5. 已建立data/catalog/entities.yaml并编译出7个Concept、8个Procedure、2个Scenario跨来源页面；活动索引idx-20261219-082148-64bacbb含Concept 16、Procedure 17、Scenario 2个节点。正式评测运行于重建前索引，尚未在新索引上重跑；仍需验证concept/procedure检索与多来源办事页面的问答效果。
