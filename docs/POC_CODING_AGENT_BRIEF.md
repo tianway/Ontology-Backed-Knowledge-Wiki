@@ -1,230 +1,221 @@
-# Ontology-Backed Knowledge Wiki POC
+# 本体驱动知识库 Wiki POC
 
-## Implementation brief for the coding agent
+> 说明：本实施简报默认使用中文。当前仓库状态、实测计数与未完成项以 README.md 和 docs/POC_REPORT.md 为准。
 
-Build a local-first proof of concept in this repository. The repository currently contains only a README and an icon, so create the application from scratch. Implement and test the working POC. Do not stop after producing a design proposal.
+## 编码实施简报
 
-Plan for a 3–4 week validation effort. First prove the end-to-end path with a small corpus, then expand data acquisition and evaluation. Keep model, Git host, and storage integrations configurable because the team environment has not yet been specified.
+在本仓库中构建本地优先的概念验证系统。项目初始只有README和图标，需从零创建应用，并交付可运行且通过测试的POC，不能只提交设计方案。
 
-## Outcome to validate
+规划为3至4周验证。先用小型语料打通端到端流程，再扩大资料采集和评测。模型、Git托管和存储集成都应可配置，因为团队环境尚未确定。
 
-1. Answer cross-document questions over public legal and procedural material with claim-level citations to original text.
-2. Update retrieval results after an edited Wiki page is merged through the Git workflow.
-3. Compare Wiki-as-SSOT with a lightweight vector RAG baseline using the same documents, questions, and generation model.
+## 验证目标
 
-## Fixed product decisions
+1. 能基于公开法律和办事资料回答跨文档问题，并为每条结论引用原文。
+2. Wiki页面修改并经Git工作流合并后，检索结果随之更新。
+3. 使用相同文档、题目集和生成模型，对比Wiki-as-SSOT与轻量向量RAG基线。
 
-- Run the POC locally on a development machine. Consider shared access, including Cloudflare, only when the team needs it.
-- Use public sources from national and Shaanxi provincial authorities. Include laws, regulations, administrative normative documents, and official public procedure guidance. Exclude prefecture- and city-level sources in the first corpus.
-- Use an LLM to discover and organize material within a configured allowlist of official sites. Download and import the selected material directly without per-document human approval. Retain a manual local-file import path.
-- Support PDF, DOCX, Markdown, and TXT input. Include OCR for scanned PDFs.
-- Git-hosted structured Markdown Wiki is the sole source of truth. Graph and vector indexes are derived projections that can be rebuilt.
-- Review human Wiki edits through a Git pull request. Trigger indexing from the merged revision. Publish an index only after all projections succeed. Keep the previous complete index active on failure and support retry.
-- Define the initial ontology with Pydantic and eight core types: Regulation, Provision, Concept, Procedure, Claim, Source, Jurisdiction, and Scenario. Names may be localized in the UI and Wiki.
-- Create a source page for each input document. Generate cross-source concept and procedure pages. Keep provisions structured within their regulation source page in the initial model.
-- Evaluate LadybugDB as the embedded graph projection store. If it cannot be integrated reliably in the available environment, record the reason and evaluate Neo4j. Reuse an existing vector service when available. Otherwise use LanceDB.
-- Use the team's available LLM and embedding service through configuration. Never commit secrets or hard-code credentials.
-- Default legal answers to the currently effective version. Support queries for a historical date. State when validity is unknown, evidence conflicts, or evidence is insufficient.
-- Use fictional case scenarios with public legal sources. Case analysis includes applicable basis, key facts, facts to verify, procedure requirements, available courses of action, and concrete steps.
-- Attach evidence to each answer claim or recommendation. Show regulation name, provision number, official URL, and a source excerpt or location when available.
-- Target 40 evaluation questions. At least 20 should test cross-document synthesis. Cover provision lookup, version comparison, multi-hop relations, and fictional scenarios. An LLM may draft questions and reference answers. A team member must validate them before they count as evaluation data.
-- Compare against ordinary chunked vector retrieval. Use the same source documents, question set, and generation model. Record prompts, chunking, retrieval settings, and model versions. Report results and errors without a preset minimum win rate.
+## 已确定的产品决策
 
-## Execution rules
+- POC在开发机器本地运行。团队有共享需求后再考虑Cloudflare等方案。
+- 首批来源来自国家和陕西省级机关公开资料，覆盖法律、法规、行政规范性文件及官方办事指南；暂不收录地市级资料。
+- 使用LLM在官方站点白名单内发现和整理资料。选定资料可直接下载导入，无需逐份人工批准；同时保留本地文件导入方式。
+- 支持PDF、DOCX、Markdown和TXT。扫描PDF需要OCR。
+- Git托管的结构化Markdown Wiki是唯一事实来源。图索引和向量索引是可重建的派生投影。
+- 人工修改的Wiki通过Git Pull Request审核，并从合并后的revision触发索引。所有投影成功后才发布索引；失败时保留上一完整索引并支持重试。
+- 使用Pydantic定义初始本体和八种核心类型：Regulation、Provision、Concept、Procedure、Claim、Source、Jurisdiction和Scenario。界面和Wiki允许使用本地化名称。
+- 每份输入资料生成一个来源页；根据已验证实体生成跨来源概念页和流程页。首版将条文结构保存在对应法规来源页中。
+- 评估LadybugDB作为嵌入式图投影存储。当前环境无法可靠集成时，记录原因并评估Neo4j。优先复用已有向量服务，否则采用LanceDB。
+- 通过配置使用团队可用的LLM和嵌入服务。不得提交密钥或硬编码凭证。
+- 法律问答默认采用当前有效版本，并支持指定历史日期。效力未知、证据冲突或证据不足时明确说明。
+- 支持基于公开法律资料的场景分析，包含适用依据、关键事实、待核实事实、程序要求、可选方案和具体步骤。
+- 每条结论或建议都应关联证据，并展示法规名称、条号、官方URL和可用的原文摘录或位置。
+- 目标40道评测题，至少20道测试跨文档综合，覆盖条文查询、版本比较、多跳关系和场景分析。LLM可以起草，但团队成员必须先审核，审核后的题目才可作为评测数据。
+- 与普通原文分块向量检索比较。两方案使用相同来源、题目和生成模型，并记录提示词、分块、检索设置及模型版本。报告结果和错误，不设最低胜率。
 
-1. Inspect the repository, local environment, available model configuration, and Git setup before choosing implementation details.
-2. Verify document parsing, graph storage, vector storage, and model calls on a small sample before scaling ingestion.
-3. Implement in the order below. Run relevant tests at the end of each work package and fix failures before continuing.
-4. Keep derived indexes rebuildable from Wiki and source snapshots. Record the source revision used to build each index.
-5. Record download and parsing failures. Do not silently skip documents or fabricate legal material, citations, or reference answers.
-6. Use environment configuration for credentials and service endpoints. Provide a `.env.example` without secrets.
-7. Update the README with local setup, configuration, import, sync, rebuild, evaluation, and recovery instructions.
-8. At completion, report implemented behavior, test commands and results, actual storage/model choices, corpus size, known gaps, and files changed.
+## 执行规则
 
-## Work packages
+1. 确定实现方案前，检查仓库、本机环境、可用模型配置和Git设置。
+2. 扩大导入前，先用少量样本验证文档解析、图存储、向量存储和模型调用。
+3. 按以下工作包顺序实施。每个工作包结束都运行相关测试并修复失败。
+4. 确保派生索引能从Wiki和来源快照重建，并记录每个索引的来源revision。
+5. 记录下载与解析失败，不得静默跳过资料，也不得编造法律内容、引文或参考答案。
+6. 使用环境变量配置凭证和服务端点，提供无密钥的.env.example。
+7. 更新README，说明本地安装、配置、导入、同步、重建、评测和恢复。
+8. 完成时报告实现行为、测试命令与结果、实际存储和模型选择、语料规模、已知缺口及修改文件。
 
-### 1. Bootstrap and environment verification
+## 工作包
 
-- Create the application, test, and configuration structure.
-- Check which model, embedding endpoint, and Git service are available. Keep integrations configurable rather than assuming a provider.
-- Verify LadybugDB write/read/query and incremental update behavior in the target environment. If it is unsuitable, record the evidence and test Neo4j.
-- Reuse an available vector service or verify LanceDB locally.
-- Create `.env.example`, structured logging, and local startup and test commands. Avoid logging secrets.
+### 1. 项目初始化与环境验证
 
-Acceptance
+- 建立应用、测试和配置目录。
+- 检查可用模型、嵌入服务和Git服务，并保持接口可配置。
+- 在目标环境验证LadybugDB写入、读取、查询和增量更新；若不适用，记录证据并测试Neo4j。
+- 复用已有向量服务，或在本地验证LanceDB。
+- 提供.env.example、结构化日志、本地启动和测试命令，避免日志泄露密钥。
 
-- A developer can configure and start the application locally from a clean checkout.
-- Missing required configuration produces a clear error.
-- The graph and vector storage choices have a short recorded rationale based on an actual integration test.
+验收标准
 
-### 2. Ontology schema and Wiki contract
+- 开发者能从干净检出配置并本地启动应用。
+- 缺少必要配置时提示明确错误。
+- 根据实际集成测试记录图和向量存储选型理由。
 
-- Define Pydantic models for the eight core types and allowed relations.
-- Define stable IDs so repeat imports do not create duplicate entities.
-- Define Markdown templates, YAML Frontmatter, required fields, and page locations.
-- Require Claims to reference a Source and a location in the original text.
-- Record ontology and Wiki revision information for each index build.
-- Validate frontmatter, relationships, required fields, and Wikilinks with useful file and field errors.
+### 2. 本体结构与Wiki契约
 
-Acceptance
+- 定义八种核心类型及允许关系的Pydantic模型。
+- 定义稳定ID，避免重复导入产生重复实体。
+- 定义Markdown模板、YAML Frontmatter、必填字段和页面位置。
+- 要求Claim引用Source及原文位置。
+- 为每次索引构建记录本体版本和Wiki revision。
+- 校验Frontmatter、关系、必填字段和Wikilink，并提供明确的文件与字段错误。
 
-- Valid pages parse and pass validation. Invalid pages report actionable locations.
-- A graph and vector index can be regenerated from the committed Wiki and source snapshots.
+验收标准
 
-### 3. Source discovery, download, and local import
+- 合法页面可解析并通过校验；非法页面报告可操作的位置。
+- 可从已提交Wiki和来源快照重新生成图和向量索引。
 
-- Configure an allowlist of official source sites for national and Shaanxi provincial materials.
-- Use the LLM to discover and normalize candidate material within the allowlist. Ensure the downloader rejects URLs outside it.
-- Download and import material directly. Record title, issuing authority, publication date, validity status, official URL, fetched time, and SHA-256 checksum where available.
-- Support manual import for PDF, DOCX, Markdown, and TXT.
-- Add OCR for scanned PDFs. Record OCR and parse status.
-- Save source snapshots and extracted text in Git for the POC.
-- Detect duplicate imports and support retry for failed downloads or parsing.
-- Expose a repeatable batch import command and a clear import manifest.
+### 3. 来源发现、下载与本地导入
 
-Acceptance
+- 为国家和陕西省级官方资料配置域名白名单。
+- 使用LLM在白名单内发现和规范候选资料，并确保下载器拒绝白名单外URL。
+- 下载并导入资料，尽可能记录标题、发布机关、发布日期、效力、官方URL、抓取时间和SHA-256。
+- 支持手动导入PDF、DOCX、Markdown和TXT。
+- 为扫描PDF增加OCR并记录OCR与解析状态。
+- 将原件快照和提取文本保存在Git中。
+- 检测重复导入，并支持重试下载或解析失败的任务。
+- 提供可重复运行的批量导入命令和清晰的导入清单。
 
-- Reimporting identical content does not create duplicate Source records.
-- Each imported item is traceable to its official URL or local filename and import time.
-- Disallowed domains cannot enter the automated download path.
-- Failures are visible with a reason and can be retried.
+验收标准
 
-### 4. Parsing and source locations
+- 相同内容重导入不会创建重复Source。
+- 每份资料都可追溯到官方URL或本地文件名及导入时间。
+- 自动下载不接受未授权域名。
+- 失败原因可见且可以重试。
 
-- Parse PDF, DOCX, Markdown, and TXT into normalized text while retaining source locations such as page, heading, provision number, or paragraph.
-- Preserve original files and text. Never overwrite source material with summaries.
-- Give every retrieval chunk a stable source ID and location metadata.
-- Make OCR-derived text traceable to the original file and page.
+### 4. 文档解析与来源定位
 
-Acceptance
+- 将PDF、DOCX、Markdown和TXT解析为规范化文本，并保留页码、标题、条号或段落等位置。
+- 保留原件和提取文本，不得用摘要覆盖来源资料。
+- 每个检索分块都具有稳定source_id及位置元数据。
+- OCR文字可追溯到原始文件和页码。
 
-- Every retrieved chunk maps to an input source and a useful location when the format provides one.
-- Parse failures are surfaced and do not silently disappear.
+验收标准
 
-### 5. Wiki compiler
+- 每个检索分块都能映射至输入来源，并在文件格式允许时提供有效位置。
+- 解析失败会显示，不能静默丢失。
 
-- Generate a source page for every imported document.
-- Generate cross-source concept and procedure pages from validated entities and claims.
-- Preserve source differences, validity dates, and conflicts. Do not merge conflicting claims into one unsupported statement.
-- Recompile only pages affected by changed sources.
-- Produce a human-readable change summary for Git review.
-- Validate generated pages against the ontology schema before committing or proposing them.
-- Preserve human-authored edits when unrelated sources are recompiled.
+### 5. Wiki编译器
 
-Acceptance
+- 每份导入资料生成一个来源页。
+- 根据已验证实体和Claim生成跨来源概念页与流程页。
+- 保留来源差异、效力日期和冲突，不得将冲突合并成无依据陈述。
+- 仅重新编译受变更来源影响的页面。
+- 生成便于Git审核的变更摘要。
+- 提交或提出前，按本体结构校验生成页面。
+- 重编译无关来源时保留人工撰写的改动。
 
-- A small source corpus compiles into valid pages with usable Wikilinks.
-- Core claims link to the supporting source and location.
-- Recompiling unchanged inputs produces no unnecessary full-wiki diff.
+验收标准
 
-### 6. Graph and vector projections
+- 小型语料能编译出合法页面和可用Wikilink。
+- 核心Claim链接到支持来源及位置。
+- 输入未变时重编译不产生不必要的全量Wiki差异。
 
-- Build both projections from Wiki Markdown and source chunks.
-- Project only ontology-allowed entities and relations into the graph.
-- Index both compiled Wiki pages and raw source chunks in vector storage.
-- Track the Wiki Git revision for each projection.
-- Provide full rebuild and changed-file incremental update commands.
-- Support deletion and replacement of stale projection records.
+### 6. 图和向量投影
 
-Acceptance
+- 从Wiki Markdown和来源分块构建两种投影。
+- 图中只投影本体允许的实体和关系。
+- 向量库存储编译后的Wiki页面和原始来源分块。
+- 为每种投影记录Wiki Git revision。
+- 提供全量重建和按变更文件增量更新的命令。
+- 支持删除和替换过期投影记录。
 
-- A changed or deleted Wiki page updates the corresponding records.
-- Deleted indexes can be rebuilt from the source of truth.
-- Search hits map to Wiki pages and original source positions.
+验收标准
 
-### 7. Question answering and vector baseline
+- 修改或删除Wiki页面后，对应记录随之更新。
+- 删除索引后能从事实来源重新构建。
+- 检索命中能映射到Wiki页面和原文位置。
 
-Implement Wiki-as-SSOT query behavior
+### 7. 问答与向量基线
 
-- Prefer compiled concept pages for concept questions.
-- Use controlled graph queries for relation and multi-hop questions.
-- Fall back to hybrid or vector retrieval over Wiki and source chunks for long-tail questions or graph misses.
-- Use current legal versions by default and support an explicitly requested historical date.
-- Show conflicts, unknown validity, and evidence gaps in the answer.
-- Associate each conclusion or recommendation with supporting evidence.
-- For fictional case questions, return the required case analysis sections and mark facts that need verification.
+Wiki-as-SSOT问答行为
 
-Implement a vector RAG baseline
+- 概念问题优先查询编译后的概念页。
+- 关系与多跳问题使用受控图查询。
+- 长尾问题或图检索未命中时，回退到Wiki和来源分块的混合或向量检索。
+- 默认查询当前有效版本，并支持明确指定历史日期。
+- 答案展示冲突、效力未知和证据缺口。
+- 每条结论或建议均附支持证据。
+- 场景分析返回规定区块，并标记待核实事实。
 
-- Chunk and retrieve the same raw source corpus using ordinary vector RAG.
-- Use the same generation model and comparable answer format.
-- Record prompts, chunking rules, retrieval parameters, and model versions.
+向量RAG基线
 
-Acceptance
+- 对相同原始来源使用普通向量RAG分块与检索。
+- 使用同一生成模型和可比较的答案格式。
+- 记录提示词、分块规则、检索参数和模型版本。
 
-- Answers show source links and original excerpts or locations.
-- Unsupported evidence does not produce a certain legal conclusion.
-- Both approaches can be run against the same question and model configuration.
+验收标准
 
-### 8. Git-triggered index synchronization
+- 答案展示来源链接及原文摘录或位置。
+- 无依据的证据不能生成确定结论。
+- 两种方案可针对相同题目和模型配置运行。
 
-- Provide one command that builds projections for an explicit Git revision.
-- Make the command callable from the existing Git platform's merge pipeline or a merge hook.
-- Build projections only from merged revisions for the active index.
-- Switch the active index atomically only after graph and vector updates both succeed.
-- Keep the previous complete index active on any failure. Expose failure state and support retry.
-- Record target revision, start/end time, status, and error summary.
+### 8. Git触发的索引同步
 
-Acceptance
+- 提供命令，从指定Git revision构建投影。
+- 可从现有Git平台的合并流水线或合并钩子调用。
+- 活动索引只能从已合并revision构建。
+- 只有图和向量更新都成功后，才原子切换活动索引。
+- 任一环节失败都保留上一完整索引，展示失败状态并支持重试。
+- 记录目标revision、起止时间、状态和错误摘要。
 
-- Merging an edited Wiki claim updates the corresponding answer after a successful sync.
-- Simulated graph or vector failure leaves the previous complete index available.
-- A retry can publish the target revision.
-- The sync can be reproduced locally and connected to the actual Git pipeline through documented configuration.
+验收标准
 
-### 9. Local web interface
+- Wiki Claim修改合并并同步成功后，问答能使用更新内容。
+- 模拟图或向量失败时，旧完整索引仍可用。
+- 重试能发布目标revision。
+- 同步可在本地复现，并能通过文档配置接入实际Git流水线。
 
-- Build a local web page for question entry and answer display.
-- Show claim-level evidence, citations, excerpts, and source links.
-- Support local file upload for the agreed formats and show import status.
-- Display the answer's index version and Wiki revision.
-- Display sync status and useful errors.
-- Keep Wiki editing in the Git Markdown and pull request workflow.
+### 9. 本地Web界面
 
-Acceptance
+- 提供本地提问和答案展示界面。
+- 展示逐条证据、引文、摘录和来源链接。
+- 支持约定格式的本地文件上传并显示导入状态。
+- 展示答案使用的索引版本和Wiki revision。
+- 展示同步状态和可操作的错误信息。
+- Wiki编辑继续使用Git Markdown与Pull Request工作流。
 
-- A developer can ask questions, inspect evidence, and import local files through the local interface.
-- Upload, parsing, or indexing failures are visible and actionable.
+验收标准
 
-### 10. Evaluation corpus and report
+- 开发者可在本地界面提问、查看证据并导入文件。
+- 上传、解析和索引失败均清晰显示且便于处理。
 
-- Use the application pipeline to acquire a target corpus of approximately 50–100 official sources. Record any shortfall and its reason.
-- Generate approximately 40 evaluation question drafts. Include at least 20 cross-document synthesis questions. Cover provision lookup, version comparison, multi-hop relations, and fictional case analysis.
-- Store expected answers and evidence locations in a reviewable CSV or JSON format. Track human review status.
-- Exclude unreviewed questions from official evaluation runs.
-- Run the Wiki approach and vector baseline against the same approved question set.
-- Score factual correctness, cross-document coverage, evidence support, citation location, and uncertainty handling. For case questions, also score procedure coverage and scenario fit.
-- Report per-question outputs, dimension scores, failure cases, configuration, corpus revision, and runtime. Do not impose a minimum win-rate threshold.
+### 10. 评测语料与报告
 
-Acceptance
+- 使用应用管线采集约50至100份官方资料，并记录未达目标的原因。
+- 起草约40道题，至少20道测试跨文档综合，覆盖条文查询、版本比较、多跳关系和场景分析。
+- 使用可审核的CSV或JSON保存参考答案和证据位置，并记录人工审核状态。
+- 未审核题不得进入正式评测。
+- Wiki方案和向量基线针对同一批已批准题目运行。
+- 评分包括事实正确性、跨文档覆盖、证据支持、引文位置和不确定性处理；场景题还评估程序覆盖及情境适配。
+- 报告逐题输出、维度分数、失败案例、配置、语料revision和耗时，不预设最低胜率。
 
-- Approved evaluations can be rerun with recorded configuration.
-- Results distinguish retrieval misses, missing source material, reasoning errors, citation errors, and version errors.
-- The report includes human review data and representative failures.
+验收标准
 
-### 11. Automated tests and final walkthrough
+- 已批准题目可按记录配置重跑。
+- 结果区分检索未命中、来源资料缺失、推理错误、引用错误和版本错误。
+- 报告包含人工审核数据和代表性失败案例。
 
-Cover at least
+### 11. 自动化测试与最终演练
 
-- Ontology validation, stable IDs, and broken Wikilinks.
-- Parsing and source-location retention for supported formats.
-- Allowlist enforcement, duplicate import, and retry behavior.
-- Claim-to-source evidence completeness.
-- Current and historical version queries.
-- Conflict and insufficient-evidence answers.
-- Incremental index update after Wiki changes.
-- Previous-index availability during a projection failure and successful retry.
-- Comparable evaluation runs for Wiki-as-SSOT and vector RAG.
-- Local question answering and local-file import end to end.
+至少覆盖本体校验、稳定ID、失效Wikilink、支持格式解析和位置保留、白名单、重复导入与重试、Claim到来源的证据完整性、当前及历史版本、冲突和证据不足、Wiki变更后的增量更新、投影失败保留旧索引并重试、两种评测方案可比，以及本地问答和文件导入端到端流程。
 
-## Final deliverables
+## 最终交付物
 
-- A working local POC in this repository.
-- Repeatable source discovery, download, import, compilation, and indexing flows.
-- Approximately 50–100 official sources with provenance metadata, or a precise report of why the target was not reached.
-- An approximately 40-question manually validated evaluation set and per-question results.
-- A Wiki-as-SSOT versus vector RAG comparison report.
-- README instructions for setup, configuration, import, merge sync, index rebuild, evaluation, and recovery.
-- Test commands and results.
-- Actual model and storage choices with integration evidence.
-- Known gaps and recommended next-stage decisions.
+- 本仓库内可运行的本地POC。
+- 可重复的来源发现、下载、导入、编译和索引流程。
+- 约50至100份带来源信息的官方资料，或准确说明未达目标的原因。
+- 约40道经人工审核的评测题及逐题结果。
+- Wiki-as-SSOT与Vector RAG对比报告。
+- README中的安装、配置、导入、合并同步、索引重建、评测和恢复说明。
+- 测试命令与运行结果。
+- 有集成证据支持的模型和存储选择。
+- 已知缺口与下一阶段决策建议。

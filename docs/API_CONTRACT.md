@@ -1,231 +1,79 @@
-# Frontend–Backend API Contract & Adapter Specification
+# 前端与后端 API 契约
 
-This document defines the HTTP JSON contract expected by the local web UI (`frontend/`) and the thin adapter layer (`frontend/src/api.ts`). The adapter accepts common response-shape variants from a FastAPI backend so minor field-name differences do not break the UI, while documenting the canonical endpoints and payloads for backend alignment.
+本文说明本地Web界面使用的FastAPI接口、主要请求和响应字段。默认API前缀为/api，可由VITE_API_PREFIX配置。开发模式通过VITE_API_PROXY_TARGET将请求代理至本地后端。
 
-## Base URL & Proxy
+## 健康状态与活动索引
 
-- Default local API base URL: same origin (`""`) when served by FastAPI static mount (`backend.cli serve` mounts `frontend/dist/` when present), or `VITE_API_BASE_URL` (default `http://127.0.0.1:8000` during `npm run dev` via Vite proxy for `/api/*` and `/health`).
-- Health endpoints: `GET /health` and `GET /api/health` are aliases of `GET /api/status`. All API endpoints live under `/api` (configurable via `VITE_API_PREFIX`, default `/api`).
+- GET /health和GET /api/health：健康检查接口。
+- GET /api/status：返回service_status、active_index、sync和config_warnings。
+- GET /api/sync/status：返回sync、active_index和同步history。
 
-## Endpoints
+活动索引元数据包含index_version、wiki_revision、source_ids、图/向量存储引擎、嵌入配置和数量。当前本机活动索引idx-20261219-082148-64bacbb基于revision 64bacbb9557148cb15570e07d7128a34b4d412d0（短64bacbb，master HEAD）构建并已发布，包含91个source_id、108个Wiki页面、5,016个source chunks和4,414条provisions，使用real-ladybug 0.15.3、LanceDB 0.42.1和SiliconFlow BAAI/bge-m3 1024维嵌入。代码、目录、Wiki与评测题已提交到 master（数据提交 64bacbb）；其后仅文档与评测结果提交不改变索引内容，当前状态以 python -m backend.cli status 为准。SiliconFlow API已恢复可调用：BAAI/bge-m3真实单条Embedding调用返回1024维，已由OKW_EMBEDDING_PROVIDER=siliconflow配置并用于重建活动索引；BAAI/bge-reranker-v2-m3已通过真实POST rerank调用并启用OKW_RERANK_ENABLED=true、OKW_RERANK_PROVIDER=siliconflow，真实Wiki请求trace显示provider/model、candidate_count=16、returned_count=8、status=ok。Rerank仅用于Wiki hybrid阶段，纯raw source Vector RAG baseline保持不rerank，失败模式为fail_closed。SiliconFlow密钥保存在被.gitignore忽略的本机.env，不得在文档或接口中暴露。91份来源metadata的parse_status均为ok且没有index_status字段；jobs的index_status是任务历史状态（91 pending、1 failed），当前发布状态以active_index.source_ids/version为准，不能依据index_status判断。交通元数据官方效力核验已完成（道路交通安全法2021修正、第157号令、第146号令更正均有官方来源且跨文件一致，GB 19522-2024保持effective，醉驾意见保留unknown）。
 
-### 1. Health & System Status
+### 登录用户与岗位上下文
 
-`GET /api/status` (fallback probed by adapter: `GET /api/health` + `GET /api/sync/status`)
+POST /api/query 可选顶层字段 user_role，值为13个受支持岗位token之一：police_office_staff、police_case_leader、police_legal_review、frontline_police、traffic_police、public_security_service_window、public_information_officer、government_data_officer、police_procurement、police_training、police_legal_supervision、public_security_licensing、police_case_handler。后端按以下优先级解析回答表达岗位：1) ASGI认证中间件注入的已认证 request.user profile 中的有效岗位（role或user_role字段）；2) 请求体顶层 user_role；3) OKW_USER_ROLE 本地开发兜底；4) 无岗位。已认证用户没有有效岗位时，继续按请求体 user_role、OKW_USER_ROLE 顺序解析。省略、null、空串或未知值按未提供处理；仅读取请求体顶层 user_role，嵌套 options、查询参数、普通请求头和问题自由文本均不作为岗位来源，也不从自由文本解析岗位。岗位仅用于调整回答的措辞与组织侧重点，不是权限控制依据，不改变问题正文、检索参数、法条、证据或引用。当前仓库没有集成登录页面、账户系统或认证中间件，也没有真实登录服务；request.user profile 优先级目前仅由合成ASGI认证测试覆盖。OKW_USER_ROLE仅作单人本地调试兜底，不作为线上鉴权；评测题metadata.target_user_role是模拟岗位，不代表真实登录身份。前端提供13项中文岗位选择器，默认不指定；选择后以独立顶层 user_role 字段发送，清空后省略。
 
-Canonical response (`200 OK`):
+同步状态包括idle、running、succeeded、failed、uninitialized和unknown。图与向量投影均成功后才切换活动索引。成功状态写入失败时恢复旧active.json；首次发布失败时不留下活动指针。同步状态/active pointer失败回滚已有补强测试，主审目标复测9项通过。
 
-```json
-{
-  "service_status": "ok",
-  "active_index": {
-    "index_version": "idx-20260417-01",
-    "wiki_revision": "f3ffb4d",
-    "ontology_version": "0.1.0",
-    "built_at": "2026-04-17T08:00:00Z",
-    "graph_store": "ladybugdb",
-    "vector_store": "lancedb",
-    "document_count": 0,
-    "wiki_page_count": 0
-  },
-  "sync": {
-    "run_id": "sync-20260417-01",
-    "status": "idle",
-    "target_revision": "f3ffb4d",
-    "active_revision": "f3ffb4d",
-    "index_version": "idx-20260417-01",
-    "started_at": "2026-04-17T07:59:40Z",
-    "finished_at": "2026-04-17T08:00:00Z",
-    "error_summary": null,
-    "can_retry": false,
-    "previous_index_preserved": true,
-    "attempts": 1,
-    "mode": "incremental",
-    "rebuild": false,
-    "main_branch": "master",
-    "last_failed_target_revision": null
-  },
-  "config_warnings": []
-}
-```
+## 问答
 
-Status enum values for `sync.status`: `idle | running | succeeded | failed | uninitialized | unknown`. When no index has been published yet (or when an initial sync/state-write fails), `active_index` is `{}` and the frontend does not indicate that a previous index was preserved. If a subsequent sync or state persistence fails after a prior index was published, `active_index` continues pointing to the prior healthy index while `sync.status` reports `"failed"` with `can_retry: true` and `last_failed_target_revision` set.
+POST /api/query 接受JSON对象：
 
-### 2. Ask a Question (Wiki-as-SSOT or Vector RAG Baseline)
-
-`POST /api/query` (fallback accepted: `POST /api/ask`)
-
-Request body:
-
-```json
-{
-  "question": "What are the filing steps and statutory basis for ...",
-  "mode": "wiki",
-  "approach": "wiki_ssot",
-  "as_of_date": "2026-04-17",
-  "include_comparison": false,
-  "is_fictional_case": false,
-  "options": {
-    "query_date": "2026-04-17",
-    "is_fictional_case": null
-  }
-}
-```
-
-- `mode`: `"wiki"` (default, Wiki-as-SSOT) | `"vector_baseline"` (chunked vector RAG) | `"compare"` (returns both side-by-side when supported).
-- `approach` and `options`: compatibility aliases sent alongside canonical fields for backends bound directly to `src/qa/models.py`.
-- `as_of_date`: optional `YYYY-MM-DD` string (invalid format returns HTTP `422`). Omitted or `null` defaults to currently effective legal versions; when non-null in a response (unless `validity_notice` is `"current_effective"` or `historical_query` is `false`), the UI renders it as a historical legal-version query.
-- Fallback behavior: the frontend adapter falls back from `POST /api/query` to `POST /api/ask` **only** on HTTP `404`/`405` and surfaces `4xx`/`5xx` (e.g. `422` validation, `503` unconfigured LLM, `500` internal error) directly.
-
-Canonical response (`200 OK`):
-
-```json
-{
-  "question": "...",
-  "mode": "wiki",
-  "as_of_date": null,
-  "answer": "Summary answer text...",
-  "status": "answered",
-  "validity_notice": "current_effective",
-  "uncertainty_flags": [],
-  "notices": [],
-  "conflicts": [
     {
-      "topic": "Filing deadline",
-      "description": "Two sources state different timelines.",
-      "positions": [
-        {
-          "statement": "15 working days",
-          "regulation_name": "...",
-          "provision_number": "Article 12",
-          "effective_date": "2023-01-01",
-          "source_url": "https://..."
-        }
-      ]
+      "question": "许可申请材料不齐时怎么办？",
+      "mode": "compare",
+      "as_of_date": null,
+      "is_fictional_case": false,
+      "top_k": 8,
+      "user_role": "police_legal_review"
     }
-  ],
-  "claims": [
-    {
-      "claim_id": "clm-1",
-      "statement": "Applicants must submit Form A within 15 working days.",
-      "confidence": "supported",
-      "validity_status": "effective",
-      "section": "applicable_basis",
-      "requires_verification": false,
-      "evidence": [
-        {
-          "source_id": "src-001",
-          "regulation_name": "Administrative Licensing Law of the PRC",
-          "provision_number": "Article 32",
-          "official_url": "https://www.gov.cn/...",
-          "wiki_page": "wiki/sources/src-001.md",
-          "location": "Chapter IV, Article 32, p. 8",
-          "excerpt": "Verbatim excerpt from the original text...",
-          "issuing_authority": "Standing Committee of the NPC",
-          "effective_date": "2019-04-23",
-          "validity_status": "effective"
-        }
-      ]
-    }
-  ],
-  "case_analysis": {
-    "applicable_basis": ["..."],
-    "key_facts": ["..."],
-    "facts_to_verify": ["..."],
-    "procedure_requirements": ["..."],
-    "available_courses_of_action": ["..."],
-    "concrete_steps": ["..."]
-  },
-  "retrieval_trace": {
-    "strategy": "concept_page+graph+vector_fallback",
-    "wiki_pages_used": ["wiki/procedures/example.md"],
-    "graph_hops": 2,
-    "chunk_count": 5,
-    "latency_ms": 820
-  },
-  "index_metadata": {
-    "index_version": "idx-20260417-01",
-    "wiki_revision": "f3ffb4d",
-    "ontology_version": "0.1.0",
-    "built_at": "2026-04-17T08:00:00Z"
-  },
-  "baseline_comparison": null
-}
-```
 
-- `status`: `"answered" | "answered_with_caveats" | "insufficient_evidence" | "conflict" | "error"` (emitted by `src/qa/api_adapter.py`; inferred from `validity_notice`/`conflicts`/`notices`/`claims` if omitted).
-- `validity_notice`: `"current_effective" | "historical_as_of_YYYY-MM-DD" | "insufficient_evidence" | "conflict" | "unknown_validity"`.
-- `claims[].confidence`: `"supported" | "partial" | "conflict" | "insufficient_evidence" | "unknown_validity"`. Zero-evidence claims are always treated as unsupported in the UI.
-- **Mixed-answer grounding safeguard:** When an answer contains both grounded claims and unsupported/unverified claims, per-claim marking is preserved (`confidence: "insufficient_evidence"`, `evidence: []`), `answer` is rewritten so unsupported claim text does not leak into the summary, `notices` / `uncertainty_flags` record `unsupported_claim`, `status` is set to `"answered_with_caveats"`, and `validity_notice` is set to `"insufficient_evidence"` (not `"current_effective"`).
-- `case_analysis`: optional object populated for fictional case scenario questions. String entries (from `src/qa/api_adapter.py`) are matched back to structured `claims[]` by section/text.
-- `baseline_comparison`: optional nested answer object (same shape) when `mode === "compare"`.
+mode支持wiki、vector_baseline和compare。顶层可选字段user_role用于指定回答表达岗位，取值与优先级见“登录用户与岗位上下文”，省略时不发送。as_of_date使用YYYY-MM-DD，用于指定历史适用日期；不提供时按当前有效法规检索。对旧版《中华人民共和国行政许可法》第三十二条的历史日期查询，效力状态仍有unknown边界，响应需保留unknown_validity提示。
 
-### 3. Local File Upload & Import
+主要响应字段：
 
-`POST /api/import/upload` (`multipart/form-data`)
+- answer：经证据支持性检查后的摘要。
+- status：answered、answered_with_caveats、insufficient_evidence、conflict或error。
+- validity_notice：current_effective、historical_as_of_日期、insufficient_evidence、conflict或unknown_validity。
+- claims：逐条结论，包含confidence、validity_status、section、requires_verification和evidence。
+- evidence：来源ID、法规名、条号、官方URL、位置、原文摘录和效力状态。
+- notices、uncertainty_flags、conflicts：不确定性、证据缺口和冲突。
+- retrieval_trace、index_metadata：检索方式、索引版本和Wiki revision。
+- baseline_comparison：compare模式下的向量基线回答。
 
-Form fields:
-- `file`: required binary file (`.pdf`, `.docx`, `.md`, `.markdown`, `.txt`)
-- `title`: optional string
-- `issuing_authority`: optional string
-- `official_url`: optional string
-- `publication_date`: optional `YYYY-MM-DD`
-- `validity_status`: optional string (`effective | amended | repealed | draft | unknown`)
-- `jurisdiction`: optional string (`national | shaanxi`)
-- `effective_from`: optional `YYYY-MM-DD`
-- `effective_to`: optional `YYYY-MM-DD`
-- `document_type`: optional string (e.g. `law`, `regulation`, `administrative_regulation`, `local_regulation`, `administrative_normative_document`, `judicial_interpretation`, `procedure_guidance`)
-- `auto_compile`: optional boolean string (`"true"` / `"false"`, default `"true"`)
+零引用、无效引用和无实质证据的声明不能作为确定结论。摘要与claim会执行确定性词面及数字核验，无法核实时回退到受支持内容。该规则不是语义蕴含验证。
 
-Validation note: inverted or equal effective date ranges (`effective_from >= effective_to`) are rejected with HTTP `422` (`ImportFailure`) before persisting without poisoning subsequent imports; historical bad-date records can be repaired by re-uploading identical bytes (same SHA-256) with valid dates.
+本机实时应用当前运行在localhost:8000，前端运行在localhost:5173；问答生成已通过Magpie本机服务（http://127.0.0.1:3425/v1）配置为模型apikl-ai/deepseek-v4.1-flash-1214，真实query smoke使用该模型成功生成中文回答，但状态需逐请求准确表述：answered_with_caveats、insufficient_evidence、unknown_validity、unsupported_claim均曾出现，不能称通过法律问答质量验收。启用rerank后的真实问答有一条status=insufficient_evidence，来源中存在unknown validity与unsupported claims，仅说明API/rerank调用链路已测，不能视为回答通过；单问smoke不是正式评测。活动索引使用SiliconFlow BAAI/bge-m3 1024维嵌入；BAAI/bge-reranker-v2-m3已通过真实POST rerank调用并启用（OKW_RERANK_ENABLED=true、OKW_RERANK_PROVIDER=siliconflow），真实Wiki请求trace显示provider/model、candidate_count=16、returned_count=8、status=ok；rerank仅用于Wiki hybrid阶段，纯raw source Vector RAG baseline保持不rerank，失败模式为fail_closed。自动化QA回归仍使用FakeLLM与合成语料。对许可法第三十二条的离线链路验证中，Wiki-as-SSOT（WikiQAEngine）检索通道为provision_lookup和graph，可找到1条原始证据（source_id=src_ce59b6f49a9e、provision_number=第三十二条、chunk_id=chk_4a5e3459a03b，excerpt来自源chunk）；该离线用例的临时确定性FakeLLM虚构claim未被证据支持，最终status=answered_with_caveats并带unsupported_claim，生成质量未验证。纯向量基线（Vector RAG baseline）使用专用raw-source向量端点，空结果不回退关键词或hybrid；当前活动索引上的召回表现未作为质量结论。旧版第三十二条历史日期状态仍有unknown边界。该smoke与自动化测试不代表真实法律问答质量评测。40道评测题已由用户于2026-12-19T07:03:06Z在本会话中确认人工审核通过并为approved，正式双方案评测已于2026-12-19完成（run_id=8b2f34257653，真实Magpie+SiliconFlow调用，80行结果；wiki_ssot为answered 3、answered_with_caveats 16、insufficient_evidence 17、error 4，vector_rag为answered 8、answered_with_caveats 13、insufficient_evidence 12、error 7；79条失败为retrieval_miss 63、model_error 11、citation_error 5，其中11条为finish_reason='length'截断并按真实失败计入）。报告仅保存在被.gitignore忽略的`data/tmp/eval/formal_run/`，未提交；正式评测中14道Wiki题触发SiliconFlow BAAI/bge-reranker-v2-m3重排且均status=ok，其余26道走graph路由不重排，vector_rag不重排；评测代码对原始向量索引嵌入按64条一批运行时调用，不代表生产检索已验证。当前系统存在大量检索/引用失败与生成截断，不能宣称达到生产或法律问答质量验收标准。
 
-Canonical response (`200 OK` or `201 Created`):
+## 本地文件上传与导入
 
-```json
-{
-  "job_id": "imp-001",
-  "source_id": "src-001",
-  "filename": "sample.pdf",
-  "sha256": "abc123...",
-  "duplicate": false,
-  "status": "indexed",
-  "parse_status": "ok",
-  "ocr_status": "not_needed",
-  "index_status": "succeeded",
-  "chunk_count": 14,
-  "wiki_page": "wiki/sources/src-001.md",
-  "error": null,
-  "error_stage": null,
-  "imported_at": "2026-04-17T08:10:00Z"
-}
-```
+POST /api/import/upload使用multipart/form-data。file必需，支持PDF、DOCX、Markdown和TXT。可选字段包括title、issuing_authority、official_url、publication_date、validity_status、jurisdiction、effective_from、effective_to、document_type和rationale。effective_to不晚于effective_from时，服务在持久化前返回HTTP 422；倒置日期修复已交付，主审独立复测17项目标测试通过，CLI与重试路径同样拒绝倒置或相等日期且不改写清单。
 
-On parse, OCR, validation, or index error, return structured JSON (HTTP `422` for validation/parse/import failures or `status: "failed"` with `detail`/`error` + `error_stage` + `job_id`) so the UI can show actionable diagnostics and enable retry. Successful uploads return HTTP `200` with job fields (`can_retry`, optional `warnings`, and `metadata` carrying index/commit revisions when auto-synced).
+GET /api/imports默认返回50项，limit最大500。当前清单updated_at=2026-12-19T07:13:26Z，有91份解析成功来源和1条历史失败任务（共92条job）。活动索引idx-20261219-082148-64bacbb已包含全部91个source_id、108个Wiki页面、5,016个source chunks和4,414条provisions。91份来源metadata的parse_status均为ok且当前没有index_status字段；jobs中91条parsed、1条failed，jobs的index_status为91条pending、1条failed，是任务历史状态，不是当前发布状态；活动索引以active_index.source_ids/version为准。代码、目录、Wiki与评测题已提交到 master（数据提交 64bacbb）；其后仅文档与评测结果提交不改变索引内容。
 
-### 4. Import Manifest / Recent Jobs & Retry
+POST /api/imports/{job_id}/retry可重试失败任务。任务响应包含job_id、source_id、parse_status、ocr_status、index_status、错误、警告、Wiki路径和版本信息。其中index_status是任务历史状态，不代表当前发布状态；当前91条parsed job的index_status为pending、1条failed job为failed；当前活动索引以active_index.source_ids/version为准。
 
-- `GET /api/imports` (optional query `?limit=50`) -> `{ "items": [ ...ImportJob ] }`
-- `POST /api/imports/{job_id}/retry` -> returns updated `ImportJob` (`200` on success, `404` `NotFoundError` when `job_id` is not found)
+## Wiki 页面
 
-### 5. Sync History, Rebuild & Retry
+- GET /api/wiki/pages：列出或搜索活动索引中的Wiki页面，支持query、page_type、limit、offset参数；返回items、total、index_version和wiki_revision。
+- GET /api/wiki/page?page_id=<页面ID>：返回指定页面的标题、类型、路径、frontmatter、body、wikilinks、claims、index_version和wiki_revision；page_id为空时返回校验错误。
 
-- `GET /api/sync/status` -> `{ "sync": SyncState, "active_index": ActiveIndex, "history": [ SyncRun ] }`
-- `POST /api/sync/retry` -> `{ "sync": SyncState, "active_index": ActiveIndex, "history": [ SyncRun ] }` (retries last failed target revision)
-- `POST /api/sync/run` (optional body `{ "revision": "HEAD", "rebuild": false, "main_branch": null }`) -> triggers explicit merged-revision sync locally and returns `{ "sync", "active_index", "history" }` (pre-publication snapshot integrity errors return HTTP `500` `PROJECTION_FAILED` and state persistence errors return HTTP `500` `SYNC_FAILED`, without switching `active_index`)
-- `POST /api/rebuild` (optional body `{ "revision": "HEAD" }`) -> triggers full rebuild from a merged revision and returns `{ "sync", "active_index", "history" }`
+### Wiki 编辑与分支/PR 规则
 
-## Error Envelope Convention
+- PUT /api/wiki/page：请求体包含page_id、body（仅Markdown正文；frontmatter与okw:generated区块只读）、可选commit_message、sync、expected_sha256。保存只写入工作区；sync=true时提交到编辑分支（位于主分支或detached HEAD时自动创建并切换到wiki-edit/<页面>-<时间戳>分支），不会直接提交到主分支，也不会直接发布活动索引；响应包含branch、pull_request_required、commit与warnings。
+- POST /api/wiki/page/sync（或POST /api/wiki/page/{page_id}/sync）：页面有未提交修改时先提交到编辑分支并返回status=committed（需Pull Request合并）；当前分支不是主分支时返回409 WIKI_EDIT_MERGE_REQUIRED；位于主分支且修改已合并时，同步主分支HEAD并发布活动索引（status=published）。
 
-All `4xx`/`5xx` errors should return JSON:
+如需浏览源页面，page_id可使用sources/<source_id>形式（也可传source_id或Wiki路径前缀）。当前活动索引真实运行列表total=108，详情sources/src_ce59b6f49a9e返回《行政许可法》来源正文38027字符/83 claims。后端Wiki路由专项测试6项与Wiki编辑API专测10项通过；前端Wiki浏览UI已全中文，提供“知识库/Wiki”导航并支持列表与详情加载活动索引页面，本轮文档更新前复跑76项测试通过，历史记录中的类型检查与生产构建已通过。
 
-```json
-{
-  "detail": "Human-readable actionable error message",
-  "error_code": "PARSE_FAILED",
-  "stage": "parse",
-  "file": "wiki/sources/example.md",
-  "field": "frontmatter.issuing_authority"
-}
-```
+## Git同步与重建
 
-The frontend adapter handles FastAPI default `{ "detail": "..." }`, Pydantic validation arrays `{ "detail": [{ "loc": [...], "msg": "..." }] }`, and custom `{ "error": "...", "stage": "..." }` envelopes.
+- POST /api/sync/run：同步允许发布的已合并Git revision，可指定revision和rebuild。
+- POST /api/sync/retry：重试失败同步。
+- POST /api/rebuild：对允许发布的合并revision执行全量重建。
+
+不能通过API参数或main_branch覆盖绕过未合并revision发布限制。错误响应包含error_code、stage、detail和HTTP状态码。
+
+## 场景分析
+
+结构化场景分析使用applicable_basis、key_facts、facts_to_verify、procedure_requirements、available_courses_of_action和concrete_steps六个区块。未核实事实须标明待核实。
