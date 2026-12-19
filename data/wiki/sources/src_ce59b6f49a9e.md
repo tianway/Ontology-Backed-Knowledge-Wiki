@@ -29,8 +29,12 @@ parse_status: ok
 ocr_status: not_needed
 chunk_count: 96
 provision_count: 83
-concepts: []
-procedures: []
+concepts:
+- 行政许可听证
+- 行政许可的申请与受理
+procedures:
+- 行政许可听证程序
+- 行政许可申请办理流程
 generated: true
 generated_by: compiler-0.1.0
 provisions:
@@ -3439,9 +3443,14 @@ claims:
     source_title: 中华人民共和国行政许可法
     regulation_name: 中华人民共和国行政许可法
     official_url: https://flk.npc.gov.cn/detail?bbbs=ff8080816f135f46016f216bf96b1ae6
-wikilinks: []
-input_hash: 5c03d20ab66614b58ae0077b42f1069c78779b23d0cad0087b9de4c773be2d9b
-generated_hash: 17f7e5824d045b4bed6e3916233ce6b1b5cab19caebd314f785f5abf752bb8f2
+wikilinks:
+- concepts/concep-fa1437f465
+- concepts/concep-9aca61bd95
+- procedures/procedur-788b1ace1c
+- procedures/procedur-631b2cbde3
+- scenarios/scenari-358210181f
+input_hash: 344093e36e5d97a52824b57cd8ca79893e3713eecdb7673ac4d457c38244fc96
+generated_hash: a9595d93b600f5a25fef9c8e8125d485100dc1bc5ed07928b09180b56b5ba7e6
 human_hash: 0f485e2bdee65cf7fc623e5254c5c878ad1596d71c9abdb863b25e607de0dde1
 ---
 
@@ -4079,7 +4088,11 @@ human_hash: 0f485e2bdee65cf7fc623e5254c5c878ad1596d71c9abdb863b25e607de0dde1
 <!-- okw:generated:start:related -->
 ## Related pages
 
-_No cross-source concept or procedure pages yet._
+- [[concepts/concep-fa1437f465|行政许可的申请与受理]]
+- [[concepts/concep-9aca61bd95|行政许可听证]]
+- [[procedures/procedur-788b1ace1c|行政许可申请办理流程]]
+- [[procedures/procedur-631b2cbde3|行政许可听证程序]]
+- [[scenarios/scenari-358210181f|行政许可窗口申请场景（虚构）]]
 <!-- okw:generated:end:related -->
 
 ## Notes

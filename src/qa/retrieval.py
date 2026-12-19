@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import math
 import re
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import date
 from typing import Any, Iterable, Literal
@@ -26,6 +27,7 @@ from .grounding import (
     missing_trace_requirements,
     normalize_match_text,
     requirement_gap_message,
+    requirement_trace_record,
     requirement_trace_records,
     uncovered_requirements,
 )
@@ -71,6 +73,13 @@ RELATION_PATTERNS = re.compile(
     r"prerequisite|applicable)",
     re.IGNORECASE,
 )
+COMPARISON_PATTERNS = re.compile(
+    r"(对比|比较|区别|差异|异同|分别|各自|两边|两者|二者|双方|不同|相比|相较|"
+    r"哪个更|哪一个更|一样吗|是否相同|跨文件|跨法规|cross[- ]?document|compare|difference)",
+    re.IGNORECASE,
+)
+_RELEVANCE_TOKEN_RE = re.compile(r"[A-Za-z0-9]+|[\u4e00-\u9fff]+")
+_TITLE_STRIP_RE = re.compile(r"[《》〈〉\s\"'“”‘’·•.,，。:：;；()（）\[\]【】]")
 
 
 @dataclass
@@ -543,6 +552,504 @@ def _filter_evidence_validity(
             active_evidence.append(ev)
             unknown_ids.append(ev.evidence_id or "")
     return active_evidence, filtered, unknown_ids
+
+
+def _relevance_tokens(text: str) -> set[str]:
+    """Lowercase alphanumeric tokens plus CJK bigrams (mirrors scoring.tokenize)."""
+    tokens: set[str] = set()
+    for match in _RELEVANCE_TOKEN_RE.finditer(text or ""):
+        piece = match.group(0)
+        if re.match(r"^[\u4e00-\u9fff]+$", piece):
+            if len(piece) == 1:
+                tokens.add(piece)
+            else:
+                tokens.update(piece[i : i + 2] for i in range(len(piece) - 1))
+        else:
+            tokens.add(piece.lower())
+    return tokens
+
+
+def _norm_title_key(value: Any) -> str:
+    text = unicodedata.normalize("NFKC", str(value or ""))
+    return _TITLE_STRIP_RE.sub("", text).lower()
+
+
+def _title_aliases_for(value: Any) -> set[str]:
+    full = _norm_title_key(value)
+    if not full:
+        return set()
+    aliases = {full}
+    if full.startswith("中华人民共和国"):
+        rest = full[len("中华人民共和国") :]
+        if len(rest) >= 3:
+            aliases.add(rest)
+    province = re.match(r"^([\u4e00-\u9fff]{2,8}?(?:省|自治区|市))(.+)$", full)
+    if province:
+        rest = province.group(2)
+        if len(rest) >= 4:
+            aliases.add(rest)
+    return aliases
+
+
+def _evidence_title_values(ev: Evidence) -> list[str]:
+    return [
+        str(value)
+        for value in (ev.regulation_name, ev.source_title, ev.metadata.get("regulation_name"))
+        if value
+    ]
+
+
+def _evidence_matches_title_aliases(ev: Evidence, aliases: set[str]) -> bool:
+    if not aliases:
+        return False
+    return any(_norm_title_key(value) in aliases for value in _evidence_title_values(ev))
+
+
+def _mentioned_source_ids(question: str, sources: list[dict[str, Any]]) -> set[str]:
+    """Source ids whose known title/alias is explicitly mentioned in the question."""
+    if not question or not sources:
+        return set()
+    compact = _TITLE_STRIP_RE.sub(
+        "", unicodedata.normalize("NFKC", str(question))
+    ).lower()
+    if not compact:
+        return set()
+    matched: set[str] = set()
+    for source in sources:
+        if not isinstance(source, dict):
+            continue
+        sid = str(source.get("id") or source.get("source_id") or "")
+        if not sid:
+            continue
+        aliases: set[str] = set()
+        for key in ("title", "regulation_name", "source_title", "regulation_title"):
+            value = source.get(key)
+            if value:
+                aliases |= _title_aliases_for(value)
+        if any(len(alias) >= 3 and alias in compact for alias in aliases):
+            matched.add(sid)
+    return matched
+
+
+def _evidence_rank_tuple(
+    ev: Evidence,
+    index: int,
+    *,
+    query_tokens: set[str],
+    title_aliases: set[str],
+    provision_keys: set[str],
+    matches_requirement: bool,
+) -> tuple[Any, ...]:
+    text_parts = [
+        ev.excerpt,
+        ev.metadata.get("wiki_claim_text"),
+        ev.metadata.get("wiki_context_text"),
+        ev.metadata.get("graph_fact_statement"),
+        ev.provision_number,
+        ev.regulation_name,
+        ev.source_title,
+    ]
+    ev_tokens = _relevance_tokens(" ".join(str(part) for part in text_parts if part))
+    overlap = len(query_tokens & ev_tokens)
+    ratio = overlap / len(query_tokens) if query_tokens else 0.0
+    title_match = (
+        1 if title_aliases and _evidence_matches_title_aliases(ev, title_aliases) else 0
+    )
+    location = ev.location if isinstance(ev.location, dict) else {}
+    provision_key = canonical_provision_number(
+        ev.provision_number or location.get("provision_number")
+    )
+    provision_match = 1 if provision_key and provision_key in provision_keys else 0
+    rerank_raw = ev.metadata.get("rerank_score")
+    rerank_val = (
+        float(rerank_raw)
+        if isinstance(rerank_raw, (int, float)) and not isinstance(rerank_raw, bool)
+        else None
+    )
+    retrieval_score = (
+        float(ev.score)
+        if isinstance(ev.score, (int, float)) and not isinstance(ev.score, bool)
+        else 0.0
+    )
+    substantive = 1 if ev.is_substantive() else 0
+    return (
+        substantive,
+        1 if matches_requirement else 0,
+        title_match,
+        provision_match,
+        round(ratio, 6),
+        overlap,
+        1 if rerank_val is not None else 0,
+        rerank_val if rerank_val is not None else retrieval_score,
+        -index,
+    )
+
+
+def _selected_entry(ev: Evidence, reason: str, overlap: int) -> dict[str, Any]:
+    return {
+        "evidence_id": None,
+        "source_id": ev.source_id,
+        "regulation_name": ev.regulation_name or ev.source_title,
+        "provision_number": ev.provision_number,
+        "retrieval_channel": ev.retrieval_channel,
+        "chunk_id": ev.chunk_id,
+        "selection_reason": reason,
+        "substantive": ev.is_substantive(),
+        "lexical_overlap": overlap,
+    }
+
+
+def _select_prompt_evidence(
+    evidence: list[Evidence],
+    *,
+    plan: QueryPlan,
+    config: RetrievalConfig,
+    top_k: int,
+    requirements: list[RequiredProvision],
+    conflicts: list[ConflictInfo],
+    source_catalog: list[dict[str, Any]],
+) -> tuple[list[Evidence], dict[str, Any]]:
+    """Bound the evidence passed to the generation model.
+
+    The prompt budget is derived from configured ``top_k``/``min_evidence`` and
+    expanded when required for explicit query coverage, conflict evidence,
+    named regulations or multi-source comparison groups.  Selection never
+    invents support: it only reorders/limits already filtered, validity-checked
+    traceable candidates.  Non-substantive context items rank after substantive
+    evidence and are dropped first when over budget.
+    """
+    candidates = list(evidence)
+    candidate_count = len(candidates)
+    top_k_value = max(1, int(top_k))
+    min_evidence = max(0, int(config.min_evidence or 0))
+    query_tokens = _relevance_tokens(plan.question)
+    named_title_aliases: set[str] = set()
+    for title in plan.regulation_titles:
+        named_title_aliases |= _title_aliases_for(title)
+    provision_keys = {
+        key
+        for key in (canonical_provision_number(number) for number in plan.provision_numbers)
+        if key
+    }
+    mentioned_source_ids = _mentioned_source_ids(plan.question, source_catalog)
+
+    req_matches: list[list[int]] = []
+    for ev in candidates:
+        req_matches.append(
+            [
+                r_idx
+                for r_idx, requirement in enumerate(requirements)
+                if evidence_matches_requirement(ev, requirement)[0]
+            ]
+        )
+    rank_tuples = [
+        _evidence_rank_tuple(
+            ev,
+            idx,
+            query_tokens=query_tokens,
+            title_aliases=named_title_aliases,
+            provision_keys=provision_keys,
+            matches_requirement=bool(req_matches[idx]),
+        )
+        for idx, ev in enumerate(candidates)
+    ]
+    overlap_by_index = [int(rank[5]) for rank in rank_tuples]
+    ranked_indices = sorted(
+        range(candidate_count), key=lambda idx: rank_tuples[idx], reverse=True
+    )
+
+    # -- required coverage / diversity groups -----------------------------
+    requirement_groups: list[tuple[dict[str, Any], list[int]]] = []
+    for r_idx, requirement in enumerate(requirements):
+        matching = [i for i in ranked_indices if r_idx in req_matches[i]]
+        if not matching:
+            continue
+        substantive = [i for i in matching if candidates[i].is_substantive()]
+        requirement_groups.append(
+            (requirement_trace_record(requirement), substantive or matching)
+        )
+
+    title_groups: list[tuple[str, set[str], list[int]]] = []
+    for title in plan.regulation_titles:
+        aliases = _title_aliases_for(title)
+        matching = [
+            i
+            for i in ranked_indices
+            if _evidence_matches_title_aliases(candidates[i], aliases)
+        ]
+        if matching:
+            title_groups.append((title, aliases, matching))
+
+    source_groups: list[tuple[str, list[int]]] = []
+    for sid in sorted(mentioned_source_ids):
+        matching = [
+            i for i in ranked_indices if str(candidates[i].source_id or "") == sid
+        ]
+        if matching:
+            source_groups.append((sid, matching))
+
+    version_mode = (
+        plan.requires_version_comparison or plan.intent == "version_comparison"
+    )
+    version_groups: list[tuple[str, list[int]]] = []
+    if version_mode:
+        superseded = [
+            i for i in ranked_indices if candidates[i].metadata.get("superseded_context")
+        ]
+        current = [
+            i
+            for i in ranked_indices
+            if not candidates[i].metadata.get("superseded_context")
+        ]
+        if superseded:
+            version_groups.append(("superseded_context", superseded))
+        if current:
+            version_groups.append(("current_or_in_force", current))
+
+    conflict_key_set = {
+        _evidence_key(ev) for conflict in conflicts for ev in conflict.evidence
+    }
+    conflict_candidates = [
+        i
+        for i in range(candidate_count)
+        if conflict_key_set and _evidence_key(candidates[i]) in conflict_key_set
+    ]
+
+    comparison_like = (
+        bool(COMPARISON_PATTERNS.search(plan.question))
+        or version_mode
+        or len(plan.regulation_titles) >= 2
+        or len(mentioned_source_ids) >= 2
+        or len(requirements) > 1
+    )
+    diversity_kind: str | None = None
+    diversity_groups: list[tuple[str, list[int]]] = []
+    if plan.is_case:
+        diversity_kind = "case_channel_page"
+        grouped: dict[str, list[int]] = {}
+        for i in ranked_indices:
+            ev = candidates[i]
+            key = "|".join(
+                [
+                    str(ev.retrieval_channel or ""),
+                    str(ev.wiki_page or ev.source_id or ev.regulation_name or ""),
+                ]
+            )
+            grouped.setdefault(key, []).append(i)
+        diversity_groups = [(f"page:{key}", items) for key, items in grouped.items()]
+    elif comparison_like:
+        if source_groups:
+            diversity_kind = "mentioned_sources"
+            diversity_groups = [
+                (f"source:{sid}", items) for sid, items in source_groups
+            ]
+        elif title_groups:
+            diversity_kind = "mentioned_titles"
+            diversity_groups = [
+                (f"title:{title}", items) for title, _aliases, items in title_groups
+            ]
+        elif version_groups:
+            diversity_kind = "version_status"
+            diversity_groups = [
+                (f"version:{name}", items) for name, items in version_groups
+            ]
+        else:
+            diversity_kind = "source_round_robin"
+            grouped = {}
+            for i in ranked_indices:
+                ev = candidates[i]
+                sid = str(
+                    ev.source_id
+                    or ev.regulation_name
+                    or ev.source_title
+                    or "unknown"
+                )
+                grouped.setdefault(sid, []).append(i)
+            diversity_groups = [
+                (f"source:{sid}", items) for sid, items in grouped.items()
+            ]
+
+    explicit_diversity = diversity_kind in {
+        "mentioned_sources",
+        "mentioned_titles",
+        "version_status",
+    }
+    coverage_floor = max(
+        len(requirement_groups),
+        len(title_groups),
+        len(source_groups),
+        len(version_groups),
+    )
+    if explicit_diversity:
+        coverage_floor = max(coverage_floor, len(diversity_groups))
+    elif diversity_groups:
+        coverage_floor = max(coverage_floor, min(len(diversity_groups), top_k_value))
+    budget = max(
+        top_k_value, min_evidence, coverage_floor, len(conflict_candidates)
+    )
+
+    preserved = {
+        "conflict_evidence_candidates": len(conflict_candidates),
+        "query_requirement_groups": len(requirement_groups),
+        "named_regulation_groups": len(title_groups),
+        "mentioned_source_groups": len(source_groups),
+        "version_groups": len(version_groups),
+        "diversity_kind": diversity_kind,
+        "diversity_groups": len(diversity_groups),
+        "diversity_required": bool(diversity_kind),
+    }
+    initial_budget = budget
+    base_record: dict[str, Any] = {
+        "budget_formula": (
+            "max(top_k, min_evidence, coverage_floor, conflict_evidence_count)"
+        ),
+        "ranking": (
+            "substantive > requirement > named_regulation > named_provision > "
+            "lexical_overlap > retrieval_score > original_order"
+        ),
+        "top_k": top_k_value,
+        "min_evidence": min_evidence,
+        "budget": budget,
+        "coverage_floor": coverage_floor,
+        "candidate_count": candidate_count,
+        "preserved": preserved,
+    }
+
+    if candidate_count <= budget:
+        selected_entries = [
+            _selected_entry(ev, "within_budget", overlap_by_index[idx])
+            for idx, ev in enumerate(candidates)
+        ]
+        record = {
+            **base_record,
+            "rule": "within_budget_no_trim",
+            "selected_count": candidate_count,
+            "trimmed_count": 0,
+            "prompt_evidence_count": candidate_count,
+            "trimmed_by_channel": {},
+            "trimmed_by_source": {},
+            "selected": selected_entries,
+        }
+        return candidates, record
+
+    selected_indices: list[int] = []
+    selected_reasons: dict[int, str] = {}
+
+    def _add(idx: int, reason: str) -> None:
+        if idx in selected_reasons:
+            return
+        selected_reasons[idx] = reason
+        selected_indices.append(idx)
+
+    # 1. Conflict evidence is required so competing positions stay visible.
+    for idx in conflict_candidates:
+        _add(idx, "conflict_evidence")
+
+    # 2. Explicit (regulation, provision) query coverage requirements.
+    for _record, pool in requirement_groups:
+        if any(idx in selected_reasons for idx in pool):
+            continue
+        for idx in pool:
+            if idx not in selected_reasons:
+                _add(idx, "required_coverage")
+                break
+
+    # 3. Explicitly named regulations / mentioned sources.
+    for _title, aliases, pool in title_groups:
+        if any(
+            _evidence_matches_title_aliases(candidates[i], aliases)
+            for i in selected_indices
+        ):
+            continue
+        for idx in pool:
+            if idx not in selected_reasons:
+                _add(idx, "named_regulation")
+                break
+    for sid, pool in source_groups:
+        if any(str(candidates[i].source_id or "") == sid for i in selected_indices):
+            continue
+        for idx in pool:
+            if idx not in selected_reasons:
+                _add(idx, "mentioned_source")
+                break
+
+    # 4. Version comparison keeps both superseded and current evidence.
+    for name, pool in version_groups:
+        want_superseded = name == "superseded_context"
+        if any(
+            bool(candidates[i].metadata.get("superseded_context")) == want_superseded
+            for i in selected_indices
+        ):
+            continue
+        for idx in pool:
+            if idx not in selected_reasons:
+                _add(idx, "version_comparison")
+                break
+
+    # 5. Explicit diversity groups (mentioned sources/titles/version status).
+    if explicit_diversity:
+        for _key, pool in diversity_groups:
+            if any(idx in selected_reasons for idx in pool):
+                continue
+            for idx in pool:
+                if idx not in selected_reasons:
+                    _add(idx, "diversity")
+                    break
+
+    # Mandatory evidence is never dropped; expand the budget if needed.
+    if len(selected_indices) > budget:
+        budget = len(selected_indices)
+        base_record["budget"] = budget
+    base_record["budget_expanded_for_mandatory"] = budget > initial_budget
+
+    # 6. Capped diversity round-robin (case / generic comparison queries).
+    if not explicit_diversity and diversity_groups:
+        for _key, pool in diversity_groups:
+            if any(idx in selected_reasons for idx in pool):
+                continue
+            if len(selected_indices) >= budget:
+                break
+            for idx in pool:
+                if idx not in selected_reasons:
+                    _add(idx, "diversity")
+                    break
+
+    # 7. Fill remaining budget by relevance rank.
+    for idx in ranked_indices:
+        if len(selected_indices) >= budget:
+            break
+        if idx in selected_reasons:
+            continue
+        _add(idx, "relevance_fill")
+
+    selected_evidence = [candidates[idx] for idx in selected_indices]
+    selected_set = set(selected_indices)
+    trimmed_by_channel: dict[str, int] = {}
+    trimmed_by_source: dict[str, int] = {}
+    for idx, ev in enumerate(candidates):
+        if idx in selected_set:
+            continue
+        channel = str(ev.retrieval_channel or "unknown")
+        trimmed_by_channel[channel] = trimmed_by_channel.get(channel, 0) + 1
+        source_key = str(ev.source_id or ev.regulation_name or "unknown")
+        trimmed_by_source[source_key] = trimmed_by_source.get(source_key, 0) + 1
+    selected_entries = [
+        _selected_entry(
+            candidates[idx], selected_reasons[idx], overlap_by_index[idx]
+        )
+        for idx in selected_indices
+    ]
+    record = {
+        **base_record,
+        "rule": "top_k_budget_with_required_coverage_and_diversity",
+        "selected_count": len(selected_evidence),
+        "trimmed_count": candidate_count - len(selected_evidence),
+        "prompt_evidence_count": len(selected_evidence),
+        "trimmed_by_channel": trimmed_by_channel,
+        "trimmed_by_source": trimmed_by_source,
+        "selected": selected_entries,
+    }
+    return selected_evidence, record
 
 
 class WikiRetriever:
@@ -1143,9 +1650,28 @@ class WikiRetriever:
         # Conflicts among active claims.
         conflicts = detect_conflicts(active_claims)
 
-        # Assign evidence IDs after filtering/ranking.
-        # Keep deterministic ranking: preserve channel priority order, then score.
-        active_evidence = _assign_evidence_ids(active_evidence)
+        # Bound the evidence passed to the generation model.  Candidates above
+        # the prompt budget (for example a graph query expanding a whole source
+        # page into 80+ claims) are trimmed deterministically; explicit query
+        # coverage, conflict evidence, named regulations and multi-source
+        # comparison groups are preserved.
+        selected_evidence, selection_record = _select_prompt_evidence(
+            active_evidence,
+            plan=plan,
+            config=self.config,
+            top_k=top_k,
+            requirements=requirements,
+            conflicts=conflicts,
+            source_catalog=source_catalog,
+        )
+
+        # Assign evidence IDs after filtering/ranking/selection so the prompt
+        # receives contiguous IDs for exactly the selected evidence.
+        active_evidence = _assign_evidence_ids(selected_evidence)
+        for entry, selected in zip(selection_record.get("selected", []), active_evidence):
+            entry["evidence_id"] = selected.evidence_id
+        selection_record["prompt_evidence_count"] = len(active_evidence)
+        trace.retrieval_params["evidence_selection"] = selection_record
         id_by_key = {_evidence_key(ev): ev.evidence_id for ev in active_evidence}
         for claim in active_claims:
             for ev in claim.evidence:

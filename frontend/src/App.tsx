@@ -1,35 +1,66 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultApiClient, type WikiApiClient } from "./api";
-import { ImportPanel } from "./components/ImportPanel";
+import { ImportPanel, isConfirmedIndexedJob, isStaleIndexingWarning } from "./components/ImportPanel";
 import { QuestionPanel } from "./components/QuestionPanel";
 import { StatusBar } from "./components/StatusBar";
 import { SyncPanel } from "./components/SyncPanel";
+import { WikiPanel } from "./components/WikiPanel";
 import type { ImportJobRecord, QuerySubmission, SystemStatus, UploadMetadata } from "./types";
 
-type TabId = "ask" | "import" | "sync";
+type TabId = "ask" | "wiki" | "import" | "sync";
 
 interface AppProps {
   apiClient?: WikiApiClient;
 }
 
+function pruneStaleWarningsForIndexedJobs(
+  jobs: ImportJobRecord[],
+  nextStatus: SystemStatus | null,
+): ImportJobRecord[] {
+  if (!nextStatus?.reachable || !Array.isArray(nextStatus.active_index.source_ids)) {
+    return jobs;
+  }
+  const activeIds = new Set(nextStatus.active_index.source_ids);
+  let changed = false;
+  const updated = jobs.map((job) => {
+    if (!isConfirmedIndexedJob(job, activeIds) || !job.warnings || job.warnings.length === 0) {
+      return job;
+    }
+    const filtered = job.warnings.filter((warning) => !isStaleIndexingWarning(warning));
+    if (filtered.length === job.warnings.length) {
+      return job;
+    }
+    changed = true;
+    return { ...job, warnings: filtered };
+  });
+  return changed ? updated : jobs;
+}
+
 export function App({ apiClient = defaultApiClient }: AppProps) {
   const [activeTab, setActiveTab] = useState<TabId>("ask");
   const [status, setStatus] = useState<SystemStatus | null>(null);
+  const latestStatusRef = useRef<SystemStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
 
   const [imports, setImports] = useState<ImportJobRecord[]>([]);
   const [loadingImports, setLoadingImports] = useState(false);
   const [importsError, setImportsError] = useState<string | null>(null);
 
+  const applyStatus = useCallback((next: SystemStatus) => {
+    latestStatusRef.current = next;
+    setStatus(next);
+    setImports((prev) => pruneStaleWarningsForIndexedJobs(prev, next));
+  }, []);
+
   const refreshStatus = useCallback(async () => {
     setLoadingStatus(true);
     try {
       const next = await apiClient.getStatus();
-      setStatus(next);
+      applyStatus(next);
     } finally {
       setLoadingStatus(false);
     }
-  }, [apiClient]);
+  }, [apiClient, applyStatus]);
 
   const refreshImports = useCallback(async () => {
     setLoadingImports(true);
@@ -38,22 +69,25 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
       const list = await apiClient.listImports();
       setImports((prev) => {
         const prevById = new Map(prev.map((item) => [item.job_id, item]));
-        return list.map((item) => {
+        const merged = list.map((item) => {
           if (item.warnings && item.warnings.length > 0) return item;
           const prior = prevById.get(item.job_id);
           if (
             prior?.warnings &&
             prior.warnings.length > 0 &&
             prior.status === item.status &&
-            prior.index_status === item.index_status
+            prior.index_status === item.index_status &&
+            prior.parse_status === item.parse_status &&
+            prior.ocr_status === item.ocr_status
           ) {
             return { ...item, warnings: prior.warnings };
           }
           return item;
         });
+        return pruneStaleWarningsForIndexedJobs(merged, latestStatusRef.current);
       });
     } catch (err) {
-      setImportsError(err instanceof Error ? err.message : "Failed to load import manifest.");
+      setImportsError(err instanceof Error ? err.message : "加载导入清单失败。");
     } finally {
       setLoadingImports(false);
     }
@@ -66,8 +100,9 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
   useEffect(() => {
     if (activeTab === "import") {
       void refreshImports();
+      void refreshStatus();
     }
-  }, [activeTab, refreshImports]);
+  }, [activeTab, refreshImports, refreshStatus]);
 
   async function handleAsk(submission: QuerySubmission) {
     const response = await apiClient.askQuestion(submission);
@@ -90,12 +125,12 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
 
   async function handleRetrySync() {
     const next = await apiClient.retrySync();
-    setStatus(next);
+    applyStatus(next);
   }
 
   async function handleRunSync(revision?: string) {
     const next = await apiClient.runSync(revision);
-    setStatus(next);
+    applyStatus(next);
   }
 
   return (
@@ -107,14 +142,22 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
         onOpenSyncTab={() => setActiveTab("sync")}
       />
 
-      <nav className="tab-nav" aria-label="Workspace views">
+      <nav className="tab-nav" aria-label="工作区视图">
         <button
           type="button"
           className={`tab-btn ${activeTab === "ask" ? "tab-btn-active" : ""}`}
           onClick={() => setActiveTab("ask")}
           aria-pressed={activeTab === "ask"}
         >
-          Question &amp; Evidence
+          问答与证据
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "wiki" ? "tab-btn-active" : ""}`}
+          onClick={() => setActiveTab("wiki")}
+          aria-pressed={activeTab === "wiki"}
+        >
+          知识 Wiki
         </button>
         <button
           type="button"
@@ -122,7 +165,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
           onClick={() => setActiveTab("import")}
           aria-pressed={activeTab === "import"}
         >
-          Local File Import
+          导入资料
         </button>
         <button
           type="button"
@@ -130,7 +173,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
           onClick={() => setActiveTab("sync")}
           aria-pressed={activeTab === "sync"}
         >
-          Sync &amp; Index Status
+          同步与索引
           {status?.sync.status === "failed" && <span className="tab-dot-error" aria-hidden="true" />}
         </button>
       </nav>
@@ -143,14 +186,28 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
           />
         )}
 
+        {activeTab === "wiki" && (
+          <WikiPanel
+            apiClient={apiClient}
+            onIndexChanged={() => {
+              void refreshStatus();
+            }}
+          />
+        )}
+
         {activeTab === "import" && (
           <ImportPanel
             imports={imports}
             loadingImports={loadingImports}
             importsError={importsError}
+            activeIndex={status?.active_index ?? null}
+            statusReachable={status ? status.reachable : null}
             onUpload={handleUpload}
             onRetryImport={handleRetryImport}
-            onRefreshImports={() => void refreshImports()}
+            onRefreshImports={() => {
+              void refreshImports();
+              void refreshStatus();
+            }}
           />
         )}
 

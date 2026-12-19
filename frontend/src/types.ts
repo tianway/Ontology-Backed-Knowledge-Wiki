@@ -100,6 +100,7 @@ export interface IndexMetadata {
   vector_store?: string | null;
   document_count?: number | null;
   wiki_page_count?: number | null;
+  source_ids?: string[] | null;
 }
 
 export interface RetrievalTrace {
@@ -206,9 +207,139 @@ export interface UploadMetadata {
   auto_compile: boolean;
 }
 
+export type UserRole =
+  | "police_office_staff"
+  | "police_case_leader"
+  | "police_legal_review"
+  | "frontline_police"
+  | "traffic_police"
+  | "public_security_service_window"
+  | "public_information_officer"
+  | "government_data_officer"
+  | "police_procurement"
+  | "police_training"
+  | "police_legal_supervision"
+  | "public_security_licensing"
+  | "police_case_handler";
+
+export const USER_ROLE_OPTIONS: ReadonlyArray<{ value: UserRole; label: string }> = [
+  { value: "police_office_staff", label: "综合内勤/办公室" },
+  { value: "police_case_leader", label: "案件负责人" },
+  { value: "police_legal_review", label: "法制审核" },
+  { value: "frontline_police", label: "一线执法" },
+  { value: "traffic_police", label: "交通警察" },
+  { value: "public_security_service_window", label: "公安政务服务窗口" },
+  { value: "public_information_officer", label: "政务公开/信息" },
+  { value: "government_data_officer", label: "政务数据" },
+  { value: "police_procurement", label: "警务采购" },
+  { value: "police_training", label: "警务培训" },
+  { value: "police_legal_supervision", label: "执法监督" },
+  { value: "public_security_licensing", label: "公安行政许可" },
+  { value: "police_case_handler", label: "案件办理" },
+];
+
+export interface WikiPageSummary {
+  page_id: string;
+  title: string;
+  page_type: string;
+  path: string;
+  summary: string;
+  source_id?: string | null;
+}
+
+export interface WikiPagesResponse {
+  items: WikiPageSummary[];
+  total: number;
+  index_version?: string | null;
+  wiki_revision?: string | null;
+}
+
+export interface WikiPageClaimEvidence extends EvidenceItem {
+  paragraph?: number | null;
+  char_start?: number | null;
+  char_end?: number | null;
+}
+
+export interface WikiPageClaim {
+  claim_id: string;
+  text: string;
+  status?: string | null;
+  source_id?: string | null;
+  provision_number?: string | null;
+  provision_id?: string | null;
+  validity?: ValidityInfo | null;
+  evidence: EvidenceItem[];
+}
+
+export interface WikiPageDetail {
+  page_id: string;
+  title: string;
+  page_type: string;
+  path: string;
+  frontmatter: Record<string, unknown>;
+  body: string;
+  wikilinks: string[];
+  claims: WikiPageClaim[];
+  index_version?: string | null;
+  wiki_revision?: string | null;
+}
+
+export interface WikiEditCommitInfo {
+  committed: boolean;
+  revision?: string | null;
+  paths?: string[];
+  message?: string | null;
+  skipped_reason?: string | null;
+  conflicts?: string[];
+  branch?: string | null;
+}
+
+export interface WikiEditCompileInfo {
+  ok?: boolean;
+  status?: string | null;
+  ran_full_compile?: boolean;
+  protected_generated_blocks?: string[];
+}
+
+export interface WikiEditResponse {
+  ok: boolean;
+  status: string;
+  page_id: string;
+  page_type?: string | null;
+  title?: string | null;
+  updated_path: string;
+  page_path: string;
+  changed: boolean;
+  published: boolean;
+  wiki_revision?: string | null;
+  working_tree_revision?: string | null;
+  index_version?: string | null;
+  active_index_version?: string | null;
+  content_sha256?: string | null;
+  body_sha256?: string | null;
+  compile?: WikiEditCompileInfo | null;
+  commit?: WikiEditCommitInfo | null;
+  sync?: SyncRunRecord | null;
+  branch?: string | null;
+  pull_request_required?: boolean;
+  warnings: string[];
+}
+
+export interface WikiSavePageInput {
+  pageId: string;
+  body: string;
+  commitMessage?: string;
+  sync?: boolean;
+  expectedSha256?: string | null;
+}
+
+export interface WikiSyncPageInput {
+  pageId: string;
+  commitMessage?: string;
+}
+
 export interface QuerySubmission {
   question: string;
   mode: QueryMode;
-  queryDate?: string;
-  isFictionalCase?: boolean;
+  userRole?: UserRole;
 }

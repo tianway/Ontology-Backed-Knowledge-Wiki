@@ -30,7 +30,8 @@ ocr_status: not_needed
 chunk_count: 52
 provision_count: 44
 concepts: []
-procedures: []
+procedures:
+- 政务数据共享申请流程
 generated: true
 generated_by: compiler-0.1.0
 provisions:
@@ -1885,9 +1886,10 @@ claims:
     source_title: 政务数据共享条例
     regulation_name: 政务数据共享条例
     official_url: https://flk.npc.gov.cn/detail?bbbs=ff808181971b86bf019762f8ffd5005e
-wikilinks: []
-input_hash: a41320d2c35239d81363cecd9df228cca0a3c1dc9448af8cd53c069f418510a2
-generated_hash: 1cbd07d6255419f03faf3e2f51d23b52e316ffb13974a5093b55c8404bd19c98
+wikilinks:
+- procedures/procedur-eb3284f222
+input_hash: 3208e78b117aee32a0919d8ac5a7fffc3f80d3507e2650c1ff564d2365d90136
+generated_hash: ae9eb7b04abcd4c63ffe0e6f75125e9e3dcfddb54ba3106611fb11d952c1631d
 human_hash: f17f399a37569ef479be5943092869025c344cba1f430f1f626c2c4f6050ba83
 ---
 
@@ -2254,7 +2256,7 @@ human_hash: f17f399a37569ef479be5943092869025c344cba1f430f1f626c2c4f6050ba83
 <!-- okw:generated:start:related -->
 ## Related pages
 
-_No cross-source concept or procedure pages yet._
+- [[procedures/procedur-eb3284f222|政务数据共享申请流程]]
 <!-- okw:generated:end:related -->
 
 ## Notes

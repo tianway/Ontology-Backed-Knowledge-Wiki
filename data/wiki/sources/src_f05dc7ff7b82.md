@@ -29,8 +29,10 @@ parse_status: ok
 ocr_status: not_needed
 chunk_count: 62
 provision_count: 56
-concepts: []
-procedures: []
+concepts:
+- 政府信息公开申请与答复
+procedures:
+- 政府信息公开申请办理流程
 generated: true
 generated_by: compiler-0.1.0
 provisions:
@@ -2453,9 +2455,11 @@ claims:
     source_title: 中华人民共和国政府信息公开条例
     regulation_name: 中华人民共和国政府信息公开条例
     official_url: https://flk.npc.gov.cn/detail?bbbs=ff8080816f3e98bd016f41f2862e0211
-wikilinks: []
-input_hash: 2d9db91c96f2a159b41c8f3382a3eb65beb2e6cdaeb77080525118e878697204
-generated_hash: 7fb0f285f670d52c22a7493ee2ffcbaed92c3261a838aaa8e5ed7fb1aaf62fa0
+wikilinks:
+- concepts/concep-f4229ba34e
+- procedures/procedur-819f6fb860
+input_hash: eb506d51c598d7860d4ba6e88be12cd83d7b93f7a9a0ea1a4d80ecc4200af36b
+generated_hash: 3dc74d4cb5cc8c2b27ea7c74f52a90536de911d23777dc80fe5cca4e62466bd8
 human_hash: 1bed648064360352760994cb3c1e962df5400b262c8caf0bc8c96a0cc2b636a7
 ---
 
@@ -2898,7 +2902,8 @@ human_hash: 1bed648064360352760994cb3c1e962df5400b262c8caf0bc8c96a0cc2b636a7
 <!-- okw:generated:start:related -->
 ## Related pages
 
-_No cross-source concept or procedure pages yet._
+- [[concepts/concep-f4229ba34e|政府信息公开申请与答复]]
+- [[procedures/procedur-819f6fb860|政府信息公开申请办理流程]]
 <!-- okw:generated:end:related -->
 
 ## Notes

@@ -15,7 +15,13 @@ from .grounding import (
     requirement_display_label,
     requirement_gap_message,
 )
-from .llm import GenerationClient, GenerationResult, ModelCallError, ModelOutputError
+from .llm import (
+    GenerationClient,
+    GenerationResult,
+    ModelCallError,
+    ModelOutputError,
+    is_truncated_finish_reason,
+)
 from .models import (
     Answer,
     AnswerClaim,
@@ -363,6 +369,8 @@ class BaseQAEngine:
             extra["usage"] = result.usage
             extra["finish_reason"] = result.finish_reason
             extra["latency_ms"] = result.latency_ms
+            if is_truncated_finish_reason(result.finish_reason):
+                extra["truncated"] = True
         return ModelInfo(
             provider=result.provider if result else info.get("provider"),
             model=result.model if result else info.get("model"),
@@ -491,8 +499,54 @@ class BaseQAEngine:
             conflicts=conflicts_payload,
             user_role=request_role,
         )
+        result: GenerationResult | None = None
+        configured_max_tokens = getattr(self.config.llm, "max_tokens", None)
+        if (
+            isinstance(configured_max_tokens, bool)
+            or not isinstance(configured_max_tokens, int)
+            or configured_max_tokens <= 0
+        ):
+            configured_max_tokens = None
+        generate_kwargs: dict[str, Any] = {"json_mode": True}
+        if configured_max_tokens is not None:
+            generate_kwargs["max_tokens"] = configured_max_tokens
         try:
-            result = self.llm.generate(messages, json_mode=True)
+            result = self.llm.generate(messages, **generate_kwargs)
+            if is_truncated_finish_reason(result.finish_reason):
+                # The output hit the model/token limit: partial JSON is never
+                # parsed or presented as an answer.
+                info = getattr(self.llm, "info", {}) or {}
+                max_tokens = configured_max_tokens
+                if max_tokens is None:
+                    max_tokens = info.get("max_tokens")
+                limit_note = (
+                    f", max_tokens={max_tokens}" if max_tokens is not None else ""
+                )
+                model_info = self._model_info(result)
+                if max_tokens is not None:
+                    model_info.extra["max_tokens"] = max_tokens
+                return Answer(
+                    question=request.question,
+                    approach=self.approach,  # type: ignore[arg-type]
+                    status="error",
+                    summary=(
+                        "The answer could not be generated because the model output "
+                        "was truncated before a complete JSON answer was produced."
+                    ),
+                    notices=list(base_notices),
+                    query_date=plan.query_date,
+                    historical_query=plan.historical,
+                    legal_version_mode="historical" if plan.historical else "current",
+                    index_metadata=index_metadata,
+                    model=model_info,
+                    prompt_version=self.prompt_version,
+                    retrieval=bundle.trace,
+                    error=(
+                        "Model output was truncated before a complete JSON answer was "
+                        f"produced (finish_reason={result.finish_reason!r}{limit_note}); "
+                        "the partial output was discarded and is not treated as an answer."
+                    ),
+                )
             data = parse_model_json(result.text)
             return self._build_answer(
                 request=request,
@@ -512,7 +566,7 @@ class BaseQAEngine:
                 historical_query=plan.historical,
                 legal_version_mode="historical" if plan.historical else "current",
                 index_metadata=index_metadata,
-                model=self._model_info(),
+                model=self._model_info(result),
                 prompt_version=self.prompt_version,
                 retrieval=bundle.trace,
                 error=str(exc),

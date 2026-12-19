@@ -6,6 +6,31 @@ import {
   recordedValidityStatusBadgeClass,
 } from "../validity";
 import { EvidenceCard } from "./EvidenceCard";
+import { safeExternalUrl, validityLabel } from "../display";
+
+const NOTICE_KIND_LABELS: Record<string, string> = {
+  conflict: "来源冲突",
+  unknown_validity: "效力未知",
+  insufficient_evidence: "证据不足",
+  unsupported_claim: "结论缺乏支持",
+  evidence_gap: "证据缺口",
+  historical_query: "历史版本查询",
+};
+
+const CLAIM_SECTION_LABELS: Record<string, string> = {
+  applicable_basis: "适用依据",
+  key_facts: "关键事实",
+  facts_to_verify: "需核实事实",
+  procedure_requirements: "程序要求",
+  available_courses_of_action: "可选处置方式",
+  concrete_steps: "具体步骤",
+  general: "一般结论",
+};
+
+function noticeKindLabel(kind: string): string {
+  const key = kind.trim().toLowerCase();
+  return NOTICE_KIND_LABELS[key] ?? kind;
+}
 
 interface AnswerViewProps {
   answer: AnswerResponse;
@@ -13,26 +38,26 @@ interface AnswerViewProps {
 }
 
 const CASE_SECTIONS: Array<{ key: keyof CaseAnalysis; label: string; highlight?: boolean }> = [
-  { key: "applicable_basis", label: "Applicable Legal Basis" },
-  { key: "key_facts", label: "Key Facts" },
-  { key: "facts_to_verify", label: "Facts Requiring Verification", highlight: true },
-  { key: "procedure_requirements", label: "Procedure Requirements" },
-  { key: "available_courses_of_action", label: "Available Courses of Action" },
-  { key: "concrete_steps", label: "Concrete Steps" },
+  { key: "applicable_basis", label: "适用法律依据" },
+  { key: "key_facts", label: "关键事实" },
+  { key: "facts_to_verify", label: "需核实的事实", highlight: true },
+  { key: "procedure_requirements", label: "程序要求" },
+  { key: "available_courses_of_action", label: "可选处置方式" },
+  { key: "concrete_steps", label: "具体步骤" },
 ];
 
 function statusBadge(status: AnswerResponse["status"]): { label: string; className: string } {
   switch (status) {
     case "answered":
-      return { label: "Supported", className: "chip chip-ok" };
+      return { label: "有证据支持", className: "chip chip-ok" };
     case "answered_with_caveats":
-      return { label: "Answered with caveats", className: "chip chip-warn" };
+      return { label: "已回答（含注意事项）", className: "chip chip-warn" };
     case "conflict":
-      return { label: "Source conflict detected", className: "chip chip-danger" };
+      return { label: "检测到来源冲突", className: "chip chip-danger" };
     case "insufficient_evidence":
-      return { label: "Insufficient evidence", className: "chip chip-warn" };
+      return { label: "证据不足", className: "chip chip-warn" };
     case "error":
-      return { label: "Error", className: "chip chip-danger" };
+      return { label: "错误", className: "chip chip-danger" };
   }
 }
 
@@ -100,7 +125,7 @@ function versionBadge(answer: AnswerResponse): { label: string; className: strin
   if (isHistorical) {
     if (answer.status === "error" || answer.status === "conflict") {
       return {
-        label: displayDate ? `Historical as of ${displayDate}` : "Historical version query",
+        label: displayDate ? `历史时点：${displayDate}` : "历史版本查询",
         className: "chip chip-danger",
       };
     }
@@ -109,12 +134,12 @@ function versionBadge(answer: AnswerResponse): { label: string; className: strin
       answer.status === "answered_with_caveats" ||
       hasUnknownValidity;
     return {
-      label: displayDate ? `Historical as of ${displayDate}` : "Historical version query",
+      label: displayDate ? `历史时点：${displayDate}` : "历史版本查询",
       className: isDegraded ? "chip chip-warn" : "chip chip-neutral",
     };
   }
   if (answer.status === "error") {
-    return { label: "Validity unavailable", className: "chip chip-danger" };
+    return { label: "效力不可用", className: "chip chip-danger" };
   }
   const claims = allAnswerClaims(answer);
   const hasSupportedClaim = claims.some((c) => c.supported && c.evidence.length > 0);
@@ -126,14 +151,14 @@ function versionBadge(answer: AnswerResponse): { label: string; className: strin
     answer.validity_notice === "insufficient_evidence" ||
     hasNoEvidence
   ) {
-    return { label: "Validity unverified", className: "chip chip-warn" };
+    return { label: "效力未经核实", className: "chip chip-warn" };
   }
   if (answer.status === "conflict" || answer.validity_notice === "conflict") {
-    return { label: "Conflicting legal basis", className: "chip chip-danger" };
+    return { label: "法律依据存在冲突", className: "chip chip-danger" };
   }
   if (hasUnknownValidity) {
     return {
-      label: displayDate ? `Validity unknown (${displayDate})` : "Validity unknown",
+      label: displayDate ? `效力未知（${displayDate}）` : "效力未知",
       className: "chip chip-warn",
     };
   }
@@ -145,12 +170,12 @@ function versionBadge(answer: AnswerResponse): { label: string; className: strin
         isInactiveValidityStatus(ev.validity?.status)),
   );
   if (hasNonEffectiveEvidence) {
-    return { label: "Contains non-effective basis", className: "chip chip-danger" };
+    return { label: "包含非现行有效依据", className: "chip chip-danger" };
   }
   return {
     label: displayDate
-      ? `Current effective (${displayDate})`
-      : "Current effective version",
+      ? `现行有效（${displayDate}）`
+      : "现行有效版本",
     className: "chip chip-neutral",
   };
 }
@@ -201,37 +226,37 @@ function ClaimCard({
       <div className="claim-header">
         <div className="claim-badges">
           <span className="claim-id">{claim.claim_id}</span>
-          {claim.section && <span className="chip chip-neutral">{claim.section}</span>}
+          {claim.section && <span className="chip chip-neutral">{CLAIM_SECTION_LABELS[claim.section] ?? claim.section}</span>}
           {isConflict ? (
             <span className="chip chip-danger">
-              {hasEvidence ? `Conflict (${claim.evidence.length})` : "Conflict (no evidence)"}
+              {hasEvidence ? `存在冲突（${claim.evidence.length}）` : "存在冲突（无证据）"}
             </span>
           ) : !isSupported ? (
             claim.requires_verification ? (
               <>
-                <span className="chip chip-warn">Requires verification</span>
+                <span className="chip chip-warn">需核实</span>
                 <span className="chip chip-neutral">
-                  {hasEvidence ? `Context only (${claim.evidence.length})` : "No evidence"}
+                  {hasEvidence ? `仅作背景参考（${claim.evidence.length}）` : "无证据"}
                 </span>
               </>
             ) : (
-              <span className="chip chip-danger">Unsupported / gap</span>
+              <span className="chip chip-danger">无证据支持 / 存在缺口</span>
             )
           ) : isNotInForce ? (
-            <span className="chip chip-danger">Not in force ({claim.evidence.length})</span>
+            <span className="chip chip-danger">非现行有效（{claim.evidence.length}）</span>
           ) : isUnknownValidity ? (
-            <span className="chip chip-warn">Unknown validity ({claim.evidence.length})</span>
+            <span className="chip chip-warn">效力未知（{claim.evidence.length}）</span>
           ) : claim.requires_verification || confidence === "partial" ? (
-            <span className="chip chip-warn">Partial / verify ({claim.evidence.length})</span>
+            <span className="chip chip-warn">部分支持 / 需核实（{claim.evidence.length}）</span>
           ) : (
-            <span className="chip chip-ok">Evidenced ({claim.evidence.length})</span>
+            <span className="chip chip-ok">有证据（{claim.evidence.length}）</span>
           )}
           {isConflict && claim.requires_verification && (
-            <span className="chip chip-warn">Verify fact</span>
+            <span className="chip chip-warn">需核实事实</span>
           )}
           {showValidityChip && claim.validity_status && (
             <span className={recordedValidityStatusBadgeClass(claim.validity_status)}>
-              Validity: {claim.validity_status}
+              效力：{validityLabel(claim.validity_status)}
             </span>
           )}
         </div>
@@ -242,7 +267,7 @@ function ClaimCard({
             onClick={() => setExpanded((prev) => !prev)}
             aria-expanded={expanded}
           >
-            {expanded ? "Hide evidence" : `Show evidence (${claim.evidence.length})`}
+            {expanded ? "收起证据" : `展开证据（${claim.evidence.length}）`}
           </button>
         )}
       </div>
@@ -251,25 +276,25 @@ function ClaimCard({
 
       {!hasEvidence && claim.requires_verification && (
         <p className="claim-verify-note">
-          Requires factual verification against original materials; no source citation attached.
+          需对照原始材料核实该事实；当前未附来源引用。
         </p>
       )}
 
       {!hasEvidence && !claim.requires_verification && (
         <p className="claim-warning">
-          No direct source citation attached to this claim. Treat as unverified until matched to original text.
+          该结论未附直接来源引用，在匹配到原文之前请视为未经核实。
         </p>
       )}
 
       {hasEvidence && !isSupported && !claim.requires_verification && (
         <p className="claim-warning">
-          Attached item(s) do not provide traceable primary-source support for this claim. Treat as unverified until matched to an original legal provision.
+          所附材料不能为该结论提供可追溯的一手来源支持，在匹配到原始法条之前请视为未经核实。
         </p>
       )}
 
       {isSupported && isNotInForce && (
         <p className="claim-warning">
-          Cited legal provision is not in force for the requested date. Verify current applicable provisions before relying on this claim.
+          所引用的法律条款在查询日期并非现行有效，依赖该结论前请核实当前适用的规定。
         </p>
       )}
 
@@ -290,12 +315,12 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
   const isHistorical = isHistoricalAnswer(answer);
   const showHistoricalUnknownChip = isHistorical && answerHasUnknownValidity(answer);
   const approachLabel = isVectorBaseline(answer.approach)
-    ? "Vector RAG Baseline"
-    : "Wiki-as-SSOT";
+    ? "向量 RAG 基线"
+    : "Wiki 单一事实来源";
   const conflictsWithPositions = (answer.conflicts ?? []).filter((c) => c.positions.length > 0);
 
   return (
-    <section className="card answer-panel" aria-label={title || "Answer result"}>
+    <section className="card answer-panel" aria-label={title || "回答结果"}>
       <div className="answer-header">
         <div>
           {title && <p className="eyebrow">{title}</p>}
@@ -304,27 +329,27 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
             <span className={badge.className}>{badge.label}</span>
             <span className={version.className}>{version.label}</span>
             {showHistoricalUnknownChip && (
-              <span className="chip chip-warn">Validity unknown</span>
+              <span className="chip chip-warn">效力未知</span>
             )}
           </div>
         </div>
 
         <div className="answer-provenance" data-testid="answer-index-provenance">
           <span>
-            <strong>Index:</strong> <code>{answer.index_metadata.index_version || "unrecorded"}</code>
+            <strong>索引：</strong><code>{answer.index_metadata.index_version || "未记录"}</code>
           </span>
           <span>
-            <strong>Wiki Rev:</strong>{" "}
-            <code>{answer.index_metadata.wiki_revision || "unrecorded"}</code>
+            <strong>Wiki 修订：</strong>{" "}
+            <code>{answer.index_metadata.wiki_revision || "未记录"}</code>
           </span>
           {answer.index_metadata.ontology_version && (
             <span>
-              <strong>Ontology:</strong> <code>{answer.index_metadata.ontology_version}</code>
+              <strong>本体版本：</strong><code>{answer.index_metadata.ontology_version}</code>
             </span>
           )}
           {answer.model?.model && (
             <span>
-              <strong>Model:</strong> <code>{answer.model.model}</code>
+              <strong>模型：</strong><code>{answer.model.model}</code>
             </span>
           )}
         </div>
@@ -332,19 +357,19 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
 
       {answer.error && (
         <div className="alert alert-error" role="alert">
-          <strong>Answer error:</strong> {answer.error}
+          <strong>回答错误：</strong>{answer.error}
         </div>
       )}
 
       {answer.notices.length > 0 && (
-        <div className="notice-stack" aria-label="Validity and uncertainty notices">
+        <div className="notice-stack" aria-label="效力与不确定性提示">
           {answer.notices.map((notice, idx) => (
             <div
               key={`${notice.kind}-${idx}`}
               className={`alert ${notice.kind === "conflict" ? "alert-error" : "alert-warn"}`}
               role="note"
             >
-              <strong>{notice.kind.replace(/_/g, " ").toUpperCase()}:</strong> {notice.message}
+              <strong>{noticeKindLabel(notice.kind)}：</strong>{notice.message}
             </div>
           ))}
         </div>
@@ -352,7 +377,7 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
 
       {conflictsWithPositions.length > 0 && (
         <div className="conflicts-block" data-testid="answer-conflicts">
-          <h3>Conflicting Source Positions</h3>
+          <h3>冲突来源观点</h3>
           {conflictsWithPositions.map((conflict, idx) => (
             <div key={`${conflict.topic}-${idx}`} className="conflict-card">
               <p className="conflict-heading">
@@ -362,21 +387,21 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
                 {conflict.positions.map((pos, posIdx) => (
                   <li key={posIdx} className="conflict-position-item">
                     <div className="conflict-position-meta">
-                      <strong>{pos.regulation_name || "Source"}</strong>
+                      <strong>{pos.regulation_name || "来源"}</strong>
                       {pos.provision_number && (
                         <span className="chip chip-primary">{pos.provision_number}</span>
                       )}
                       {pos.effective_date && (
-                        <span className="chip chip-neutral">Effective {pos.effective_date}</span>
+                        <span className="chip chip-neutral">生效日期：{pos.effective_date}</span>
                       )}
-                      {pos.source_url && (
+                      {safeExternalUrl(pos.source_url) && (
                         <a
-                          href={pos.source_url}
+                          href={safeExternalUrl(pos.source_url) ?? undefined}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="evidence-link"
                         >
-                          Official source ↗
+                          官方来源 ↗
                         </a>
                       )}
                     </div>
@@ -390,13 +415,13 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
       )}
 
       <div className="answer-summary">
-        <h3>Summary</h3>
-        <p>{answer.summary || "No summary text returned."}</p>
+        <h3>摘要</h3>
+        <p>{answer.summary || "未返回摘要内容。"}</p>
       </div>
 
       {answer.case_analysis && (
         <div className="case-analysis-block" data-testid="case-analysis">
-          <h3>Case Scenario Analysis</h3>
+          <h3>案例情境分析</h3>
           <div className="case-grid">
             {CASE_SECTIONS.map(({ key, label, highlight }) => {
               const items = answer.case_analysis?.[key] ?? [];
@@ -407,7 +432,7 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
                 >
                   <h4>{label}</h4>
                   {items.length === 0 ? (
-                    <p className="muted-note">No items recorded for this section.</p>
+                    <p className="muted-note">本节暂无记录内容。</p>
                   ) : (
                     <div className="case-section-claims">
                       {items.map((claim, idx) => (
@@ -428,10 +453,10 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
       )}
 
       <div className="claims-block">
-        <h3>Claim-Level Evidence ({answer.claims.length})</h3>
+        <h3>证据与结论（{answer.claims.length}）</h3>
         {answer.claims.length === 0 ? (
           <p className="muted-note">
-            No structured claims were returned. Inspect the citations list below or check retrieval status.
+            未返回结构化结论。请查看下方的引用来源列表，或检查检索状态。
           </p>
         ) : (
           <div className="claims-list">
@@ -449,7 +474,7 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
 
       {answer.citations.length > 0 && (
         <details className="all-citations-details">
-          <summary>All cited sources ({answer.citations.length})</summary>
+          <summary>全部引用来源（{answer.citations.length}）</summary>
           <div className="claim-evidence-list">
             {answer.citations.map((ev, idx) => (
               <EvidenceCard key={ev.evidence_id || ev.chunk_id || idx} evidence={ev} index={idx} />
@@ -460,19 +485,19 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
 
       <footer className="retrieval-footer">
         <span>
-          <strong>Channels:</strong>{" "}
+          <strong>检索通道：</strong>{" "}
           {answer.retrieval.channels_used.length > 0
             ? answer.retrieval.channels_used.join(" → ")
-            : "none recorded"}
+            : "未记录"}
         </span>
         <span>
-          <strong>Hits:</strong> concept {answer.retrieval.concept_hits} · graph{" "}
-          {answer.retrieval.graph_hits} · hybrid {answer.retrieval.hybrid_hits} · vector{" "}
+          <strong>命中：</strong>概念 {answer.retrieval.concept_hits} · 图谱{" "}
+          {answer.retrieval.graph_hits} · 混合 {answer.retrieval.hybrid_hits} · 向量{" "}
           {answer.retrieval.vector_hits}
         </span>
         {typeof answer.retrieval.latency_ms === "number" && (
           <span>
-            <strong>Latency:</strong> {Math.round(answer.retrieval.latency_ms)} ms
+            <strong>耗时：</strong>{Math.round(answer.retrieval.latency_ms)} 毫秒
           </span>
         )}
       </footer>

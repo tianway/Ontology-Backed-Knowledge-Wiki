@@ -1,6 +1,6 @@
 # Import manifest
 
-Updated: 2026-12-18T10:36:30Z
+Updated: 2026-12-19T07:13:26Z
 
 ## Sources
 
@@ -102,4 +102,4 @@ Updated: 2026-12-18T10:36:30Z
 
 | Job ID | Filename | Origin | Stage | Error | Attempts | Updated |
 | --- | --- | --- | --- | --- | --- | --- |
-| imp-20261218060255-f793cc | 85a16272c21047eca076f1866478325e.pdf | url | download | HTTP request failed for https://wb.flk.npc.gov.cn/flfg/PDF/85a16272c21047eca076f1866478325e.pdf: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1000)> | 1 | 2026-12-18T06:02:55Z |
+| imp-20261218060255-f793cc | 85a16272c21047eca076f1866478325e.pdf | url | download | HTTP request failed for https://wb.flk.npc.gov.cn/flfg/PDF/85a16272c21047eca076f1866478325e.pdf: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in violation of protocol (_ssl.c:1000)> | 2 | 2026-12-19T07:13:26Z |

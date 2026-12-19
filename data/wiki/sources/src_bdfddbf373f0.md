@@ -29,8 +29,10 @@ parse_status: ok
 ocr_status: not_needed
 chunk_count: 84
 provision_count: 77
-concepts: []
-procedures: []
+concepts:
+- 行政许可的申请与受理
+procedures:
+- 行政许可申请办理流程
 generated: true
 generated_by: compiler-0.1.0
 provisions:
@@ -5489,9 +5491,12 @@ claims:
     source_title: 陕西省优化营商环境条例
     regulation_name: 陕西省优化营商环境条例
     official_url: https://www.shaanxi.gov.cn/zfxxgk/zcwjk/dfxfg/202402/t20240226_2320605.html
-wikilinks: []
-input_hash: 121c65c17519224c3cf229f2346aaf225ca87c082fc9b1161149ed5798e6d011
-generated_hash: f091ddedade82b808af0af9e349ff3561f22609224702fe77ab1934ccf038f6b
+wikilinks:
+- concepts/concep-fa1437f465
+- procedures/procedur-788b1ace1c
+- scenarios/scenari-358210181f
+input_hash: 5de8574a2d087458ef4b966e063700768c707c8e1904fc1094541d00d52c72a9
+generated_hash: 12b268a2d4af3d2bf1ebdf8d48bd5a848056f58b646976e0960fe661e4e9c6e6
 human_hash: 6ca896203358c0eb7e307611fd7fdffcabfe3f1efc4de68cec7b51e700e147d4
 ---
 
@@ -6799,7 +6804,9 @@ human_hash: 6ca896203358c0eb7e307611fd7fdffcabfe3f1efc4de68cec7b51e700e147d4
 <!-- okw:generated:start:related -->
 ## Related pages
 
-_No cross-source concept or procedure pages yet._
+- [[concepts/concep-fa1437f465|行政许可的申请与受理]]
+- [[procedures/procedur-788b1ace1c|行政许可申请办理流程]]
+- [[scenarios/scenari-358210181f|行政许可窗口申请场景（虚构）]]
 <!-- okw:generated:end:related -->
 
 ## Notes

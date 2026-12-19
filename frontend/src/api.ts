@@ -16,6 +16,15 @@ import type {
   UncertaintyNotice,
   UploadMetadata,
   ValidityInfo,
+  WikiPageClaim,
+  WikiPageDetail,
+  WikiPagesResponse,
+  WikiPageSummary,
+  WikiEditCommitInfo,
+  WikiEditCompileInfo,
+  WikiEditResponse,
+  WikiSavePageInput,
+  WikiSyncPageInput,
 } from "./types";
 import { isInactiveValidityStatus, isUnknownValidityStatus } from "./validity";
 
@@ -27,6 +36,7 @@ export class ApiClientError extends Error {
   code?: string | null;
   file?: string | null;
   field?: string | null;
+  details?: JsonObject | null;
 
   constructor(
     message: string,
@@ -36,6 +46,7 @@ export class ApiClientError extends Error {
       code?: string | null;
       file?: string | null;
       field?: string | null;
+      details?: JsonObject | null;
     } = {},
   ) {
     super(message);
@@ -45,6 +56,7 @@ export class ApiClientError extends Error {
     this.code = opts.code ?? null;
     this.file = opts.file ?? null;
     this.field = opts.field ?? null;
+    this.details = opts.details ?? null;
   }
 }
 
@@ -66,7 +78,7 @@ export function validateEffectiveDateRange(
   if (!from || !to) return null;
   if (ISO_DATE_RE.test(from) && ISO_DATE_RE.test(to)) {
     if (to <= from) {
-      return `Effective to date (${to}) is exclusive and must be after effective from date (${from}).`;
+      return `效力终止日期（${to}）为不含当日，必须晚于效力起始日期（${from}）。`;
     }
     return null;
   }
@@ -173,13 +185,12 @@ const KNOWN_NOTICE_KINDS = new Set([
 ]);
 
 const DEFAULT_NOTICE_MESSAGES: Record<string, string> = {
-  conflict: "Conflicting legal sources or provisions were detected.",
-  unknown_validity:
-    "Legal validity status or effective dates could not be confirmed for one or more sources.",
-  insufficient_evidence: "Insufficient evidence was retrieved from the active index.",
-  unsupported_claim: "One or more claims are not backed by traceable source evidence.",
-  evidence_gap: "Evidence gaps remain in the retrieved materials.",
-  historical_query: "Answered as a historical legal-version query.",
+  conflict: "检测到相互冲突的法律依据或条款。",
+  unknown_validity: "一个或多个来源的法律效力状态或生效日期无法确认。",
+  insufficient_evidence: "当前活动索引中检索到的证据不足。",
+  unsupported_claim: "一项或多项结论缺少可追溯的原文证据支持。",
+  evidence_gap: "检索到的材料中仍存在证据缺口。",
+  historical_query: "本次回答按历史时点的法律版本作答。",
 };
 
 function normalizeApproach(raw: unknown, fallback: "wiki_ssot" | "vector_rag" = "wiki_ssot"): string {
@@ -410,6 +421,9 @@ function normalizeCaseAnalysis(
 
 function normalizeIndexMetadata(raw: unknown): IndexMetadata {
   const obj = asObject(raw);
+  const sourceIds = Array.isArray(obj.source_ids)
+    ? Array.from(new Set(obj.source_ids.map(asString).filter((id): id is string => Boolean(id))))
+    : undefined;
   return {
     index_version: asString(obj.index_version ?? obj.index_revision ?? obj.version ?? obj.build_id),
     wiki_revision: asString(obj.wiki_revision ?? obj.git_revision ?? obj.revision ?? obj.commit),
@@ -419,6 +433,7 @@ function normalizeIndexMetadata(raw: unknown): IndexMetadata {
     vector_store: asString(obj.vector_store ?? obj.vector_backend),
     document_count: asNumber(obj.document_count ?? obj.source_count),
     wiki_page_count: asNumber(obj.wiki_page_count ?? obj.page_count),
+    ...(sourceIds !== undefined ? { source_ids: sourceIds } : {}),
   };
 }
 
@@ -895,6 +910,166 @@ export function normalizeImportJob(raw: unknown): ImportJobRecord {
   };
 }
 
+function normalizeWikiPageSummary(raw: unknown): WikiPageSummary {
+  const obj = asObject(raw);
+  const pageId = asString(obj.page_id ?? obj.id) ?? "";
+  return {
+    page_id: pageId,
+    title: asString(obj.title) ?? pageId,
+    page_type: asString(obj.page_type ?? obj.type)?.toLowerCase() ?? "",
+    path: asString(obj.path) ?? "",
+    summary: asString(obj.summary) ?? "",
+    source_id: asString(obj.source_id ?? asObject(obj.frontmatter).source_id),
+  };
+}
+
+export function normalizeWikiPagesResponse(raw: unknown): WikiPagesResponse {
+  const obj = asObject(raw);
+  const items = asArray(obj.items ?? obj.pages)
+    .map(normalizeWikiPageSummary)
+    .filter((item) => Boolean(item.page_id));
+  return {
+    items,
+    total: asNumber(obj.total) ?? items.length,
+    index_version: asString(obj.index_version),
+    wiki_revision: asString(obj.wiki_revision),
+  };
+}
+
+function normalizeWikiPageClaim(raw: unknown, index: number): WikiPageClaim {
+  if (typeof raw === "string") {
+    return {
+      claim_id: `claim-${index + 1}`,
+      text: raw.trim(),
+      status: null,
+      source_id: null,
+      provision_number: null,
+      provision_id: null,
+      validity: null,
+      evidence: [],
+    };
+  }
+  const obj = asObject(raw);
+  const evidence = asArray(obj.evidence)
+    .map((entry) => {
+      const ev = asObject(entry);
+      const normalized = normalizeEvidence(entry);
+      const loc = asObject(ev.location);
+      return {
+        ...normalized,
+        paragraph: asNumber(loc.paragraph ?? ev.paragraph),
+        char_start: asNumber(loc.char_start ?? ev.char_start),
+        char_end: asNumber(loc.char_end ?? ev.char_end),
+      };
+    })
+    .filter(isMeaningfulEvidence);
+  const validity = normalizeValidity(obj.validity ?? obj.validity_status);
+  return {
+    claim_id: asString(obj.claim_id ?? obj.id) ?? `claim-${index + 1}`,
+    text: asString(obj.text ?? obj.statement ?? obj.content) ?? "",
+    status: asString(obj.status),
+    source_id: asString(obj.source_id),
+    provision_number: asString(obj.provision_number ?? obj.provision),
+    provision_id: asString(obj.provision_id),
+    validity,
+    evidence,
+  };
+}
+
+export function normalizeWikiPageDetail(raw: unknown): WikiPageDetail {
+  const obj = asObject(raw);
+  const frontmatter = asObject(obj.frontmatter ?? obj.metadata);
+  const pageId = asString(obj.page_id ?? obj.id ?? frontmatter.id) ?? "";
+  const wikilinks: string[] = [];
+  for (const entry of asArray(obj.wikilinks)) {
+    const link = asString(entry);
+    if (link && !wikilinks.includes(link)) wikilinks.push(link);
+  }
+  const claims = asArray(obj.claims ?? frontmatter.claims)
+    .map(normalizeWikiPageClaim)
+    .filter((claim) => Boolean(claim.text));
+  return {
+    page_id: pageId,
+    title: asString(obj.title ?? frontmatter.title) ?? pageId,
+    page_type: asString(obj.page_type ?? obj.type ?? frontmatter.type)?.toLowerCase() ?? "",
+    path: asString(obj.path) ?? "",
+    frontmatter,
+    body: typeof obj.body === "string" ? obj.body : "",
+    wikilinks,
+    claims,
+    index_version: asString(obj.index_version),
+    wiki_revision: asString(obj.wiki_revision),
+  };
+}
+
+function normalizeWikiEditCommit(raw: unknown): WikiEditCommitInfo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = asObject(raw);
+  return {
+    committed: Boolean(obj.committed),
+    revision: asString(obj.revision),
+    paths: asArray(obj.paths).map((entry) => asString(entry)).filter((v): v is string => Boolean(v)),
+    message: asString(obj.message),
+    skipped_reason: asString(obj.skipped_reason),
+    conflicts: asArray(obj.conflicts).map((entry) => asString(entry)).filter((v): v is string => Boolean(v)),
+    branch: asString(obj.branch),
+  };
+}
+
+function normalizeWikiEditCompile(raw: unknown): WikiEditCompileInfo | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = asObject(raw);
+  return {
+    ok: typeof obj.ok === "boolean" ? obj.ok : undefined,
+    status: asString(obj.status),
+    ran_full_compile: typeof obj.ran_full_compile === "boolean" ? obj.ran_full_compile : undefined,
+    protected_generated_blocks: asArray(obj.protected_generated_blocks)
+      .map((entry) => asString(entry))
+      .filter((v): v is string => Boolean(v)),
+  };
+}
+
+export function normalizeWikiEditResponse(raw: unknown): WikiEditResponse {
+  const obj = asObject(raw);
+  const status = asString(obj.status) ?? "saved";
+  const wikiRevision = asString(obj.wiki_revision);
+  const indexVersion = asString(obj.index_version ?? obj.active_index_version);
+  const syncRaw = obj.sync;
+  const sync =
+    syncRaw && typeof syncRaw === "object" && !Array.isArray(syncRaw)
+      ? normalizeSyncRun(syncRaw, {
+          wiki_revision: wikiRevision,
+          index_version: indexVersion,
+        })
+      : null;
+  const warnings = asArray(obj.warnings)
+    .map((entry) => asString(entry))
+    .filter((v): v is string => Boolean(v));
+  return {
+    ok: obj.ok !== false,
+    status,
+    page_id: asString(obj.page_id) ?? "",
+    page_type: asString(obj.page_type)?.toLowerCase() ?? null,
+    title: asString(obj.title),
+    updated_path: asString(obj.updated_path) ?? "",
+    page_path: asString(obj.page_path) ?? "",
+    changed: typeof obj.changed === "boolean" ? obj.changed : true,
+    published: typeof obj.published === "boolean" ? obj.published : status === "published",
+    wiki_revision: wikiRevision,
+    working_tree_revision: asString(obj.working_tree_revision),
+    index_version: asString(obj.index_version),
+    active_index_version: asString(obj.active_index_version),
+    content_sha256: asString(obj.content_sha256),
+    body_sha256: asString(obj.body_sha256),
+    compile: normalizeWikiEditCompile(obj.compile),
+    commit: normalizeWikiEditCommit(obj.commit),
+    sync,
+    branch: asString(obj.branch),
+    pull_request_required: typeof obj.pull_request_required === "boolean" ? obj.pull_request_required : false,
+    warnings,
+  };
+}
+
 async function parseErrorResponse(response: Response): Promise<ApiClientError> {
   let payload: unknown = null;
   const contentType = response.headers.get("content-type") || "";
@@ -910,7 +1085,7 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
   }
 
   const obj = asObject(payload);
-  let message = `Request failed with HTTP ${response.status}`;
+  let message = `请求失败（HTTP ${response.status}）`;
 
   if (typeof obj.detail === "string" && obj.detail.trim()) {
     message = obj.detail.trim();
@@ -918,7 +1093,7 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
     const parts = obj.detail.map((entry) => {
       const e = asObject(entry);
       const loc = Array.isArray(e.loc) ? e.loc.join(".") : "";
-      const msg = asString(e.msg) ?? "invalid value";
+      const msg = asString(e.msg) ?? "取值无效";
       return loc ? `${loc}: ${msg}` : msg;
     });
     if (parts.length > 0) message = parts.join("; ");
@@ -928,12 +1103,19 @@ async function parseErrorResponse(response: Response): Promise<ApiClientError> {
     message = obj.message.trim();
   }
 
+  const rawDetails = obj.details;
+  const details =
+    rawDetails && typeof rawDetails === "object" && !Array.isArray(rawDetails)
+      ? (rawDetails as JsonObject)
+      : null;
+
   return new ApiClientError(message, {
     status: response.status,
     stage: asString(obj.stage ?? obj.error_stage),
     code: asString(obj.error_code ?? obj.code),
     file: asString(obj.file),
     field: asString(obj.field),
+    details,
   });
 }
 
@@ -960,7 +1142,7 @@ export class WikiApiClient {
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       throw new ApiClientError(
-        `Unable to reach the local backend API (${this.url(path)}): ${reason}. Ensure the FastAPI server is running.`,
+        `无法连接本地后端 API（${this.url(path)}）：${reason}。请确认 FastAPI 服务已启动。`,
         { status: 0, stage: "network", code: "BACKEND_UNREACHABLE" },
       );
     }
@@ -1047,13 +1229,10 @@ export class WikiApiClient {
       mode: apiMode,
       approach,
       include_comparison: apiMode === "compare",
-      as_of_date: submission.queryDate || null,
-      is_fictional_case: Boolean(submission.isFictionalCase),
-      options: {
-        query_date: submission.queryDate || null,
-        is_fictional_case: submission.isFictionalCase ? true : null,
-      },
     };
+    if (submission.userRole) {
+      payload.user_role = submission.userRole;
+    }
 
     try {
       const raw = await this.requestJson("/query", {
@@ -1082,10 +1261,111 @@ export class WikiApiClient {
     return asArray(obj.items ?? obj.imports ?? obj.jobs).map(normalizeImportJob);
   }
 
+  async listWikiPages(options: {
+    query?: string;
+    pageType?: string;
+    limit?: number;
+  } = {}): Promise<WikiPagesResponse> {
+    const params = new URLSearchParams();
+    params.set("query", options.query?.trim() ?? "");
+    params.set("page_type", options.pageType?.trim() ?? "");
+    params.set("limit", String(options.limit ?? 50));
+    const raw = await this.requestJson(`/wiki/pages?${params.toString()}`);
+    if (Array.isArray(raw)) {
+      return normalizeWikiPagesResponse({ items: raw });
+    }
+    return normalizeWikiPagesResponse(raw);
+  }
+
+  async getWikiPage(pageId: string): Promise<WikiPageDetail> {
+    const id = pageId.trim();
+    if (!id) {
+      throw new ApiClientError("缺少页面标识（page_id），无法加载知识库页面。", {
+        status: 400,
+        stage: "validation",
+        code: "MISSING_PAGE_ID",
+      });
+    }
+    const raw = await this.requestJson(`/wiki/page?page_id=${encodeURIComponent(id)}`);
+    return normalizeWikiPageDetail(raw);
+  }
+
+  async saveWikiPage(input: WikiSavePageInput): Promise<WikiEditResponse> {
+    const pageId = input.pageId.trim();
+    if (!pageId) {
+      throw new ApiClientError("缺少页面标识（page_id），无法保存知识库页面。", {
+        status: 400,
+        stage: "validation",
+        code: "MISSING_PAGE_ID",
+      });
+    }
+    const payload: Record<string, unknown> = {
+      page_id: pageId,
+      body: input.body,
+      sync: Boolean(input.sync),
+    };
+    const message = input.commitMessage?.trim();
+    if (message) payload.commit_message = message;
+    const expectedSha = input.expectedSha256?.trim();
+    if (expectedSha) payload.expected_sha256 = expectedSha;
+    const raw = await this.requestJson("/wiki/page", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return normalizeWikiEditResponse(raw);
+  }
+
+  async syncWikiPage(input: WikiSyncPageInput): Promise<WikiEditResponse> {
+    const pageId = input.pageId.trim();
+    if (!pageId) {
+      throw new ApiClientError("缺少页面标识（page_id），无法同步知识库页面到活动索引。", {
+        status: 400,
+        stage: "validation",
+        code: "MISSING_PAGE_ID",
+      });
+    }
+    const message = input.commitMessage?.trim();
+    const payload: Record<string, unknown> = { page_id: pageId };
+    if (message) payload.commit_message = message;
+    try {
+      const raw = await this.requestJson("/wiki/page/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      return normalizeWikiEditResponse(raw);
+    } catch (err) {
+      // Older backends only expose the path-style sync route. A missing route
+      // surfaces as a generic 404 (not NOT_FOUND / NO_ACTIVE_INDEX).
+      if (
+        err instanceof ApiClientError &&
+        err.status === 404 &&
+        err.code !== "NOT_FOUND" &&
+        err.code !== "NO_ACTIVE_INDEX"
+      ) {
+        const segments = pageId
+          .split("/")
+          .filter((segment) => segment.length > 0)
+          .map((segment) => encodeURIComponent(segment))
+          .join("/");
+        const pathPayload: Record<string, unknown> = {};
+        if (message) pathPayload.commit_message = message;
+        const raw = await this.requestJson(`/wiki/page/${segments}/sync`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(pathPayload),
+        });
+        return normalizeWikiEditResponse(raw);
+      }
+      throw err;
+    }
+  }
+
   async uploadFile(file: File, metadata: Partial<UploadMetadata> = {}): Promise<ImportJobRecord> {
     if (!isSupportedUploadFile(file.name)) {
       throw new ApiClientError(
-        `Unsupported file type for "${file.name}". Supported formats: ${ACCEPTED_UPLOAD_EXTENSIONS.join(", ")}.`,
+        `不支持的文件类型“${file.name}”。支持的格式：${ACCEPTED_UPLOAD_EXTENSIONS.join("、")}。`,
         { status: 400, stage: "validation", code: "UNSUPPORTED_FILE_TYPE", file: file.name },
       );
     }

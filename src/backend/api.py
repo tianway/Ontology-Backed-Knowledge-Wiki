@@ -17,6 +17,7 @@ answer content.
 from __future__ import annotations
 
 import os
+import re
 from contextlib import contextmanager, nullcontext
 from datetime import date
 from pathlib import Path
@@ -30,12 +31,23 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import ValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from .backend import LocalBackend
+from .backend import (
+    WIKI_PAGE_LIST_DEFAULT_LIMIT,
+    WIKI_PAGE_LIST_MAX_LIMIT,
+    LocalBackend,
+    normalize_wiki_page_type_filter,
+    wiki_page_detail_from_record,
+)
 from .config import Settings
 from .errors import BackendError, ImportFailure, NotFoundError, ValidationFailure
 from .pipeline import pending_owned_dirty_paths, process_import_job
 from .sources import ImportJob, SourceService, SourceStore
 from .sync import SyncManager, dirty_paths, is_git_repo
+from .wiki_edit import (
+    edit_wiki_page,
+    publish_saved_wiki_page,
+    redact_secrets,
+)
 
 try:  # QA package lives alongside backend under src/.
     from qa.answer import VectorRAGEngine, WikiQAEngine
@@ -128,6 +140,67 @@ def _capture_dirty(settings: Settings) -> set[str]:
     except BackendError:
         return set()
     return set()
+
+
+_WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:")
+
+
+def _validate_wiki_page_key(value: Any) -> str:
+    """Validate a client-supplied Wiki page identifier (never a raw path)."""
+    if not isinstance(value, str):
+        raise ValidationFailure(
+            "Field 'page_id' must be a non-empty string.",
+            stage="validation",
+            field="page_id",
+        )
+    key = value.strip()
+    if not key:
+        raise ValidationFailure(
+            "Field 'page_id' must be a non-empty string.",
+            stage="validation",
+            field="page_id",
+        )
+    if "\x00" in key:
+        raise ValidationFailure(
+            "Field 'page_id' must not contain NUL bytes.",
+            stage="validation",
+            field="page_id",
+        )
+    normalized = key.replace("\\", "/")
+    if normalized.startswith("/") or _WINDOWS_ABS_RE.match(normalized):
+        raise ValidationFailure(
+            "Field 'page_id' must be a Wiki page identifier, not an absolute "
+            "filesystem path.",
+            stage="validation",
+            field="page_id",
+        )
+    parts = [part for part in normalized.split("/") if part not in {"", "."}]
+    if any(part == ".." for part in parts):
+        raise ValidationFailure(
+            "Field 'page_id' must not contain path traversal segments ('..').",
+            stage="validation",
+            field="page_id",
+        )
+    return key
+
+
+def _redact_structure(value: Any, settings: Settings) -> Any:
+    if isinstance(value, str):
+        return redact_secrets(value, settings)
+    if isinstance(value, dict):
+        return {
+            key: _redact_structure(item, settings) for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_redact_structure(item, settings) for item in value]
+    return value
+
+
+def _raise_redacted(exc: BackendError, settings: Settings) -> None:
+    exc.message = redact_secrets(exc.message, settings)
+    if exc.details:
+        exc.details = _redact_structure(exc.details, settings)
+    raise exc
 
 
 def _qa_config_from_settings(settings: Settings, override: QAConfig | None) -> QAConfig:
@@ -497,6 +570,246 @@ def create_app(
     @app.post("/api/ask")
     def post_query(request: Request, payload: Any = Body(...)) -> dict[str, Any]:
         return _answer_query(payload, request=request)
+
+    # --- wiki pages -------------------------------------------------------
+    # Both routes go through ``_query_backend`` so the injected backend (or a
+    # pinned snapshot for ``LocalBackend``) is reused: no per-request backend
+    # instance is created and list/detail metadata always comes from the same
+    # active snapshot as the returned page records.
+    @app.get("/api/wiki/pages")
+    def get_wiki_pages(
+        query: str = Query(default=""),
+        page_type: str = Query(default=""),
+        limit: int = Query(
+            default=WIKI_PAGE_LIST_DEFAULT_LIMIT, ge=1, le=WIKI_PAGE_LIST_MAX_LIMIT
+        ),
+        offset: int = Query(default=0, ge=0),
+    ) -> dict[str, Any]:
+        normalized_type = normalize_wiki_page_type_filter(page_type)
+        text_query = query.strip() if isinstance(query, str) else ""
+        with _query_backend(app) as wiki_backend:
+            lister = getattr(wiki_backend, "list_wiki_pages", None)
+            if not callable(lister):
+                raise BackendError(
+                    "The active backend does not support listing Wiki pages.",
+                    stage="wiki",
+                )
+            return lister(
+                query=text_query,
+                page_type=normalized_type,
+                limit=limit,
+                offset=offset,
+            )
+
+    @app.get("/api/wiki/page")
+    def get_wiki_page(page_id: str = Query(default="")) -> dict[str, Any]:
+        key = page_id.strip() if isinstance(page_id, str) else ""
+        if not key:
+            raise ValidationFailure(
+                "Field 'page_id' must be a non-empty string.",
+                stage="validation",
+                field="page_id",
+            )
+        detail: Any = None
+        with _query_backend(app) as wiki_backend:
+            detail_getter = getattr(wiki_backend, "get_wiki_page_detail", None)
+            if callable(detail_getter):
+                detail = detail_getter(key)
+            else:
+                page_getter = getattr(wiki_backend, "get_wiki_page", None)
+                if not callable(page_getter):
+                    raise BackendError(
+                        "The active backend does not support reading Wiki pages.",
+                        stage="wiki",
+                    )
+                raw = page_getter(key)
+                if raw is not None:
+                    if hasattr(raw, "model_dump"):
+                        try:
+                            raw = raw.model_dump(mode="json")
+                        except Exception:
+                            raw = raw.model_dump()
+                    if isinstance(raw, dict):
+                        meta_getter = getattr(wiki_backend, "index_metadata", None)
+                        meta = meta_getter() if callable(meta_getter) else {}
+                        detail = wiki_page_detail_from_record(
+                            raw,
+                            meta if isinstance(meta, dict) else {},
+                            fallback_page_id=key,
+                        )
+        if not isinstance(detail, dict):
+            raise NotFoundError(
+                f"Wiki page {key!r} was not found in the active index.",
+                stage="wiki",
+                field="page_id",
+            )
+        return detail
+
+    def _active_wiki_page_detail(key: str) -> dict[str, Any]:
+        detail: Any = None
+        with _query_backend(app) as wiki_backend:
+            detail_getter = getattr(wiki_backend, "get_wiki_page_detail", None)
+            if callable(detail_getter):
+                detail = detail_getter(key)
+            else:
+                page_getter = getattr(wiki_backend, "get_wiki_page", None)
+                if not callable(page_getter):
+                    raise BackendError(
+                        "The active backend does not support reading Wiki pages.",
+                        stage="wiki",
+                    )
+                raw = page_getter(key)
+                if raw is not None:
+                    if hasattr(raw, "model_dump"):
+                        try:
+                            raw = raw.model_dump(mode="json")
+                        except Exception:
+                            raw = raw.model_dump()
+                    if isinstance(raw, dict):
+                        meta_getter = getattr(wiki_backend, "index_metadata", None)
+                        meta = meta_getter() if callable(meta_getter) else {}
+                        detail = wiki_page_detail_from_record(
+                            raw,
+                            meta if isinstance(meta, dict) else {},
+                            fallback_page_id=key,
+                        )
+        if not isinstance(detail, dict):
+            raise NotFoundError(
+                f"Wiki page {key!r} was not found in the active index.",
+                stage="wiki",
+                field="page_id",
+            )
+        return detail
+
+    def _redacted_page_result(result: dict[str, Any]) -> dict[str, Any]:
+        return _redact_structure(result, resolved_settings)
+
+    @app.put("/api/wiki/page")
+    def put_wiki_page(payload: Any = Body(...)) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValidationFailure(
+                "Request body must be a JSON object.", stage="validation"
+            )
+        key = _validate_wiki_page_key(payload.get("page_id"))
+        if "body" not in payload:
+            raise ValidationFailure(
+                "Field 'body' is required.", stage="validation", field="body"
+            )
+        body = payload.get("body")
+        commit_message = payload.get("commit_message")
+        if commit_message is not None and not isinstance(commit_message, str):
+            raise ValidationFailure(
+                "Field 'commit_message' must be a string.",
+                stage="validation",
+                field="commit_message",
+            )
+        sync_requested = _parse_bool(
+            payload.get("sync"), default=False, field="sync"
+        )
+        if "publish" in payload and payload.get("publish") is not None:
+            publish_requested = _parse_bool(
+                payload.get("publish"), default=False, field="publish"
+            )
+            if (
+                "sync" in payload
+                and payload.get("sync") is not None
+                and publish_requested != sync_requested
+            ):
+                raise ValidationFailure(
+                    "Fields 'sync' and 'publish' must agree when both are provided.",
+                    stage="validation",
+                    field="publish",
+                )
+            sync_requested = publish_requested
+        frontmatter_input = (
+            payload.get("frontmatter") if "frontmatter" in payload else None
+        )
+        expected_sha256 = payload.get("expected_sha256")
+        if expected_sha256 is not None and not isinstance(expected_sha256, str):
+            raise ValidationFailure(
+                "Field 'expected_sha256' must be a string.",
+                stage="validation",
+                field="expected_sha256",
+            )
+        detail = _active_wiki_page_detail(key)
+        canonical_id = str(detail.get("page_id") or "").strip()
+        rel_path = str(detail.get("path") or "").strip()
+        if not canonical_id or not rel_path:
+            raise BackendError(
+                "The active index page record is missing its page id or path.",
+                stage="wiki",
+            )
+        try:
+            result = edit_wiki_page(
+                resolved_settings,
+                app.state.sync_manager,
+                page_id=key,
+                canonical_page_id=canonical_id,
+                rel_path=rel_path,
+                body=body,
+                commit_message=commit_message,
+                sync_requested=sync_requested,
+                frontmatter_input=frontmatter_input,
+                expected_sha256=expected_sha256,
+            )
+        except BackendError as exc:
+            _raise_redacted(exc, resolved_settings)
+        return _redacted_page_result(result)
+
+    def _publish_wiki_page_from_payload(
+        key: str, payload: dict[str, Any]
+    ) -> dict[str, Any]:
+        commit_message = payload.get("commit_message")
+        if commit_message is not None and not isinstance(commit_message, str):
+            raise ValidationFailure(
+                "Field 'commit_message' must be a string.",
+                stage="validation",
+                field="commit_message",
+            )
+        detail = _active_wiki_page_detail(key)
+        canonical_id = str(detail.get("page_id") or "").strip()
+        rel_path = str(detail.get("path") or "").strip()
+        if not canonical_id or not rel_path:
+            raise BackendError(
+                "The active index page record is missing its page id or path.",
+                stage="wiki",
+            )
+        try:
+            result = publish_saved_wiki_page(
+                resolved_settings,
+                app.state.sync_manager,
+                page_id=key,
+                canonical_page_id=canonical_id,
+                rel_path=rel_path,
+                commit_message=commit_message,
+            )
+        except BackendError as exc:
+            _raise_redacted(exc, resolved_settings)
+        return _redacted_page_result(result)
+
+    @app.post("/api/wiki/page/sync")
+    def post_wiki_page_sync(
+        payload: dict[str, Any] | None = Body(default=None),
+    ) -> dict[str, Any]:
+        body = payload or {}
+        if not isinstance(body, dict):
+            raise ValidationFailure(
+                "Request body must be a JSON object.", stage="validation"
+            )
+        key = _validate_wiki_page_key(body.get("page_id"))
+        return _publish_wiki_page_from_payload(key, body)
+
+    @app.post("/api/wiki/page/{page_id:path}/sync")
+    def post_wiki_page_sync_path(
+        page_id: str, payload: dict[str, Any] | None = Body(default=None)
+    ) -> dict[str, Any]:
+        body = payload or {}
+        if not isinstance(body, dict):
+            raise ValidationFailure(
+                "Request body must be a JSON object.", stage="validation"
+            )
+        key = _validate_wiki_page_key(page_id)
+        return _publish_wiki_page_from_payload(key, body)
 
     # --- imports ----------------------------------------------------------
     @app.post("/api/import/upload")

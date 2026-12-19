@@ -160,6 +160,11 @@ def answer_to_api_payload(
         # Present only when the optional rerank stage ran or was attempted;
         # contains provider/model/top_n/scores and never credentials.
         retrieval_trace["rerank"] = rerank_trace
+    evidence_selection = answer.retrieval.retrieval_params.get("evidence_selection")
+    if evidence_selection is not None:
+        # Records candidate evidence count, prompt evidence count (budget),
+        # trimming rule and which evidence groups were preserved.
+        retrieval_trace["evidence_selection"] = evidence_selection
     return {
         "question": answer.question,
         "mode": mode_value,

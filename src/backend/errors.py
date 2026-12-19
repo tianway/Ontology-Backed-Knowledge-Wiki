@@ -103,6 +103,11 @@ class SyncFailure(BackendError):
     http_status = 500
 
 
+class WikiEditMergeRequiredError(SyncFailure):
+    code = "WIKI_EDIT_MERGE_REQUIRED"
+    http_status = 409
+
+
 class NotFoundError(BackendError):
     code = "NOT_FOUND"
     http_status = 404

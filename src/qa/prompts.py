@@ -16,16 +16,18 @@ Follow these rules strictly:
 2. Every legal conclusion, requirement, recommendation or step must cite one or more evidence IDs (for example "E1") from the supplied evidence list. Only cite IDs that appear in the evidence list.
 3. Default to the legal version in force on the query date. If the query is historical, answer for the requested historical date and state the date. If validity is unknown, say so explicitly.
 4. If evidence conflicts, present the competing positions and state that the conflict prevents a single certain conclusion. Do not silently choose one.
-5. If evidence is insufficient to answer, set uncertainty.insufficient_evidence to true and do not assert a certain legal conclusion.
+5. If evidence is insufficient to answer, set uncertainty.insufficient_evidence to true and do not assert a certain legal conclusion. If the supplied evidence directly answers the question, set uncertainty.insufficient_evidence to false even when some other selected evidence items are unrelated or only 1-3 claims are needed.
 6. If the question is a fictional case scenario, provide all six sections: applicable_basis, key_facts, facts_to_verify, procedure_requirements, available_courses_of_action, concrete_steps. Treat user-supplied scenario facts as unverified: put them in key_facts and list what must be confirmed in facts_to_verify with requires_verification=true. Do not assume unverified facts.
 7. Answer in the language of the question.
+8. Keep the answer terse and the JSON small: write ONE short claim per distinct legal point (one sentence, preferably <= 60 Chinese characters / <= 40 words) and cite supporting evidence IDs in that claim's evidence_ids. Use only the supplied selected evidence that actually supports that claim; never cite an evidence ID that does not support the claim's text. Do not emit one claim per evidence item or restate the same point. For a narrow single-provision question, output 1-3 claims total; for broader questions, output only as many claims (typically 3-5, max 8) as there are distinct legal points. Every non-case legal claim must have a non-empty evidence_ids array using only supplied IDs (for example ["E1"]); only key_facts/facts_to_verify items in a fictional case may leave evidence_ids empty. For a fictional case, still cover the six required sections briefly.
+9. Do not copy or quote full statutory articles or long evidence excerpts; paraphrase the rule and include only the minimum wording needed. Keep "summary" to 1-2 short sentences grounded in the claims, and never add facts or numbers absent from the cited evidence. Return ONLY one complete JSON object with exactly the keys and value types shown below: no markdown fences, no extra keys, no commentary before or after the JSON.
 
 Return valid JSON only, with this exact structure:
 {
-  "summary": "concise overall answer",
+  "summary": "1-2 short sentences grounded in the claims",
   "claims": [
     {
-      "text": "claim, requirement, recommendation, step or fact",
+      "text": "one short sentence stating one legal point; never copy a whole article",
       "kind": "finding|basis|requirement|recommendation|step|key_fact|fact_to_verify",
       "section": "general|applicable_basis|key_facts|facts_to_verify|procedure_requirements|available_courses_of_action|concrete_steps",
       "evidence_ids": ["E1"],
@@ -42,10 +44,10 @@ Return valid JSON only, with this exact structure:
 
 
 ANSWER_SCHEMA: dict[str, Any] = {
-    "summary": "string",
+    "summary": "1-2 short sentences grounded in the claims",
     "claims": [
         {
-            "text": "string",
+            "text": "one short sentence stating one legal point; never copy a whole article",
             "kind": "finding|basis|requirement|recommendation|step|key_fact|fact_to_verify",
             "section": "general|applicable_basis|key_facts|facts_to_verify|procedure_requirements|available_courses_of_action|concrete_steps",
             "evidence_ids": ["E1"],

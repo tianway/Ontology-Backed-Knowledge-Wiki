@@ -30,16 +30,19 @@ class FakeLLM:
         provider: str = "fake",
         model_version: str = "fake-v1",
         temperature: float = 0.0,
+        finish_reason: str = "stop",
     ) -> None:
         self.responder = responder or default_responder
         self.calls: list[list[dict[str, str]]] = []
+        self.call_kwargs: list[dict[str, Any]] = []
+        self.finish_reason = finish_reason
         self._info = {
             "provider": provider,
             "model": model,
             "model_version": model_version,
             "base_url": "fake://local",
             "temperature": temperature,
-            "max_tokens": 2048,
+            "max_tokens": 4096,
         }
 
     @property
@@ -55,6 +58,9 @@ class FakeLLM:
         json_mode: bool = True,
     ) -> GenerationResult:
         self.calls.append(messages)
+        self.call_kwargs.append(
+            {"temperature": temperature, "max_tokens": max_tokens, "json_mode": json_mode}
+        )
         output = self.responder(messages)
         if isinstance(output, Exception):
             raise output
@@ -68,7 +74,7 @@ class FakeLLM:
             model=self._info["model"],
             model_version=self._info["model_version"],
             usage={"prompt_tokens": 10, "completion_tokens": 10},
-            finish_reason="stop",
+            finish_reason=self.finish_reason,
             latency_ms=1.0,
             raw={},
         )

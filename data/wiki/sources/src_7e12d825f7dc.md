@@ -29,8 +29,10 @@ parse_status: ok
 ocr_status: not_needed
 chunk_count: 31
 provision_count: 30
-concepts: []
-procedures: []
+concepts:
+- 饮酒驾驶与醉酒驾驶的认定
+procedures:
+- 酒后驾驶查处与血液酒精检验流程
 generated: true
 generated_by: compiler-0.1.0
 provisions:
@@ -1625,9 +1627,12 @@ claims:
     source_title: 最高人民法院 最高人民检察院 公安部 司法部关于办理醉酒危险驾驶刑事案件的意见
     regulation_name: 最高人民法院 最高人民检察院 公安部 司法部关于办理醉酒危险驾驶刑事案件的意见
     official_url: https://www.spp.gov.cn/spp/xwfbh/wsfbt/202312/t20231218_637161.shtml
-wikilinks: []
-input_hash: 23f46ab820194ff6aec812d5d7b58b2296fbb80f900cac07866b5d79e5b44c1e
-generated_hash: bd265a8d6d53e7f6a3710786cb92fb1a1af3f4c7c159c12ea012b825973a96e0
+wikilinks:
+- concepts/concep-b9dc26f713
+- procedures/procedur-4397ebb754
+- scenarios/scenari-f0bb233bfa
+input_hash: 000f0e1a8d7b44019cc0914253224e1293d8da6fb407176bc008e149a2479147
+generated_hash: 1056712da6c17316b1af80b745dd65dab2000533c23420a5b1f3c39e05f4597f
 human_hash: f02b8c04e04e912003509f66421605f6660a89a13178a76db3bb6561b6665c5b
 ---
 
@@ -1956,7 +1961,9 @@ human_hash: f02b8c04e04e912003509f66421605f6660a89a13178a76db3bb6561b6665c5b
 <!-- okw:generated:start:related -->
 ## Related pages
 
-_No cross-source concept or procedure pages yet._
+- [[concepts/concep-b9dc26f713|饮酒驾驶与醉酒驾驶的认定]]
+- [[procedures/procedur-4397ebb754|酒后驾驶查处与血液酒精检验流程]]
+- [[scenarios/scenari-f0bb233bfa|酒驾路检场景（虚构）]]
 <!-- okw:generated:end:related -->
 
 ## Notes

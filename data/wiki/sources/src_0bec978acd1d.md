@@ -29,8 +29,13 @@ parse_status: ok
 ocr_status: not_needed
 chunk_count: 98
 provision_count: 83
-concepts: []
-procedures: []
+concepts:
+- 查封、扣押与扣留
+- 行政处罚听证
+- 饮酒驾驶与醉酒驾驶的认定
+procedures:
+- 行政处罚听证程序
+- 酒后驾驶查处与血液酒精检验流程
 generated: true
 generated_by: compiler-0.1.0
 provisions:
@@ -5879,9 +5884,15 @@ claims:
     source_title: 道路交通安全违法行为处理程序规定
     regulation_name: 道路交通安全违法行为处理程序规定
     official_url: https://gdga.gd.gov.cn/attachment/0/412/412620/2977616.pdf
-wikilinks: []
-input_hash: 8cbf1a5adff4e8cd657f9b42f21f089789141465d56e0204d36e738bface770d
-generated_hash: 2d87de45efcb9b4c536047d2c7146b4b3691ac03a78130987037ee268469d41e
+wikilinks:
+- concepts/concep-f7869042d5
+- concepts/concep-b9dc26f713
+- concepts/concep-bd0a4495dd
+- procedures/procedur-0a1050c753
+- procedures/procedur-4397ebb754
+- scenarios/scenari-f0bb233bfa
+input_hash: 223367a2decbf60e0bd4155d70f75e8b9483e2854258d97fdb5422e045e48704
+generated_hash: 74fb0d5688b27b008ec182ae7d602e6f7817e533b4d17510bc039f3dd6c77a44
 human_hash: 8e55f0b25ecb4aec876ca86b4ac8145913a1ade325db429e5f6c81e411939dec
 ---
 
@@ -7277,7 +7288,12 @@ human_hash: 8e55f0b25ecb4aec876ca86b4ac8145913a1ade325db429e5f6c81e411939dec
 <!-- okw:generated:start:related -->
 ## Related pages
 
-_No cross-source concept or procedure pages yet._
+- [[concepts/concep-f7869042d5|行政处罚听证]]
+- [[concepts/concep-b9dc26f713|饮酒驾驶与醉酒驾驶的认定]]
+- [[concepts/concep-bd0a4495dd|查封、扣押与扣留]]
+- [[procedures/procedur-0a1050c753|行政处罚听证程序]]
+- [[procedures/procedur-4397ebb754|酒后驾驶查处与血液酒精检验流程]]
+- [[scenarios/scenari-f0bb233bfa|酒驾路检场景（虚构）]]
 <!-- okw:generated:end:related -->
 
 ## Notes

@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from typing import Any, Mapping
 from urllib.parse import urlparse
 
+DEFAULT_LLM_MAX_TOKENS = 4096
 DEFAULT_PROMPT_VERSION = "qa-wiki-v1"
 DEFAULT_BASELINE_PROMPT_VERSION = "qa-vector-v1"
 SILICONFLOW_DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1"
@@ -153,7 +154,7 @@ class ModelConfig:
     model: str | None = None
     model_version: str | None = None
     temperature: float = 0.0
-    max_tokens: int = 2048
+    max_tokens: int = DEFAULT_LLM_MAX_TOKENS
     timeout_seconds: float = 60.0
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -310,7 +311,7 @@ class ModelConfig:
             model=_get(env, *names("MODEL")),
             model_version=_get(env, *names("MODEL_VERSION")),
             temperature=_get_float(env, *names("TEMPERATURE"), default=0.0),
-            max_tokens=_get_int(env, *names("MAX_TOKENS"), default=2048),
+            max_tokens=_get_int(env, *names("MAX_TOKENS"), default=DEFAULT_LLM_MAX_TOKENS),
             timeout_seconds=_get_float(env, *names("TIMEOUT_SECONDS"), *names("TIMEOUT"), default=60.0),
         )
 

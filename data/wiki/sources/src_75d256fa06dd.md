@@ -29,8 +29,10 @@ parse_status: ok
 ocr_status: not_needed
 chunk_count: 17
 provision_count: 16
-concepts: []
-procedures: []
+concepts:
+- 行政许可的申请与受理
+procedures:
+- 行政许可申请办理流程
 generated: true
 generated_by: compiler-0.1.0
 provisions:
@@ -651,9 +653,12 @@ claims:
     source_title: 国务院关于在线政务服务的若干规定
     regulation_name: 国务院关于在线政务服务的若干规定
     official_url: https://flk.npc.gov.cn/detail?bbbs=ff8080816f3cbb3c016f41468ce81fb8
-wikilinks: []
-input_hash: 3024de4d4275048f6f7c409e4df153313976b6fd4f8a23c31b88ca2ca38cb835
-generated_hash: c8ef6952755d18347b9a32da3d230dce488bc1abf2e92978fc877875ae1dd4ee
+wikilinks:
+- concepts/concep-fa1437f465
+- procedures/procedur-788b1ace1c
+- scenarios/scenari-358210181f
+input_hash: 3aaf46af0d4efca6d9581ceaeab77242f2f4b00e73af094c3c4cdc76895630ac
+generated_hash: 5cdc5ec1c62e55270db1bfa0c490c88cbcfc399392757e9ccb26743edef4dca5
 human_hash: 77dd09202565e78b337e5c3c8fcfd6b7406812c5f39d28a3c0cb043fd098a7b1
 ---
 
@@ -786,7 +791,9 @@ human_hash: 77dd09202565e78b337e5c3c8fcfd6b7406812c5f39d28a3c0cb043fd098a7b1
 <!-- okw:generated:start:related -->
 ## Related pages
 
-_No cross-source concept or procedure pages yet._
+- [[concepts/concep-fa1437f465|行政许可的申请与受理]]
+- [[procedures/procedur-788b1ace1c|行政许可申请办理流程]]
+- [[scenarios/scenari-358210181f|行政许可窗口申请场景（虚构）]]
 <!-- okw:generated:end:related -->
 
 ## Notes

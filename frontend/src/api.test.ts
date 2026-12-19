@@ -5,6 +5,9 @@ import {
   isSupportedUploadFile,
   normalizeAnswerResponse,
   normalizeImportJob,
+  normalizeWikiPageDetail,
+  normalizeWikiPagesResponse,
+  normalizeWikiEditResponse,
   validateEffectiveDateRange,
 } from "./api";
 import { determinationBadgeClass, recordedValidityStatusBadgeClass } from "./validity";
@@ -392,7 +395,7 @@ describe("WikiApiClient & normalization", () => {
     expect(wrapped.baseline_comparison?.query_date).toBe("2020-06-01");
   });
 
-  it("maps query modes to canonical backend request payloads while preserving compatibility fields", async () => {
+  it("maps query modes to canonical backend request payloads without sending historical or fictional-case fields", async () => {
     const mockFetch = vi.fn().mockImplementation(async () =>
       new Response(
         JSON.stringify({
@@ -408,10 +411,8 @@ describe("WikiApiClient & normalization", () => {
     const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
 
     await client.askQuestion({
-      question: "Historical baseline test",
+      question: "Baseline test",
       mode: "vector_rag",
-      queryDate: "2020-06-01",
-      isFictionalCase: true,
     });
     await client.askQuestion({
       question: "Compare test",
@@ -424,14 +425,21 @@ describe("WikiApiClient & normalization", () => {
 
     const firstBody = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
     expect(firstBody).toMatchObject({
-      question: "Historical baseline test",
+      question: "Baseline test",
       mode: "vector_baseline",
       approach: "vector_rag",
       include_comparison: false,
-      as_of_date: "2020-06-01",
-      is_fictional_case: true,
-      options: { query_date: "2020-06-01", is_fictional_case: true },
     });
+    for (const body of [
+      firstBody,
+      JSON.parse(String(mockFetch.mock.calls[1][1]?.body)),
+      JSON.parse(String(mockFetch.mock.calls[2][1]?.body)),
+    ]) {
+      expect(body).not.toHaveProperty("as_of_date");
+      expect(body).not.toHaveProperty("is_fictional_case");
+      expect(body).not.toHaveProperty("query_date");
+      expect(body).not.toHaveProperty("options");
+    }
 
     const secondBody = JSON.parse(String(mockFetch.mock.calls[1][1]?.body));
     expect(secondBody).toMatchObject({
@@ -446,6 +454,69 @@ describe("WikiApiClient & normalization", () => {
       approach: "wiki_ssot",
       include_comparison: false,
     });
+  });
+
+  it("sends optional user_role as a top-level field, omits it by default and when cleared, and keeps compare single-valued", async () => {
+    const mockFetch = vi.fn().mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          question: "test",
+          mode: "wiki",
+          status: "answered",
+          answer: "ok",
+          claims: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+
+    const allTokens = [
+      "police_office_staff",
+      "police_case_leader",
+      "police_legal_review",
+      "frontline_police",
+      "traffic_police",
+      "public_security_service_window",
+      "public_information_officer",
+      "government_data_officer",
+      "police_procurement",
+      "police_training",
+      "police_legal_supervision",
+      "public_security_licensing",
+      "police_case_handler",
+    ] as const;
+
+    const question = "Unchanged question body?";
+    await client.askQuestion({ question, mode: "wiki_ssot" });
+    const defaultBody = JSON.parse(String(mockFetch.mock.calls[0][1]?.body));
+    expect(defaultBody.question).toBe(question);
+    expect("user_role" in defaultBody).toBe(false);
+
+    for (let i = 0; i < allTokens.length; i += 1) {
+      const token = allTokens[i];
+      await client.askQuestion({ question, mode: "wiki_ssot", userRole: token });
+      const body = JSON.parse(String(mockFetch.mock.calls[i + 1][1]?.body));
+      expect(body.question).toBe(question);
+      expect(body.user_role).toBe(token);
+      expect("user_role" in (body.options ?? {})).toBe(false);
+    }
+
+    await client.askQuestion({ question, mode: "compare", userRole: "traffic_police" });
+    const compareBody = JSON.parse(
+      String(mockFetch.mock.calls[allTokens.length + 1][1]?.body),
+    );
+    expect(compareBody.mode).toBe("compare");
+    expect(compareBody.include_comparison).toBe(true);
+    expect(compareBody.question).toBe(question);
+    expect(compareBody.user_role).toBe("traffic_police");
+
+    await client.askQuestion({ question, mode: "wiki_ssot", userRole: undefined });
+    const clearedBody = JSON.parse(
+      String(mockFetch.mock.calls[allTokens.length + 2][1]?.body),
+    );
+    expect("user_role" in clearedBody).toBe(false);
+    expect(clearedBody.question).toBe(question);
   });
 
   it("normalizes unknown sync status and first-time sync failure without previous active index", async () => {
@@ -526,8 +597,8 @@ describe("WikiApiClient & normalization", () => {
     const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
     const file = new File(["Article 1 sample text"], "notice.txt", { type: "text/plain" });
 
-    expect(validateEffectiveDateRange("2024-05-01", "2024-05-01")).toMatch(/exclusive/i);
-    expect(validateEffectiveDateRange("2024-05-02", "2024-05-01")).toMatch(/exclusive/i);
+    expect(validateEffectiveDateRange("2024-05-01", "2024-05-01")).toMatch(/不含当日|必须晚于/);
+    expect(validateEffectiveDateRange("2024-05-02", "2024-05-01")).toMatch(/不含当日|必须晚于/);
     expect(validateEffectiveDateRange("2024-05-01", "2024-05-02")).toBeNull();
 
     await expect(
@@ -812,5 +883,464 @@ describe("WikiApiClient & normalization", () => {
     const updated = await client.runSync("rev-2");
     expect(updated.sync_history).toHaveLength(1);
     expect(updated.sync_history[0].run_id).toBe("sync-2");
+  });
+
+  it("normalizes active_index.source_ids from /api/status and /api/sync/status with deduplication", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            service_status: "ok",
+            active_index: {
+              index_version: "idx-86",
+              wiki_revision: "rev-86",
+              source_ids: ["src-a", "src-b", "src-a", "", null],
+            },
+            sync: { status: "succeeded", active_revision: "rev-86", target_revision: "rev-86" },
+            config_warnings: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response("Not Found", { status: 404 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            active_index: {
+              index_version: "idx-fallback",
+              wiki_revision: "rev-fallback",
+              source_ids: ["src-c", "src-c"],
+            },
+            sync: { status: "succeeded", active_revision: "rev-fallback" },
+            history: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+    const status = await client.getStatus();
+    expect(status.reachable).toBe(true);
+    expect(status.active_index.source_ids).toEqual(["src-a", "src-b"]);
+
+    const fallbackStatus = await client.getStatus();
+    expect(fallbackStatus.reachable).toBe(true);
+    expect(fallbackStatus.active_index.source_ids).toEqual(["src-c"]);
+  });
+
+  it("lists wiki pages via GET /api/wiki/pages with query, page_type and limit, and normalizes the contract payload", async () => {
+    const mockFetch = vi.fn().mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          items: [
+            {
+              page_id: "src_000f9813ef7e",
+              title: "最高人民法院关于审理政府信息公开行政案件适用法律若干问题的解释",
+              page_type: "source",
+              path: "sources/src_000f9813ef7e.md",
+              summary: "最高人民法院司法解释",
+              source_id: "src_000f9813ef7e",
+            },
+            {
+              page_id: "concept_licensing",
+              title: "行政许可概念页",
+              page_type: "concept",
+              path: "concepts/licensing.md",
+              summary: "跨来源概念页",
+            },
+          ],
+          total: 91,
+          index_version: "idx-2026-01",
+          wiki_revision: "f3ffb4d999",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+
+    const defaultList = await client.listWikiPages();
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/wiki/pages?query=&page_type=&limit=50");
+    expect(defaultList.total).toBe(91);
+    expect(defaultList.index_version).toBe("idx-2026-01");
+    expect(defaultList.wiki_revision).toBe("f3ffb4d999");
+    expect(defaultList.items).toHaveLength(2);
+    expect(defaultList.items[0]).toMatchObject({
+      page_id: "src_000f9813ef7e",
+      page_type: "source",
+      path: "sources/src_000f9813ef7e.md",
+      source_id: "src_000f9813ef7e",
+    });
+    expect(defaultList.items[1].source_id).toBeNull();
+
+    await client.listWikiPages({ query: "行政复议 期限", pageType: "source", limit: 100 });
+    expect(mockFetch.mock.calls[1][0]).toBe(
+      "/api/wiki/pages?query=%E8%A1%8C%E6%94%BF%E5%A4%8D%E8%AE%AE+%E6%9C%9F%E9%99%90&page_type=source&limit=100",
+    );
+  });
+
+  it("normalizes wiki page list payloads defensively and drops entries without page_id", () => {
+    const normalized = normalizeWikiPagesResponse({
+      items: [
+        { page_id: "p1", title: "页面一", page_type: "SOURCE", path: "sources/p1.md", summary: "" },
+        { title: "缺少标识" },
+      ],
+      total: "1",
+    });
+    expect(normalized.items).toHaveLength(1);
+    expect(normalized.items[0].page_type).toBe("source");
+    expect(normalized.items[0].summary).toBe("");
+    expect(normalized.total).toBe(1);
+  });
+
+  it("loads a wiki page via GET /api/wiki/page?page_id=... and normalizes detail fields", async () => {
+    const mockFetch = vi.fn().mockImplementation(async () =>
+      new Response(
+        JSON.stringify({
+          page_id: "src_000f9813ef7e",
+          title: "最高人民法院关于审理政府信息公开行政案件适用法律若干问题的解释",
+          page_type: "source",
+          path: "sources/src_000f9813ef7e.md",
+          frontmatter: {
+            id: "src_000f9813ef7e",
+            type: "source",
+            title: "最高人民法院关于审理政府信息公开行政案件适用法律若干问题的解释",
+            regulation_title: "最高人民法院关于审理政府信息公开行政案件适用法律若干问题的解释",
+            issuing_authority: "最高人民法院",
+            effective_from: "2025-06-01",
+            validity_status: "effective",
+            official_url: "https://flk.npc.gov.cn/detail?bbbs=ff80818197ef49f7019806db5eea4016",
+          },
+          body: "# 最高人民法院关于审理政府信息公开行政案件适用法律若干问题的解释\n\n第一条 正文",
+          wikilinks: ["concepts/licensing", "concepts/licensing", ""],
+          claims: [
+            {
+              id: "clm_da6f3169ccde",
+              text: "第一条 正文",
+              status: "supported",
+              source_id: "src_000f9813ef7e",
+              provision_number: "第一条",
+              validity: { status: "effective", effective_from: "2025-06-01" },
+              evidence: [
+                {
+                  source_id: "src_000f9813ef7e",
+                  regulation_name: "最高人民法院关于审理政府信息公开行政案件适用法律若干问题的解释",
+                  provision_number: "第一条",
+                  location: { provision_number: "第一条", paragraph: 5 },
+                  excerpt: "第一条 正文",
+                  official_url: "https://flk.npc.gov.cn/detail?bbbs=ff80818197ef49f7019806db5eea4016",
+                },
+              ],
+            },
+          ],
+          index_version: "idx-2026-01",
+          wiki_revision: "f3ffb4d999",
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+    const detail = await client.getWikiPage("src_000f9813ef7e");
+
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/wiki/page?page_id=src_000f9813ef7e");
+    expect(detail.page_id).toBe("src_000f9813ef7e");
+    expect(detail.page_type).toBe("source");
+    expect(detail.wikilinks).toEqual(["concepts/licensing"]);
+    expect(detail.frontmatter.issuing_authority).toBe("最高人民法院");
+    expect(detail.index_version).toBe("idx-2026-01");
+    expect(detail.wiki_revision).toBe("f3ffb4d999");
+    expect(detail.claims).toHaveLength(1);
+    expect(detail.claims[0].claim_id).toBe("clm_da6f3169ccde");
+    expect(detail.claims[0].text).toBe("第一条 正文");
+    expect(detail.claims[0].provision_number).toBe("第一条");
+    expect(detail.claims[0].validity?.status).toBe("effective");
+    expect(detail.claims[0].evidence).toHaveLength(1);
+    expect(detail.claims[0].evidence[0].location_text).toBe("第一条, paragraph 5");
+    expect(detail.body).toContain("第一条 正文");
+  });
+
+  it("surfaces wiki page 404 errors as ApiClientError and rejects missing page_id before fetching", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ detail: "Wiki page not found: src_missing" }), {
+        status: 404,
+        headers: { "Content-Type": "application/json" },
+      }),
+    );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+    await expect(client.getWikiPage("src_missing")).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 404,
+      message: "Wiki page not found: src_missing",
+    });
+
+    mockFetch.mockClear();
+    await expect(client.getWikiPage("   ")).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 400,
+      code: "MISSING_PAGE_ID",
+    });
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it("normalizes raw wiki detail payloads with string claims and missing optional arrays", () => {
+    const detail = normalizeWikiPageDetail({
+      page_id: "procedure_x",
+      title: "办事程序",
+      page_type: "procedure",
+      path: "procedures/x.md",
+      frontmatter: { title: "办事程序" },
+      body: "第一步",
+      claims: ["直接字符串声明"],
+    });
+    expect(detail.wikilinks).toEqual([]);
+    expect(detail.claims).toHaveLength(1);
+    expect(detail.claims[0].text).toBe("直接字符串声明");
+    expect(detail.claims[0].evidence).toEqual([]);
+  });
+
+  it("saves a wiki page via PUT /api/wiki/page with save-only and save-and-sync payloads", async () => {
+    const editPayload = {
+      ok: true,
+      status: "saved",
+      page_id: "sources/src_1",
+      title: "示例法规",
+      updated_path: "data/wiki/sources/src_1.md",
+      page_path: "sources/src_1.md",
+      changed: true,
+      published: false,
+      wiki_revision: "oldrev",
+      working_tree_revision: "oldrev",
+      index_version: "idx-old",
+      active_index_version: "idx-old",
+      content_sha256: "a".repeat(64),
+      compile: { ok: true, status: "validated", protected_generated_blocks: ["metadata"] },
+      commit: null,
+      sync: null,
+      warnings: ["Saved to the working tree but not committed or published."],
+    };
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(editPayload), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            ...editPayload,
+            status: "published",
+            published: true,
+            wiki_revision: "newrev",
+            index_version: "idx-new",
+            active_index_version: "idx-new",
+            commit: {
+              committed: true,
+              revision: "newrev",
+              paths: ["data/wiki/sources/src_1.md"],
+              message: "补充备注",
+            },
+            sync: {
+              run_id: "run-1",
+              status: "succeeded",
+              target_revision: "newrev",
+              active_revision: "newrev",
+              index_version: "idx-new",
+              previous_index_preserved: true,
+            },
+            warnings: [],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+
+    const saved = await client.saveWikiPage({
+      pageId: " sources/src_1 ",
+      body: "新正文",
+      commitMessage: "  补充备注  ",
+      sync: false,
+    });
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/wiki/page");
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "PUT" });
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body as string)).toEqual({
+      page_id: "sources/src_1",
+      body: "新正文",
+      sync: false,
+      commit_message: "补充备注",
+    });
+    expect(saved.status).toBe("saved");
+    expect(saved.published).toBe(false);
+    expect(saved.commit).toBeNull();
+    expect(saved.sync).toBeNull();
+    expect(saved.content_sha256).toBe("a".repeat(64));
+    expect(saved.compile?.protected_generated_blocks).toEqual(["metadata"]);
+    expect(saved.warnings).toEqual(["Saved to the working tree but not committed or published."]);
+
+    const synced = await client.saveWikiPage({
+      pageId: "sources/src_1",
+      body: "新正文",
+      commitMessage: "补充备注",
+      sync: true,
+      expectedSha256: "a".repeat(64),
+    });
+    expect(JSON.parse(mockFetch.mock.calls[1][1].body as string)).toEqual({
+      page_id: "sources/src_1",
+      body: "新正文",
+      sync: true,
+      commit_message: "补充备注",
+      expected_sha256: "a".repeat(64),
+    });
+    expect(synced.status).toBe("published");
+    expect(synced.published).toBe(true);
+    expect(synced.commit?.committed).toBe(true);
+    expect(synced.commit?.revision).toBe("newrev");
+    expect(synced.sync?.status).toBe("succeeded");
+    expect(synced.sync?.active_revision).toBe("newrev");
+    expect(synced.wiki_revision).toBe("newrev");
+    expect(synced.index_version).toBe("idx-new");
+  });
+
+  it("rejects missing page_id before fetching and parses backend error details", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          detail: "The Wiki page changed since it was read.",
+          error_code: "WIKI_EDIT_CONFLICT",
+          stage: "wiki",
+          field: "expected_sha256",
+          details: { expected_sha256: "a".repeat(64), current_sha256: "b".repeat(64) },
+        }),
+        { status: 409, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+    await expect(
+      client.saveWikiPage({ pageId: "   ", body: "正文", sync: false }),
+    ).rejects.toMatchObject({ name: "ApiClientError", status: 400, code: "MISSING_PAGE_ID" });
+    expect(mockFetch).not.toHaveBeenCalled();
+
+    await expect(
+      client.saveWikiPage({ pageId: "sources/src_1", body: "正文", sync: false }),
+    ).rejects.toMatchObject({
+      name: "ApiClientError",
+      status: 409,
+      code: "WIKI_EDIT_CONFLICT",
+      field: "expected_sha256",
+      details: { expected_sha256: "a".repeat(64), current_sha256: "b".repeat(64) },
+    });
+  });
+
+  it("publishes a saved page through POST /api/wiki/page/sync and falls back to the path route when needed", async () => {
+    const published = {
+      ok: true,
+      status: "published",
+      page_id: "concepts/licensing",
+      changed: true,
+      published: true,
+      wiki_revision: "rev-new",
+      index_version: "idx-new",
+      active_index_version: "idx-new",
+      commit: { committed: true, revision: "rev-new", message: "发布已保存修改" },
+      sync: { status: "succeeded", target_revision: "rev-new", active_revision: "rev-new" },
+      warnings: [],
+    };
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(published), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ detail: "Not Found" }), {
+          status: 404,
+          headers: { "Content-Type": "application/json" },
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify(published), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+
+    const result = await client.syncWikiPage({
+      pageId: "concepts/licensing",
+      commitMessage: "发布已保存修改",
+    });
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/wiki/page/sync");
+    expect(mockFetch.mock.calls[0][1]).toMatchObject({ method: "POST" });
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body as string)).toEqual({
+      page_id: "concepts/licensing",
+      commit_message: "发布已保存修改",
+    });
+    expect(result.published).toBe(true);
+    expect(result.wiki_revision).toBe("rev-new");
+
+    // First route missing (generic 404) -> path route fallback with encoded page id.
+    const fallback = await client.syncWikiPage({
+      pageId: "concepts/licensing",
+      commitMessage: "发布已保存修改",
+    });
+    expect(mockFetch.mock.calls[1][0]).toBe("/api/wiki/page/sync");
+    expect(mockFetch.mock.calls[2][0]).toBe("/api/wiki/page/concepts/licensing/sync");
+    expect(JSON.parse(mockFetch.mock.calls[2][1].body as string)).toEqual({
+      commit_message: "发布已保存修改",
+    });
+    expect(fallback.status).toBe("published");
+  });
+
+  it("does not fall back to the path route for meaningful 404 errors", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          detail: "No active index",
+          error_code: "NO_ACTIVE_INDEX",
+          stage: "wiki",
+        }),
+        { status: 404, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+    await expect(
+      client.syncWikiPage({ pageId: "concepts/licensing" }),
+    ).rejects.toMatchObject({ status: 404, code: "NO_ACTIVE_INDEX" });
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("normalizes wiki edit responses defensively", () => {
+    const normalized = normalizeWikiEditResponse({
+      status: "published",
+      page_id: "sources/src_1",
+      changed: true,
+      published: true,
+      warnings: ["w1", "", 3],
+      commit: { committed: true, revision: "rev-1", paths: ["p", 2], conflicts: null },
+      sync: { status: "ok", target_revision: "rev-1", previous_index_preserved: true },
+    });
+    expect(normalized.ok).toBe(true);
+    expect(normalized.status).toBe("published");
+    expect(normalized.published).toBe(true);
+    expect(normalized.warnings).toEqual(["w1", "3"]);
+    expect(normalized.commit).toMatchObject({
+      committed: true,
+      revision: "rev-1",
+      paths: ["p", "2"],
+    });
+    expect(normalized.sync?.status).toBe("succeeded");
+    expect(normalized.sync?.previous_index_preserved).toBe(true);
+
+    const minimal = normalizeWikiEditResponse({});
+    expect(minimal.ok).toBe(true);
+    expect(minimal.status).toBe("saved");
+    expect(minimal.published).toBe(false);
+    expect(minimal.changed).toBe(true);
+    expect(minimal.commit).toBeNull();
+    expect(minimal.sync).toBeNull();
+    expect(minimal.warnings).toEqual([]);
   });
 });

@@ -15,6 +15,7 @@ silently creating an empty one.
 
 from __future__ import annotations
 
+import copy
 import json
 import re
 import threading
@@ -26,7 +27,14 @@ from typing import Any, Iterator
 
 from .config import Settings, normalize_embedding_provider
 from .embeddings import LocalHashEmbedder, build_embedder
-from .errors import BackendError, ConfigurationError, NoActiveIndexError, ProjectionFailure
+from .errors import (
+    BackendError,
+    ConfigurationError,
+    NoActiveIndexError,
+    ProjectionFailure,
+    ValidationFailure,
+)
+from .ontology import normalize_validity_status
 from .graph_store import GraphStore
 from .ids import normalize_provision_number
 from .sync import active_index_reference
@@ -197,6 +205,288 @@ def _provisions_match(query_value: str, row_value: Any) -> bool:
     return False
 
 
+WIKI_PAGE_TYPES = ("source", "concept", "procedure", "scenario")
+WIKI_PAGE_LIST_DEFAULT_LIMIT = 50
+WIKI_PAGE_LIST_MAX_LIMIT = 500
+_WIKI_SUMMARY_FIELD_LIMIT = 300
+_WIKI_SUMMARY_EXCERPT_LIMIT = 160
+_WIKI_VALIDITY_RANK = {"effective": 0, "amended": 1, "draft": 2, "repealed": 3}
+
+
+def normalize_wiki_page_type_filter(value: Any) -> str | None:
+    """Validate an optional ``page_type`` filter for Wiki page listing.
+
+    Empty/``None`` means "no type filter".  Non-string or unknown values are
+    rejected with the standard validation error instead of silently matching
+    nothing (records with missing or non-string ``page_type`` are handled
+    defensively by :func:`_record_page_type`).
+    """
+    if value is None:
+        return None
+    if not isinstance(value, str):
+        raise ValidationFailure(
+            f"Field 'page_type' must be a string, got {type(value).__name__}.",
+            stage="validation",
+            field="page_type",
+        )
+    text = value.strip().lower()
+    if not text:
+        return None
+    if text not in WIKI_PAGE_TYPES:
+        raise ValidationFailure(
+            f"Unsupported page_type {value!r}; expected one of {', '.join(WIKI_PAGE_TYPES)}.",
+            stage="validation",
+            field="page_type",
+        )
+    return text
+
+
+def normalize_wiki_list_limit(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValidationFailure(
+            f"Field 'limit' must be an integer between 1 and {WIKI_PAGE_LIST_MAX_LIMIT}.",
+            stage="validation",
+            field="limit",
+        )
+    try:
+        limit = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValidationFailure(
+            f"Field 'limit' must be an integer, got {value!r}",
+            stage="validation",
+            field="limit",
+        ) from exc
+    if isinstance(value, float) and not value.is_integer():
+        raise ValidationFailure(
+            f"Field 'limit' must be an integer, got {value!r}",
+            stage="validation",
+            field="limit",
+        )
+    if limit < 1 or limit > WIKI_PAGE_LIST_MAX_LIMIT:
+        raise ValidationFailure(
+            f"Field 'limit' must be between 1 and {WIKI_PAGE_LIST_MAX_LIMIT}, got {limit}.",
+            stage="validation",
+            field="limit",
+            details={"min": 1, "max": WIKI_PAGE_LIST_MAX_LIMIT},
+        )
+    return limit
+
+
+def normalize_wiki_list_offset(value: Any) -> int:
+    if isinstance(value, bool):
+        raise ValidationFailure(
+            "Field 'offset' must be a non-negative integer.",
+            stage="validation",
+            field="offset",
+        )
+    try:
+        offset = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValidationFailure(
+            f"Field 'offset' must be an integer, got {value!r}",
+            stage="validation",
+            field="offset",
+        ) from exc
+    if offset < 0:
+        raise ValidationFailure(
+            f"Field 'offset' must be >= 0, got {offset}.",
+            stage="validation",
+            field="offset",
+        )
+    return offset
+
+
+def _record_page_id(record: dict[str, Any], fallback: str = "") -> str:
+    for key in ("page_id", "id"):
+        value = record.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return fallback
+
+
+def _record_page_type(record: dict[str, Any]) -> str:
+    value = record.get("page_type")
+    if isinstance(value, str) and value.strip():
+        return value.strip().lower()
+    frontmatter = record.get("frontmatter")
+    if isinstance(frontmatter, dict):
+        fm_type = frontmatter.get("type")
+        if isinstance(fm_type, str) and fm_type.strip():
+            return fm_type.strip().lower()
+    return ""
+
+
+def _record_title(record: dict[str, Any], page_id: str) -> str:
+    value = record.get("title")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    frontmatter = record.get("frontmatter")
+    if isinstance(frontmatter, dict):
+        fm_title = frontmatter.get("title")
+        if isinstance(fm_title, str) and fm_title.strip():
+            return fm_title.strip()
+    return page_id
+
+
+def _record_path(record: dict[str, Any]) -> str:
+    value = record.get("path")
+    return value.strip() if isinstance(value, str) else ""
+
+
+def _record_frontmatter(record: dict[str, Any]) -> dict[str, Any]:
+    frontmatter = record.get("frontmatter")
+    return copy.deepcopy(frontmatter) if isinstance(frontmatter, dict) else {}
+
+
+def _record_validity_rank(record: dict[str, Any]) -> int:
+    raw: Any = None
+    validity = record.get("validity")
+    if isinstance(validity, dict):
+        status = validity.get("status")
+        if isinstance(status, str) and status.strip():
+            raw = status
+    if raw is None:
+        frontmatter = record.get("frontmatter")
+        if isinstance(frontmatter, dict):
+            candidates: list[Any] = [frontmatter.get("validity_status")]
+            fm_validity = frontmatter.get("validity")
+            if isinstance(fm_validity, dict):
+                candidates.append(fm_validity.get("status"))
+            for candidate in candidates:
+                if isinstance(candidate, str) and candidate.strip():
+                    raw = candidate
+                    break
+    if raw is None:
+        return 4
+    return _WIKI_VALIDITY_RANK.get(normalize_validity_status(raw), 4)
+
+
+def _record_source_id(record: dict[str, Any], page_id: str, page_type: str) -> str | None:
+    frontmatter = record.get("frontmatter")
+    if isinstance(frontmatter, dict):
+        sid = frontmatter.get("source_id")
+        if isinstance(sid, str) and sid.strip():
+            return sid.strip()
+    if page_type == "source":
+        rid = record.get("id")
+        if isinstance(rid, str) and rid.strip():
+            return rid.strip()
+        prefix = "sources/"
+        if page_id.startswith(prefix) and len(page_id) > len(prefix):
+            return page_id[len(prefix) :]
+    if page_type in {"concept", "procedure", "scenario"} and isinstance(frontmatter, dict):
+        source_ids = frontmatter.get("source_ids")
+        if isinstance(source_ids, list):
+            cleaned = [s.strip() for s in source_ids if isinstance(s, str) and s.strip()]
+            if len(cleaned) == 1:
+                return cleaned[0]
+    return None
+
+
+def _truncate_summary(text: str, limit: int) -> str:
+    if len(text) <= limit:
+        return text
+    return text[: max(0, limit - 1)].rstrip() + "…"
+
+
+def _summary_excerpt(record: dict[str, Any]) -> str:
+    frontmatter = record.get("frontmatter")
+    if isinstance(frontmatter, dict):
+        for key in ("summary", "description"):
+            value = frontmatter.get(key)
+            if isinstance(value, str) and value.strip():
+                return _truncate_summary(" ".join(value.split()), _WIKI_SUMMARY_FIELD_LIMIT)
+    body = record.get("body")
+    if not isinstance(body, str) or not body.strip():
+        return ""
+    text = re.sub(r"<!--.*?-->", " ", body, flags=re.DOTALL)
+    for line in text.splitlines():
+        cleaned = line.strip()
+        if not cleaned or cleaned.startswith("#") or cleaned.startswith("|"):
+            continue
+        cleaned = re.sub(r"^[-*+>\s]+", "", cleaned)
+        cleaned = cleaned.replace("**", "").replace("__", "").replace("`", "")
+        cleaned = " ".join(cleaned.split())
+        if not cleaned or set(cleaned) <= {"-", "|", ":"}:
+            continue
+        return _truncate_summary(cleaned, _WIKI_SUMMARY_EXCERPT_LIMIT)
+    return ""
+
+
+def wiki_page_summary_from_record(
+    record: dict[str, Any], *, fallback_page_id: str = ""
+) -> dict[str, Any]:
+    """Build the compact list item for a Wiki page (never the full body)."""
+    page_id = _record_page_id(record, fallback_page_id)
+    page_type = _record_page_type(record)
+    item: dict[str, Any] = {
+        "page_id": page_id,
+        "title": _record_title(record, page_id),
+        "page_type": page_type,
+        "path": _record_path(record),
+        "summary": _summary_excerpt(record),
+    }
+    source_id = _record_source_id(record, page_id, page_type)
+    if source_id:
+        item["source_id"] = source_id
+    return item
+
+
+def _optional_meta_text(meta: dict[str, Any], key: str) -> str | None:
+    value = meta.get(key)
+    if value is None:
+        return None
+    return value if isinstance(value, str) else str(value)
+
+
+def wiki_page_detail_from_record(
+    record: dict[str, Any],
+    meta: dict[str, Any] | None,
+    *,
+    fallback_page_id: str = "",
+) -> dict[str, Any]:
+    """Build the single-page detail payload from a snapshot page record."""
+    page_id = _record_page_id(record, fallback_page_id)
+    claims = record.get("claims")
+    wikilinks = record.get("wikilinks")
+    if not isinstance(wikilinks, list):
+        wikilinks = record.get("body_wikilinks")
+    if isinstance(wikilinks, list):
+        links = [link for link in wikilinks if isinstance(link, str)]
+    else:
+        links = []
+    body = record.get("body")
+    meta_dict = meta if isinstance(meta, dict) else {}
+    return {
+        "page_id": page_id,
+        "title": _record_title(record, page_id),
+        "page_type": _record_page_type(record),
+        "path": _record_path(record),
+        "frontmatter": _record_frontmatter(record),
+        "body": body if isinstance(body, str) else "",
+        "wikilinks": links,
+        "claims": copy.deepcopy(claims) if isinstance(claims, list) else [],
+        "index_version": _optional_meta_text(meta_dict, "index_version"),
+        "wiki_revision": _optional_meta_text(meta_dict, "wiki_revision"),
+    }
+
+
+def _pick_page_candidate(
+    candidates: list[tuple[str, dict[str, Any]]],
+) -> tuple[str, dict[str, Any]] | None:
+    if not candidates:
+        return None
+    ordered = sorted(
+        candidates,
+        key=lambda item: (
+            0 if _record_page_type(item[1]) == "source" else 1,
+            _record_validity_rank(item[1]),
+            item[0],
+        ),
+    )
+    return ordered[0]
+
+
 @dataclass
 class _SnapshotData:
     meta: dict[str, Any]
@@ -355,33 +645,200 @@ class _SnapshotData:
         scored.sort(key=lambda item: (-item[0], str(item[1].get("page_id") or "")))
         return [item[1] for item in scored[: max(1, int(top_k))]]
 
-    def get_wiki_page(self, page_id: str) -> dict[str, Any] | None:
-        key = str(page_id or "").strip()
-        if not key:
+    def _resolve_page_record(
+        self, page_id: str
+    ) -> tuple[str, dict[str, Any]] | None:
+        """Resolve a user-supplied page identity against snapshot pages only.
+
+        Accepted identities (in priority order), all matched against the
+        in-memory page records loaded from the active index's ``pages.json``;
+        no filesystem path is ever opened:
+
+        1. canonical ``page_id`` (``sources/src_x``, ``concepts/foo``);
+           optional ``.md`` suffix and ``wiki/`` / ``data/wiki/`` prefixes
+           are tolerated;
+        2. exact recorded ``path`` (or a unique trailing path segment);
+        3. page ``id`` / source page ``source_id`` (for example ``src_x``);
+        4. exact page title (case-insensitive fallback).  Ambiguous matches
+           prefer source pages, then effective validity, then ``page_id``.
+        """
+        if not isinstance(page_id, str):
             return None
-        candidates = [key]
-        if key.endswith(".md"):
-            candidates.append(key[:-3])
-        else:
-            candidates.append(key + ".md")
-        normalized = key.replace("\\", "/").lstrip("./")
-        for prefix in ("wiki/", "data/wiki/"):
+        raw = page_id.strip()
+        if not raw or "\x00" in raw:
+            return None
+        normalized = raw.replace("\\", "/")
+        while normalized.startswith("./"):
+            normalized = normalized[2:]
+        for prefix in ("data/wiki/", "wiki/"):
             if normalized.startswith(prefix):
-                trimmed = normalized[len(prefix) :]
-                candidates.append(trimmed)
-                candidates.append(trimmed[:-3] if trimmed.endswith(".md") else trimmed + ".md")
-        for cand in candidates:
-            rec = self.pages.get(cand)
-            if rec is not None:
-                out = dict(rec)
-                out["page_id"] = str(rec.get("page_id") or cand)
-                return out
-        # Fall back to path match (published snapshots store repo-relative paths).
-        for pid, rec in self.pages.items():
-            path = str(rec.get("path") or "")
-            if path == normalized or path.endswith("/" + normalized) or pid == normalized:
-                return dict(rec)
+                normalized = normalized[len(prefix) :]
+                break
+        normalized = normalized.lstrip("/")
+        canonical = normalized[:-3] if normalized.endswith(".md") else normalized
+        if not canonical:
+            return None
+        if any(part == ".." for part in canonical.split("/")):
+            return None
+
+        # 1. Exact canonical page_id.
+        for candidate in (canonical, normalized):
+            rec = self.pages.get(candidate)
+            if isinstance(rec, dict):
+                return _record_page_id(rec, candidate), rec
+
+        # 2. Exact recorded path / trailing segment match.
+        path_candidates: list[tuple[str, dict[str, Any]]] = []
+        for key, rec in self.pages.items():
+            if not isinstance(rec, dict):
+                continue
+            path = _record_path(rec).replace("\\", "/")
+            while path.startswith("./"):
+                path = path[2:]
+            path = path.lstrip("/")
+            if not path:
+                continue
+            if path in {normalized, canonical, canonical + ".md"} or path.endswith(
+                "/" + canonical + ".md"
+            ) or path.endswith("/" + canonical):
+                path_candidates.append((_record_page_id(rec, str(key)), rec))
+        if path_candidates:
+            picked = _pick_page_candidate(path_candidates)
+            if picked is not None:
+                return picked
+
+        # 3. Page id / source_id match (e.g. bare ``src_xxxxxxxxxxxx``).
+        id_candidates: list[tuple[str, dict[str, Any]]] = []
+        for key, rec in self.pages.items():
+            if not isinstance(rec, dict):
+                continue
+            frontmatter = rec.get("frontmatter")
+            fm = frontmatter if isinstance(frontmatter, dict) else {}
+            ids: set[str] = set()
+            for value in (
+                rec.get("id"),
+                rec.get("source_id"),
+                fm.get("id"),
+                fm.get("source_id"),
+            ):
+                if isinstance(value, str) and value.strip():
+                    ids.add(value.strip())
+            if canonical in ids or raw in ids:
+                id_candidates.append((_record_page_id(rec, str(key)), rec))
+        if id_candidates:
+            picked = _pick_page_candidate(id_candidates)
+            if picked is not None:
+                return picked
+
+        # 4. Exact title (then case-insensitive), scoped to snapshot pages.
+        title_target = raw.strip()
+        if title_target:
+            title_candidates: list[tuple[str, dict[str, Any]]] = []
+            folded_target = title_target.casefold()
+            folded_candidates: list[tuple[str, dict[str, Any]]] = []
+            for key, rec in self.pages.items():
+                if not isinstance(rec, dict):
+                    continue
+                title = _record_title(rec, _record_page_id(rec, str(key)))
+                if title == title_target:
+                    title_candidates.append((_record_page_id(rec, str(key)), rec))
+                elif title.casefold() == folded_target:
+                    folded_candidates.append((_record_page_id(rec, str(key)), rec))
+            picked = _pick_page_candidate(title_candidates) or _pick_page_candidate(
+                folded_candidates
+            )
+            if picked is not None:
+                return picked
         return None
+
+    def get_wiki_page(self, page_id: str) -> dict[str, Any] | None:
+        resolved = self._resolve_page_record(page_id)
+        if resolved is None:
+            return None
+        resolved_id, record = resolved
+        out = copy.deepcopy(record)
+        out["page_id"] = resolved_id
+        return out
+
+    def get_wiki_page_detail(self, page_id: str) -> dict[str, Any] | None:
+        resolved = self._resolve_page_record(page_id)
+        if resolved is None:
+            return None
+        resolved_id, record = resolved
+        return wiki_page_detail_from_record(
+            record, self.meta, fallback_page_id=resolved_id
+        )
+
+    def list_wiki_pages(
+        self,
+        query: str = "",
+        *,
+        page_type: str | None = None,
+        limit: int = WIKI_PAGE_LIST_DEFAULT_LIMIT,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        """Stable active-snapshot Wiki page listing or search.
+
+        Empty ``query``: all pages (optionally filtered by ``page_type``)
+        sorted by ``page_id`` ascending, then sliced by ``offset``/``limit``.
+        Non-empty ``query``: ranked via :meth:`search_wiki_pages` over the
+        same snapshot, filtered by the strict page type, then sliced.  Items
+        are compact summaries (never the full body) and carry snapshot
+        ``index_version``/``wiki_revision``.
+        """
+        limit_value = normalize_wiki_list_limit(limit)
+        offset_value = normalize_wiki_list_offset(offset)
+        wanted_type = normalize_wiki_page_type_filter(page_type)
+        if query is None:
+            text = ""
+        elif isinstance(query, str):
+            text = query.strip()
+        else:
+            raise ValidationFailure(
+                f"Field 'query' must be a string, got {type(query).__name__}.",
+                stage="validation",
+                field="query",
+            )
+
+        if text:
+            # Never fabricate "all pages" through an empty search: only a
+            # non-empty query reaches the active-index search path.
+            raw_hits = self.search_wiki_pages(
+                text, page_types=None, top_k=max(1, len(self.pages))
+            )
+            ordered: list[tuple[str, dict[str, Any]]] = []
+            for hit in raw_hits:
+                if not isinstance(hit, dict):
+                    continue
+                hit_id = _record_page_id(hit)
+                original = self.pages.get(hit_id) if hit_id else None
+                record = original if isinstance(original, dict) else hit
+                resolved_id = _record_page_id(record, hit_id)
+                if wanted_type is not None and _record_page_type(record) != wanted_type:
+                    continue
+                ordered.append((resolved_id, record))
+        else:
+            ordered = []
+            for key, record in self.pages.items():
+                if not isinstance(record, dict):
+                    continue
+                if wanted_type is not None and _record_page_type(record) != wanted_type:
+                    continue
+                ordered.append((_record_page_id(record, str(key)), record))
+            ordered.sort(key=lambda item: (item[0], _record_path(item[1])))
+
+        total = len(ordered)
+        window = ordered[offset_value : offset_value + limit_value]
+        items = [
+            wiki_page_summary_from_record(record, fallback_page_id=page_id)
+            for page_id, record in window
+        ]
+        return {
+            "items": items,
+            "total": total,
+            "index_version": _optional_meta_text(self.meta, "index_version"),
+            "wiki_revision": _optional_meta_text(self.meta, "wiki_revision"),
+        }
 
     def search_wiki_chunks(self, query: str, *, top_k: int = 8) -> list[dict[str, Any]]:
         return self._search_chunks(
@@ -819,6 +1276,8 @@ def _snapshot_methods() -> list[str]:
         "index_metadata",
         "search_wiki_pages",
         "get_wiki_page",
+        "get_wiki_page_detail",
+        "list_wiki_pages",
         "search_wiki_chunks",
         "search_source_chunks",
         "search_source_chunks_vector",
@@ -978,6 +1437,23 @@ class LocalBackend:
     def get_wiki_page(self, page_id: str) -> dict[str, Any] | None:
         with self._use_snapshot() as snap:
             return snap.get_wiki_page(page_id)
+
+    def get_wiki_page_detail(self, page_id: str) -> dict[str, Any] | None:
+        with self._use_snapshot() as snap:
+            return snap.get_wiki_page_detail(page_id)
+
+    def list_wiki_pages(
+        self,
+        query: str = "",
+        *,
+        page_type: str | None = None,
+        limit: int = WIKI_PAGE_LIST_DEFAULT_LIMIT,
+        offset: int = 0,
+    ) -> dict[str, Any]:
+        with self._use_snapshot() as snap:
+            return snap.list_wiki_pages(
+                query, page_type=page_type, limit=limit, offset=offset
+            )
 
     def search_wiki_chunks(self, query: str, *, top_k: int = 8) -> list[dict[str, Any]]:
         with self._use_snapshot() as snap:

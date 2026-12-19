@@ -8,7 +8,7 @@ interface StatusBarProps {
 }
 
 function formatShortRev(rev?: string | null): string {
-  if (!rev) return "not indexed";
+  if (!rev) return "尚未索引";
   return rev.length > 10 ? rev.slice(0, 10) : rev;
 }
 
@@ -45,64 +45,62 @@ export function StatusBar({ status, loading, onRefresh, onOpenSyncTab }: StatusB
 
   const statusLabel =
     !status && loading
-      ? "Checking status…"
+      ? "正在检查状态…"
       : !reachable
-        ? "Backend offline"
+        ? "后端离线"
         : syncStatus === "failed"
           ? previousIndexActive
-            ? "Sync failed (previous index active)"
-            : "Sync failed (no active index)"
+            ? "同步失败（沿用上一版索引）"
+            : "同步失败（无活动索引）"
           : syncStatus === "running"
-            ? "Syncing index…"
+            ? "正在同步索引…"
             : syncStatus === "uninitialized" || (syncStatus === "idle" && !hasActiveIndex)
-              ? "Index uninitialized"
+              ? "索引未初始化"
               : syncStatus === "unknown"
-                ? "Index status unknown"
-                : "Index ready";
+                ? "索引状态未知"
+                : "索引就绪";
 
   return (
     <header className="topbar">
       <div className="brand">
         <img src="/icon.svg" alt="" className="brand-icon" />
         <div>
-          <h1>Ontology-Backed Knowledge Wiki</h1>
-          <p className="brand-subtitle">
-            Local POC · Git Markdown SSOT · Claim-Level Legal &amp; Procedural Evidence
-          </p>
+          <h1>本体驱动知识 Wiki</h1>
+          <p className="brand-en">Ontology-Backed Knowledge Wiki</p>
         </div>
       </div>
 
-      <div className="status-strip" aria-label="Index and sync status">
+      <div className="status-strip" aria-label="索引与同步状态">
         <button
           type="button"
           className={badgeClass}
           onClick={onOpenSyncTab}
-          title="View sync details and history"
+          title="查看同步详情与历史记录"
         >
           <span className="status-dot" aria-hidden="true" />
           {statusLabel}
         </button>
 
-        <div className="meta-pill" title="Active index version">
-          <span className="meta-label">Index</span>
+        <div className="meta-pill" title="活动索引版本">
+          <span className="meta-label">索引</span>
           <code>{indexVersion}</code>
         </div>
 
-        <div className="meta-pill" title="Active Wiki Git revision">
-          <span className="meta-label">Wiki Rev</span>
+        <div className="meta-pill" title="活动 Wiki Git 修订">
+          <span className="meta-label">Wiki 修订</span>
           <code>{wikiRev}</code>
         </div>
 
         {ontologyVer && (
-          <div className="meta-pill" title="Ontology schema version">
-            <span className="meta-label">Ontology</span>
+          <div className="meta-pill" title="本体模式版本">
+            <span className="meta-label">本体</span>
             <code>{ontologyVer}</code>
           </div>
         )}
 
         {typeof docCount === "number" && (
-          <div className="meta-pill" title="Indexed source documents">
-            <span className="meta-label">Sources</span>
+          <div className="meta-pill" title="已索引来源文档数">
+            <span className="meta-label">来源</span>
             <code>{docCount}</code>
           </div>
         )}
@@ -112,9 +110,9 @@ export function StatusBar({ status, loading, onRefresh, onOpenSyncTab }: StatusB
           className="btn btn-ghost btn-sm"
           onClick={onRefresh}
           disabled={loading}
-          aria-label="Refresh system status"
+          aria-label="刷新系统状态"
         >
-          {loading ? "Refreshing…" : "Refresh"}
+          {loading ? "刷新中…" : "刷新"}
         </button>
       </div>
     </header>

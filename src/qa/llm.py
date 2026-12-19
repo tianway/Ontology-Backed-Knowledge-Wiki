@@ -38,6 +38,14 @@ class ModelOutputError(RuntimeError):
     """Raised when model output cannot be parsed as the required structure."""
 
 
+_TRUNCATED_FINISH_REASONS = {"length", "max_tokens", "max_output_tokens"}
+
+
+def is_truncated_finish_reason(finish_reason: Any) -> bool:
+    """True when the model stopped because it hit the output token limit."""
+    return str(finish_reason or "").strip().lower() in _TRUNCATED_FINISH_REASONS
+
+
 @dataclass
 class GenerationResult:
     text: str
