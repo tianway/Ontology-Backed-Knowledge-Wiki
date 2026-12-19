@@ -8,6 +8,8 @@ production path never fabricates model output.
 from __future__ import annotations
 
 import json
+import math
+import re
 import socket
 import time
 import urllib.error
@@ -15,7 +17,17 @@ import urllib.request
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from .config import ConfigurationError, ModelConfig
+from .config import ConfigurationError, ModelConfig, normalize_embedding_provider
+
+_BEARER_RE = re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]+")
+
+
+def redact_secret(text: str, secret: str | None) -> str:
+    """Mask a configured secret and bearer tokens in error text."""
+    result = str(text or "")
+    if secret:
+        result = result.replace(secret, "***")
+    return _BEARER_RE.sub("Bearer ***", result)
 
 
 class ModelCallError(RuntimeError):
@@ -153,53 +165,123 @@ class OpenAICompatibleClient:
 
 
 class OpenAICompatibleEmbeddingClient:
-    """Minimal OpenAI-compatible embeddings client."""
+    """Minimal OpenAI-compatible embeddings client (also used by SiliconFlow)."""
 
     def __init__(self, config: ModelConfig) -> None:
         config.validate(purpose="embedding")
         self.config = config
+        self.provider = normalize_embedding_provider(config.provider)
+        base_url = config.effective_base_url
+        if not base_url:
+            raise ConfigurationError("Missing required embedding configuration: base URL")
+        self.base_url = str(base_url).rstrip("/")
+        self._dimension: int | None = None
 
     @property
     def info(self) -> dict[str, Any]:
         return {
-            "provider": self.config.provider,
+            "provider": self.provider,
             "model": self.config.model,
             "model_version": self.config.model_version,
-            "base_url": self.config.base_url,
+            "base_url": self.base_url,
         }
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
         payload = {"model": self.config.model, "input": texts}
-        headers = {"Content-Type": "application/json"}
+        headers = {"Content-Type": "application/json", "Accept": "application/json"}
         if self.config.api_key:
             headers["Authorization"] = f"Bearer {self.config.api_key}"
         request = urllib.request.Request(
-            self.config.base_url.rstrip("/") + "/embeddings",  # type: ignore[union-attr]
-            data=json.dumps(payload).encode("utf-8"),
+            self.base_url + "/embeddings",
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers=headers,
             method="POST",
         )
         try:
             with urllib.request.urlopen(request, timeout=self.config.timeout_seconds) as response:
-                raw = json.loads(response.read().decode("utf-8"))
+                raw_bytes = response.read()
         except urllib.error.HTTPError as exc:
             detail = ""
             try:
                 detail = exc.read().decode("utf-8", errors="replace")[:500]
             except Exception:  # pragma: no cover
                 detail = ""
+            detail = redact_secret(detail, self.config.api_key)
             raise ModelCallError(
                 f"Embedding endpoint returned HTTP {exc.code} for model {self.config.model!r}: {detail}"
             ) from exc
-        except (urllib.error.URLError, socket.timeout, TimeoutError, json.JSONDecodeError) as exc:
-            raise ModelCallError(f"Embedding endpoint call failed: {exc}") from exc
+        except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
+            raise ModelCallError(
+                f"Embedding endpoint call failed: {redact_secret(str(exc), self.config.api_key)}"
+            ) from exc
         try:
-            data = sorted(raw["data"], key=lambda item: item.get("index", 0))
-            return [list(map(float, item["embedding"])) for item in data]
-        except (KeyError, TypeError) as exc:
-            raise ModelCallError("Embedding endpoint response is missing data[].embedding") from exc
+            raw = json.loads(raw_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise ModelCallError("Embedding endpoint returned invalid JSON") from exc
+        if not isinstance(raw, dict):
+            raise ModelCallError("Embedding endpoint response must be a JSON object")
+        returned_model = raw.get("model")
+        if returned_model is not None:
+            if not isinstance(returned_model, str) or returned_model != self.config.model:
+                raise ModelCallError(
+                    f"Embedding endpoint returned model {returned_model!r}, "
+                    f"expected {self.config.model!r}"
+                )
+        elif self.provider == "siliconflow":
+            raise ModelCallError("Embedding endpoint response is missing the model name")
+        data = raw.get("data")
+        if not isinstance(data, list):
+            raise ModelCallError("Embedding endpoint response is missing data[]")
+        if len(data) != len(texts):
+            raise ModelCallError(
+                f"Embedding endpoint returned {len(data)} vectors for {len(texts)} inputs"
+            )
+        by_index: dict[int, list[float]] = {}
+        for item in data:
+            if not isinstance(item, dict):
+                raise ModelCallError("Embedding endpoint response data[] items must be objects")
+            index = item.get("index")
+            if isinstance(index, bool) or not isinstance(index, int):
+                raise ModelCallError("Embedding endpoint response data[].index must be an integer")
+            if index < 0 or index >= len(texts):
+                raise ModelCallError(
+                    f"Embedding endpoint response data[].index {index} is out of range"
+                )
+            if index in by_index:
+                raise ModelCallError(
+                    f"Embedding endpoint response has duplicate data[].index {index}"
+                )
+            embedding = item.get("embedding")
+            if not isinstance(embedding, (list, tuple)) or not embedding:
+                raise ModelCallError("Embedding endpoint response is missing data[].embedding")
+            vector: list[float] = []
+            for value in embedding:
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise ModelCallError("Embedding endpoint returned a non-numeric vector value")
+                number = float(value)
+                if not math.isfinite(number):
+                    raise ModelCallError("Embedding endpoint returned a non-finite vector value")
+                vector.append(number)
+            by_index[index] = vector
+        if set(by_index) != set(range(len(texts))):
+            raise ModelCallError("Embedding endpoint response indices are incomplete")
+        vectors = [by_index[idx] for idx in range(len(texts))]
+        dim = len(vectors[0])
+        for vector in vectors:
+            if len(vector) != dim:
+                raise ModelCallError(
+                    f"Embedding endpoint returned inconsistent vector dimensions "
+                    f"({len(vector)} vs {dim})"
+                )
+        if self._dimension is None:
+            self._dimension = dim
+        elif dim != self._dimension:
+            raise ModelCallError(
+                f"Embedding dimension changed from {self._dimension} to {dim}"
+            )
+        return vectors
 
 
 def build_generation_client(config: ModelConfig) -> GenerationClient:
@@ -210,6 +292,7 @@ def build_generation_client(config: ModelConfig) -> GenerationClient:
 
 
 def build_embedding_client(config: ModelConfig) -> EmbeddingClient:
-    if config.provider != "openai_compatible":
+    provider = normalize_embedding_provider(config.provider)
+    if provider not in {"openai_compatible", "siliconflow"}:
         raise ConfigurationError(f"Unsupported embedding provider {config.provider!r}")
     return OpenAICompatibleEmbeddingClient(config)

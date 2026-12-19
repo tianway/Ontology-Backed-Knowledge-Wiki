@@ -24,7 +24,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Iterator
 
-from .config import Settings
+from .config import Settings, normalize_embedding_provider
 from .embeddings import LocalHashEmbedder, build_embedder
 from .errors import BackendError, ConfigurationError, NoActiveIndexError, ProjectionFailure
 from .graph_store import GraphStore
@@ -774,28 +774,38 @@ def _read_json_file(path: Path, default: Any) -> Any:
 
 
 def _build_snapshot_embedder(settings: Settings, meta: dict[str, Any]) -> Any:
-    provider = str(meta.get("embedding_provider") or settings.embedding_provider or "local_hash").strip().lower()
+    provider = normalize_embedding_provider(
+        meta.get("embedding_provider") or settings.embedding_provider or "local_hash"
+    )
     model = meta.get("embedding_model") or settings.embedding_model
     dimension = int(meta.get("embedding_dimension") or settings.embedding_dim)
-    if provider in {"local_hash", "local-hash", "hash", "local"}:
+    if provider == "local_hash":
         return LocalHashEmbedder(dimension=dimension, model=str(model or "local-hash-v1"))
-    if provider != "openai_compatible":
+    if provider not in {"openai_compatible", "siliconflow"}:
         raise ConfigurationError(
             f"Active index uses unsupported embedding provider {provider!r}; "
-            "rebuild the index with 'local_hash' or 'openai_compatible'.",
+            "rebuild the index with 'local_hash', 'openai_compatible' or 'siliconflow'.",
             stage="config",
         )
-    configured = str(settings.embedding_provider or "").strip().lower()
-    if configured not in {"openai_compatible"}:
+    configured = normalize_embedding_provider(settings.embedding_provider or "")
+    if configured not in {"openai_compatible", "siliconflow"}:
         raise ConfigurationError(
-            "The active index was built with 'openai_compatible' embeddings, but current "
+            "The active index was built with remote embeddings, but current "
             f"settings use {settings.embedding_provider!r}. Set OKW_EMBEDDING_PROVIDER and "
             "credentials matching the index, or rebuild the index.",
             stage="config",
         )
+    meta_model = meta.get("embedding_model")
+    if meta_model and settings.embedding_model and str(meta_model) != str(settings.embedding_model):
+        raise ConfigurationError(
+            f"Current embedding model {settings.embedding_model!r} does not match active "
+            f"index model {meta_model!r}; set OKW_EMBEDDING_MODEL to match the index, or "
+            "rebuild the index.",
+            stage="config",
+        )
     embedder = build_embedder(settings)
     meta_dim = meta.get("embedding_dimension")
-    if meta_dim and getattr(embedder, "dimension", None) and int(meta_dim) != int(embedder.dimension):
+    if meta_dim and int(meta_dim) != int(embedder.dimension):
         raise ConfigurationError(
             f"Current embedding dimension {embedder.dimension} does not match active index "
             f"dimension {meta_dim}; rebuild the index.",

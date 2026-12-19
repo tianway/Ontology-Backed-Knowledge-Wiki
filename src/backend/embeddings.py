@@ -1,13 +1,22 @@
 """Embedding providers for vector projections.
 
-Two providers are supported:
+Providers:
 
 * ``local_hash`` -- deterministic offline feature-hashing embedder (bag of word
   tokens and CJK character bigrams) used for local POC/tests when no embedding
   service is configured.  It is explicitly labelled as an offline fallback.
 * ``openai_compatible`` -- calls an OpenAI-compatible ``/embeddings`` endpoint
-  configured via environment variables.  Missing configuration raises a clear
-  :class:`ConfigurationError`.
+  configured via environment variables.
+* ``siliconflow`` -- alias for the SiliconFlow OpenAI-compatible
+  ``https://api.siliconflow.cn/v1/embeddings`` endpoint (defaults to that base
+  URL when ``OKW_EMBEDDING_BASE_URL`` is not set).
+
+Missing configuration raises a clear :class:`ConfigurationError`.  Responses are
+standardized and validated: model name (when returned, and required for
+SiliconFlow), complete unique batch indices, vector count equal to the batch
+length, non-empty finite vectors, and a consistent vector dimension across
+vectors and batches.  Credentials are only sent in the ``Authorization`` header
+and are redacted from error messages.
 """
 
 from __future__ import annotations
@@ -21,10 +30,14 @@ import urllib.error
 import urllib.request
 from typing import Any, Protocol
 
-from .config import Settings
+from .config import (
+    Settings,
+    normalize_embedding_provider,
+)
 from .errors import BackendError, ConfigurationError
 
 _TOKEN_RE = re.compile(r"[a-z0-9]+|[\u3400-\u4dbf\u4e00-\u9fff]+")
+_BEARER_RE = re.compile(r"(?i)bearer\s+[A-Za-z0-9._\-]+")
 
 
 class EmbeddingError(BackendError):
@@ -40,6 +53,13 @@ class Embedder(Protocol):
     def dimension(self) -> int: ...
 
     def embed(self, texts: list[str]) -> list[list[float]]: ...
+
+
+def _redact(text: str, secret: str | None) -> str:
+    result = str(text or "")
+    if secret:
+        result = result.replace(secret, "***")
+    return _BEARER_RE.sub("Bearer ***", result)
 
 
 def _features(text: str) -> list[str]:
@@ -107,10 +127,20 @@ class LocalHashEmbedder:
 
 
 class OpenAICompatibleEmbedder:
+    """OpenAI-compatible ``/embeddings`` transport (also used by SiliconFlow)."""
+
     def __init__(self, settings: Settings) -> None:
         settings.validate_embedding()
         self.settings = settings
-        self.base_url = str(settings.embedding_base_url).rstrip("/")
+        self.provider = normalize_embedding_provider(settings.embedding_provider)
+        base_url = settings.effective_embedding_base_url
+        if not base_url:
+            raise ConfigurationError(
+                "Missing required embedding configuration: OKW_EMBEDDING_BASE_URL "
+                "(or QA_EMBED_BASE_URL / EMBEDDING_BASE_URL).",
+                stage="config",
+            )
+        self.base_url = str(base_url).rstrip("/")
         self.model = str(settings.embedding_model)
         self.api_key = settings.embedding_api_key_value
         self.batch_size = max(1, int(settings.embedding_batch_size))
@@ -120,8 +150,12 @@ class OpenAICompatibleEmbedder:
     @property
     def dimension(self) -> int:
         if self._dimension is None:
+            # Probe the configured model once so index projection can size the
+            # LanceDB vector schema before the bulk embedding batches run.
+            self._request_batch(["dimension probe"])
+        if self._dimension is None:  # pragma: no cover - defensive
             raise EmbeddingError(
-                "Embedding dimension is not known until the first embedding call completes",
+                "Embedding dimension could not be determined from the endpoint",
                 stage="embedding",
             )
         return self._dimension
@@ -129,7 +163,7 @@ class OpenAICompatibleEmbedder:
     @property
     def info(self) -> dict[str, Any]:
         return {
-            "provider": "openai_compatible",
+            "provider": self.provider,
             "base_url": self.base_url,
             "model": self.model,
             "dimension": self._dimension,
@@ -143,35 +177,125 @@ class OpenAICompatibleEmbedder:
             headers["Authorization"] = f"Bearer {self.api_key}"
         request = urllib.request.Request(
             f"{self.base_url}/embeddings",
-            data=json.dumps(payload).encode("utf-8"),
+            data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
             headers=headers,
             method="POST",
         )
         try:
             with urllib.request.urlopen(request, timeout=self.timeout) as response:
-                raw = json.loads(response.read().decode("utf-8"))
+                raw_bytes = response.read()
         except urllib.error.HTTPError as exc:
             detail = ""
             try:
                 detail = exc.read().decode("utf-8", errors="replace")[:500]
             except Exception:
                 detail = ""
+            detail = _redact(detail, self.api_key)
             raise EmbeddingError(
                 f"Embedding endpoint returned HTTP {exc.code} for model {self.model!r}: {detail}",
                 stage="embedding",
             ) from exc
-        except (urllib.error.URLError, socket.timeout, TimeoutError, json.JSONDecodeError) as exc:
-            raise EmbeddingError(f"Embedding endpoint call failed: {exc}", stage="embedding") from exc
-        try:
-            data = sorted(raw["data"], key=lambda item: item.get("index", 0))
-            vectors = [list(map(float, item["embedding"])) for item in data]
-        except (KeyError, TypeError) as exc:
+        except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
             raise EmbeddingError(
-                "Embedding endpoint response is missing data[].embedding", stage="embedding"
+                f"Embedding endpoint call failed: {_redact(str(exc), self.api_key)}",
+                stage="embedding",
             ) from exc
-        if len(vectors) != len(batch):
+        try:
+            raw = json.loads(raw_bytes.decode("utf-8"))
+        except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise EmbeddingError(
-                f"Embedding endpoint returned {len(vectors)} vectors for {len(batch)} inputs",
+                "Embedding endpoint returned invalid JSON", stage="embedding"
+            ) from exc
+        if not isinstance(raw, dict):
+            raise EmbeddingError(
+                "Embedding endpoint response must be a JSON object", stage="embedding"
+            )
+        returned_model = raw.get("model")
+        if returned_model is not None:
+            if not isinstance(returned_model, str) or returned_model != self.model:
+                raise EmbeddingError(
+                    f"Embedding endpoint returned model {returned_model!r}, "
+                    f"expected {self.model!r}",
+                    stage="embedding",
+                )
+        elif self.provider == "siliconflow":
+            raise EmbeddingError(
+                "Embedding endpoint response is missing the model name",
+                stage="embedding",
+            )
+        data = raw.get("data")
+        if not isinstance(data, list):
+            raise EmbeddingError(
+                "Embedding endpoint response is missing data[]", stage="embedding"
+            )
+        if len(data) != len(batch):
+            raise EmbeddingError(
+                f"Embedding endpoint returned {len(data)} vectors for {len(batch)} inputs",
+                stage="embedding",
+            )
+        by_index: dict[int, list[float]] = {}
+        for item in data:
+            if not isinstance(item, dict):
+                raise EmbeddingError(
+                    "Embedding endpoint response data[] items must be objects",
+                    stage="embedding",
+                )
+            index = item.get("index")
+            if isinstance(index, bool) or not isinstance(index, int):
+                raise EmbeddingError(
+                    "Embedding endpoint response data[].index must be an integer",
+                    stage="embedding",
+                )
+            if index < 0 or index >= len(batch):
+                raise EmbeddingError(
+                    f"Embedding endpoint response data[].index {index} is out of range",
+                    stage="embedding",
+                )
+            if index in by_index:
+                raise EmbeddingError(
+                    f"Embedding endpoint response has duplicate data[].index {index}",
+                    stage="embedding",
+                )
+            embedding = item.get("embedding")
+            if not isinstance(embedding, (list, tuple)) or not embedding:
+                raise EmbeddingError(
+                    "Embedding endpoint response is missing data[].embedding",
+                    stage="embedding",
+                )
+            vector: list[float] = []
+            for value in embedding:
+                if isinstance(value, bool) or not isinstance(value, (int, float)):
+                    raise EmbeddingError(
+                        "Embedding endpoint returned a non-numeric vector value",
+                        stage="embedding",
+                    )
+                number = float(value)
+                if not math.isfinite(number):
+                    raise EmbeddingError(
+                        "Embedding endpoint returned a non-finite vector value",
+                        stage="embedding",
+                    )
+                vector.append(number)
+            by_index[index] = vector
+        if set(by_index) != set(range(len(batch))):
+            raise EmbeddingError(
+                "Embedding endpoint response indices are incomplete",
+                stage="embedding",
+            )
+        vectors = [by_index[idx] for idx in range(len(batch))]
+        dim = len(vectors[0])
+        for vector in vectors:
+            if len(vector) != dim:
+                raise EmbeddingError(
+                    f"Embedding endpoint returned inconsistent vector dimensions "
+                    f"({len(vector)} vs {dim})",
+                    stage="embedding",
+                )
+        if self._dimension is None:
+            self._dimension = dim
+        elif dim != self._dimension:
+            raise EmbeddingError(
+                f"Embedding dimension changed from {self._dimension} to {dim}",
                 stage="embedding",
             )
         return vectors
@@ -182,31 +306,21 @@ class OpenAICompatibleEmbedder:
         vectors: list[list[float]] = []
         for start in range(0, len(texts), self.batch_size):
             batch = texts[start : start + self.batch_size]
-            batch_vectors = self._request_batch(batch)
-            if batch_vectors:
-                dim = len(batch_vectors[0])
-                if self._dimension is None:
-                    self._dimension = dim
-                elif dim != self._dimension:
-                    raise EmbeddingError(
-                        f"Embedding dimension changed from {self._dimension} to {dim}",
-                        stage="embedding",
-                    )
-            vectors.extend(batch_vectors)
+            vectors.extend(self._request_batch(batch))
         return vectors
 
 
 def build_embedder(settings: Settings) -> Embedder:
-    provider = (settings.embedding_provider or "local_hash").strip().lower()
-    if provider in {"local_hash", "local-hash", "hash", "local"}:
+    provider = normalize_embedding_provider(settings.embedding_provider)
+    if provider == "local_hash":
         return LocalHashEmbedder(
             dimension=settings.embedding_dim,
             model=settings.embedding_model or "local-hash-v1",
         )
-    if provider == "openai_compatible":
+    if provider in {"openai_compatible", "siliconflow"}:
         return OpenAICompatibleEmbedder(settings)
     raise ConfigurationError(
         f"Unsupported embedding provider {settings.embedding_provider!r}; use "
-        "'local_hash' or 'openai_compatible'.",
+        "'local_hash', 'openai_compatible' or 'siliconflow'.",
         stage="config",
     )

@@ -28,6 +28,40 @@ def _is_local_url(url: str | None) -> bool:
     return host in {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
 
 
+SILICONFLOW_DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1"
+
+
+def normalize_embedding_provider(value: Any) -> str:
+    """Normalize embedding provider aliases to a canonical label."""
+    text = str(value or "local_hash").strip().lower()
+    if text in {"local_hash", "local-hash", "hash", "local"}:
+        return "local_hash"
+    if text in {"openai_compatible", "openai-compatible"}:
+        return "openai_compatible"
+    if text in {"siliconflow", "silicon_flow", "silicon-flow"}:
+        return "siliconflow"
+    return text
+
+
+def normalize_rerank_provider(value: Any) -> str:
+    text = str(value or "siliconflow").strip().lower()
+    if text in {"siliconflow", "silicon_flow", "silicon-flow"}:
+        return "siliconflow"
+    return text
+
+
+def default_embedding_base_url(provider: Any) -> str | None:
+    if normalize_embedding_provider(provider) == "siliconflow":
+        return SILICONFLOW_DEFAULT_BASE_URL
+    return None
+
+
+def default_rerank_base_url(provider: Any) -> str | None:
+    if normalize_rerank_provider(provider) == "siliconflow":
+        return SILICONFLOW_DEFAULT_BASE_URL
+    return None
+
+
 def _clean_secret(value: Any) -> Any:
     if isinstance(value, SecretStr):
         return value.get_secret_value()
@@ -176,6 +210,51 @@ class Settings(BaseSettings):
     )
     embedding_batch_size: int = Field(default=64, ge=1)
 
+    # --- optional retrieval rerank (SiliconFlow /rerank; disabled by default) --
+    rerank_enabled: bool = Field(
+        default=False,
+        validation_alias=AliasChoices("OKW_RERANK_ENABLED", "QA_RERANK_ENABLED", "RERANK_ENABLED"),
+    )
+    rerank_provider: str | None = Field(
+        default="siliconflow",
+        validation_alias=AliasChoices("OKW_RERANK_PROVIDER", "QA_RERANK_PROVIDER", "RERANK_PROVIDER"),
+    )
+    rerank_base_url: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("OKW_RERANK_BASE_URL", "QA_RERANK_BASE_URL", "RERANK_BASE_URL"),
+    )
+    rerank_api_key: SecretStr | None = Field(
+        default=None,
+        repr=False,
+        validation_alias=AliasChoices("OKW_RERANK_API_KEY", "QA_RERANK_API_KEY", "RERANK_API_KEY"),
+    )
+    rerank_model: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("OKW_RERANK_MODEL", "QA_RERANK_MODEL", "RERANK_MODEL"),
+    )
+    rerank_top_n: int | None = Field(
+        default=None,
+        validation_alias=AliasChoices("OKW_RERANK_TOP_N", "QA_RERANK_TOP_N", "RERANK_TOP_N"),
+    )
+    rerank_timeout: float = Field(
+        default=60.0,
+        validation_alias=AliasChoices(
+            "OKW_RERANK_TIMEOUT", "QA_RERANK_TIMEOUT", "RERANK_TIMEOUT", "RERANK_TIMEOUT_SECONDS"
+        ),
+    )
+    rerank_return_documents: bool = Field(
+        default=True,
+        validation_alias=AliasChoices(
+            "OKW_RERANK_RETURN_DOCUMENTS", "QA_RERANK_RETURN_DOCUMENTS", "RERANK_RETURN_DOCUMENTS"
+        ),
+    )
+    rerank_failure_mode: str = Field(
+        default="fail_closed",
+        validation_alias=AliasChoices(
+            "OKW_RERANK_FAILURE_MODE", "QA_RERANK_FAILURE_MODE", "RERANK_FAILURE_MODE"
+        ),
+    )
+
     # --- HTTP downloader --------------------------------------------------
     http_timeout_seconds: float = 30.0
     http_max_bytes: int = 50 * 1024 * 1024
@@ -206,7 +285,8 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("OKW_USER_ROLE"),
     )
 
-    @field_validator("llm_base_url", "llm_model", "embedding_base_url", "embedding_model", mode="before")
+    @field_validator("llm_base_url", "llm_model", "embedding_base_url", "embedding_model",
+                     "rerank_base_url", "rerank_model", "rerank_provider", mode="before")
     @classmethod
     def _clean_text_fields(cls, value: Any) -> Any:
         return _clean_optional_text(value)
@@ -217,12 +297,12 @@ class Settings(BaseSettings):
         cleaned = _clean_optional_text(value)
         return cleaned.lower() if isinstance(cleaned, str) else cleaned
 
-    @field_validator("llm_model", "embedding_model", mode="before")
+    @field_validator("llm_model", "embedding_model", "rerank_model", mode="before")
     @classmethod
     def _reject_placeholder_models(cls, value: Any) -> Any:
         return _clean_model_name(value)
 
-    @field_validator("llm_api_key", "embedding_api_key", mode="before")
+    @field_validator("llm_api_key", "embedding_api_key", "rerank_api_key", mode="before")
     @classmethod
     def _clean_secret_fields(cls, value: Any) -> Any:
         return _clean_secret(value)
@@ -231,19 +311,23 @@ class Settings(BaseSettings):
     @classmethod
     def _normalize_secret_inputs(cls, data: Any) -> Any:
         if isinstance(data, dict):
-            for key in ("llm_api_key", "embedding_api_key"):
+            for key in ("llm_api_key", "embedding_api_key", "rerank_api_key"):
                 if key in data:
                     data[key] = _clean_secret(data[key])
             for key in ("OKW_LLM_API_KEY", "QA_LLM_API_KEY", "LLM_API_KEY", "OPENAI_API_KEY",
                         "OKW_EMBEDDING_API_KEY", "OKW_EMBED_API_KEY", "QA_EMBED_API_KEY",
-                        "QA_EMBEDDING_API_KEY", "EMBEDDING_API_KEY"):
+                        "QA_EMBEDDING_API_KEY", "EMBEDDING_API_KEY",
+                        "OKW_RERANK_API_KEY", "QA_RERANK_API_KEY", "RERANK_API_KEY"):
                 if key in data:
                     data[key] = _clean_secret(data[key])
             for key in ("OKW_LLM_BASE_URL", "OKW_LLM_MODEL", "QA_LLM_BASE_URL", "QA_LLM_MODEL",
                         "LLM_BASE_URL", "LLM_MODEL", "OPENAI_BASE_URL", "OPENAI_MODEL",
                         "OKW_EMBEDDING_BASE_URL", "OKW_EMBEDDING_MODEL", "OKW_EMBED_BASE_URL",
                         "OKW_EMBED_MODEL", "QA_EMBED_BASE_URL", "QA_EMBEDDING_BASE_URL",
-                        "QA_EMBED_MODEL", "QA_EMBEDDING_MODEL", "EMBEDDING_BASE_URL", "EMBEDDING_MODEL"):
+                        "QA_EMBED_MODEL", "QA_EMBEDDING_MODEL", "EMBEDDING_BASE_URL", "EMBEDDING_MODEL",
+                        "OKW_RERANK_BASE_URL", "OKW_RERANK_MODEL", "OKW_RERANK_PROVIDER",
+                        "QA_RERANK_BASE_URL", "QA_RERANK_MODEL", "QA_RERANK_PROVIDER",
+                        "RERANK_BASE_URL", "RERANK_MODEL", "RERANK_PROVIDER"):
                 if key in data and isinstance(data[key], str):
                     stripped = data[key].strip()
                     data[key] = stripped or None
@@ -323,6 +407,25 @@ class Settings(BaseSettings):
     def embedding_api_key_value(self) -> str | None:
         return _clean_secret(self.embedding_api_key)
 
+    @property
+    def rerank_api_key_value(self) -> str | None:
+        """Explicit rerank key; callers may fall back to the embedding key."""
+        return _clean_secret(self.rerank_api_key)
+
+    @property
+    def effective_embedding_base_url(self) -> str | None:
+        base = _clean_optional_text(self.embedding_base_url)
+        if isinstance(base, str):
+            return base
+        return default_embedding_base_url(self.embedding_provider)
+
+    @property
+    def effective_rerank_base_url(self) -> str | None:
+        base = _clean_optional_text(self.rerank_base_url)
+        if isinstance(base, str):
+            return base
+        return default_rerank_base_url(self.rerank_provider)
+
     # --- validation --------------------------------------------------------
     def validate_llm(self, *, purpose: str = "LLM call") -> None:
         if self.llm_provider != "openai_compatible":
@@ -350,17 +453,18 @@ class Settings(BaseSettings):
             )
 
     def validate_embedding(self) -> None:
-        provider = (self.embedding_provider or "").strip().lower()
-        if provider in {"local_hash", "local-hash", "hash", "local"}:
+        provider = normalize_embedding_provider(self.embedding_provider)
+        if provider == "local_hash":
             return
-        if provider != "openai_compatible":
+        if provider not in {"openai_compatible", "siliconflow"}:
             raise ConfigurationError(
                 f"Unsupported embedding provider {self.embedding_provider!r}; use "
-                "'local_hash' (offline fallback) or 'openai_compatible'.",
+                "'local_hash' (offline fallback), 'openai_compatible' or 'siliconflow'.",
                 stage="config",
             )
+        base_url = self.effective_embedding_base_url
         missing: list[str] = []
-        if not self.embedding_base_url:
+        if not base_url:
             missing.append("OKW_EMBEDDING_BASE_URL (or QA_EMBED_BASE_URL / EMBEDDING_BASE_URL)")
         if not self.embedding_model:
             missing.append("OKW_EMBEDDING_MODEL (or QA_EMBED_MODEL / EMBEDDING_MODEL)")
@@ -370,12 +474,50 @@ class Settings(BaseSettings):
                 "Set these environment variables or use OKW_EMBEDDING_PROVIDER=local_hash.",
                 stage="config",
             )
-        if not self.embedding_api_key_value and self.embedding_base_url and not _is_local_url(
-            self.embedding_base_url
-        ):
+        if not self.embedding_api_key_value and base_url and not _is_local_url(base_url):
             raise ConfigurationError(
                 "Missing required embedding credential: OKW_EMBEDDING_API_KEY "
                 "(or QA_EMBED_API_KEY / EMBEDDING_API_KEY). Never commit secrets.",
+                stage="config",
+            )
+
+    def validate_rerank(self) -> None:
+        if not self.rerank_enabled:
+            return
+        provider = normalize_rerank_provider(self.rerank_provider)
+        if provider != "siliconflow":
+            raise ConfigurationError(
+                f"Unsupported rerank provider {self.rerank_provider!r}; use 'siliconflow'.",
+                stage="config",
+            )
+        base_url = self.effective_rerank_base_url
+        missing: list[str] = []
+        if not base_url:
+            missing.append("OKW_RERANK_BASE_URL")
+        if not self.rerank_model:
+            missing.append("OKW_RERANK_MODEL (or QA_RERANK_MODEL)")
+        if self.rerank_top_n is not None and int(self.rerank_top_n) <= 0:
+            missing.append("OKW_RERANK_TOP_N must be a positive integer")
+        if float(self.rerank_timeout) <= 0:
+            missing.append("OKW_RERANK_TIMEOUT must be a positive number")
+        if missing:
+            raise ConfigurationError(
+                f"Missing required rerank configuration: {'; '.join(missing)}. "
+                "Set these environment variables or disable OKW_RERANK_ENABLED.",
+                stage="config",
+            )
+        if not (self.rerank_api_key_value or self.embedding_api_key_value) and base_url and not _is_local_url(
+            base_url
+        ):
+            raise ConfigurationError(
+                "Missing required rerank credential: OKW_RERANK_API_KEY "
+                "(or OKW_EMBEDDING_API_KEY / QA_RERANK_API_KEY). Never commit secrets.",
+                stage="config",
+            )
+        if str(self.rerank_failure_mode or "").strip().lower() != "fail_closed":
+            raise ConfigurationError(
+                "Unsupported rerank failure mode "
+                f"{self.rerank_failure_mode!r}; only 'fail_closed' is supported.",
                 stage="config",
             )
 
@@ -390,8 +532,8 @@ class Settings(BaseSettings):
         }
 
     def embedding_info(self) -> dict[str, Any]:
-        provider = (self.embedding_provider or "local_hash").strip().lower()
-        if provider in {"local_hash", "local-hash", "hash", "local"}:
+        provider = normalize_embedding_provider(self.embedding_provider)
+        if provider == "local_hash":
             return {
                 "provider": "local_hash",
                 "model": self.embedding_model or "local-hash-v1",
@@ -403,11 +545,25 @@ class Settings(BaseSettings):
                 ),
             }
         return {
-            "provider": "openai_compatible",
-            "base_url": self.embedding_base_url,
+            "provider": provider,
+            "base_url": self.effective_embedding_base_url,
             "model": self.embedding_model,
             "dimension": None,
             "offline_fallback": False,
+        }
+
+    def rerank_info(self) -> dict[str, Any]:
+        """Non-secret description of rerank configuration for diagnostics."""
+        return {
+            "enabled": bool(self.rerank_enabled),
+            "provider": normalize_rerank_provider(self.rerank_provider),
+            "base_url": self.effective_rerank_base_url,
+            "model": self.rerank_model,
+            "top_n": self.rerank_top_n,
+            "timeout_seconds": self.rerank_timeout,
+            "return_documents": bool(self.rerank_return_documents),
+            "failure_mode": str(self.rerank_failure_mode or "").strip().lower(),
+            "api_key_configured": bool(self.rerank_api_key_value or self.embedding_api_key_value),
         }
 
     def config_warnings(self) -> list[str]:

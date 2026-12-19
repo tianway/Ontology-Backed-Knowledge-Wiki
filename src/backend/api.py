@@ -43,6 +43,7 @@ try:  # QA package lives alongside backend under src/.
     from qa.config import ConfigurationError as QAConfigurationError
     from qa.config import ModelConfig
     from qa.config import QAConfig
+    from qa.config import RerankConfig
     from qa.llm import build_generation_client
     from qa.models import QueryOptions, QueryRequest
     from qa.user_role import normalize_user_role, resolve_request_user_role
@@ -53,6 +54,7 @@ except Exception as exc:  # pragma: no cover - import error surfaces clearly at 
     QAConfigurationError = RuntimeError  # type: ignore[assignment,misc]
     ModelConfig = None  # type: ignore[assignment]
     QAConfig = None  # type: ignore[assignment]
+    RerankConfig = None  # type: ignore[assignment]
     build_generation_client = None  # type: ignore[assignment]
     QueryOptions = None  # type: ignore[assignment]
     QueryRequest = None  # type: ignore[assignment]
@@ -144,6 +146,10 @@ def _qa_config_from_settings(settings: Settings, override: QAConfig | None) -> Q
         max_tokens=settings.llm_max_tokens,
         timeout_seconds=settings.llm_timeout,
     )
+    if RerankConfig is not None:
+        # Settings resolves .env plus OKW_*/QA_*/RERANK_* aliases; rerank stays
+        # disabled unless explicitly enabled.
+        config.rerank = RerankConfig.from_settings(settings)
     return config
 
 

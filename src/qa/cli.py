@@ -12,7 +12,12 @@ from typing import Any, Mapping, Sequence
 
 from .answer import VectorRAGEngine, WikiQAEngine
 from .api_adapter import answer_to_api_payload
-from .config import ConfigurationError, QAConfig, is_placeholder_config_value
+from .config import (
+    ConfigurationError,
+    QAConfig,
+    is_placeholder_config_value,
+    normalize_embedding_provider,
+)
 from .eval_data import EvaluationDataError, load_questions, validate_questions
 from .evaluate import (
     DEFAULT_APPROACHES,
@@ -171,6 +176,74 @@ _EMBEDDING_EXPLICIT_GROUPS = (
     ),
 )
 
+_RERANK_EXPLICIT_GROUPS = (
+    (
+        "QA_RERANK_ENABLED",
+        "OKW_RERANK_ENABLED",
+        ("QA_RERANK_ENABLED", "OKW_RERANK_ENABLED", "RERANK_ENABLED"),
+    ),
+    (
+        "QA_RERANK_PROVIDER",
+        "OKW_RERANK_PROVIDER",
+        ("QA_RERANK_PROVIDER", "OKW_RERANK_PROVIDER", "RERANK_PROVIDER"),
+    ),
+    (
+        "QA_RERANK_BASE_URL",
+        "OKW_RERANK_BASE_URL",
+        ("QA_RERANK_BASE_URL", "OKW_RERANK_BASE_URL", "RERANK_BASE_URL"),
+    ),
+    (
+        "QA_RERANK_API_KEY",
+        "OKW_RERANK_API_KEY",
+        ("QA_RERANK_API_KEY", "OKW_RERANK_API_KEY", "RERANK_API_KEY"),
+    ),
+    (
+        "QA_RERANK_MODEL",
+        "OKW_RERANK_MODEL",
+        ("QA_RERANK_MODEL", "OKW_RERANK_MODEL", "RERANK_MODEL"),
+    ),
+    (
+        "QA_RERANK_TOP_N",
+        "OKW_RERANK_TOP_N",
+        ("QA_RERANK_TOP_N", "OKW_RERANK_TOP_N", "RERANK_TOP_N"),
+    ),
+    (
+        "QA_RERANK_TIMEOUT_SECONDS",
+        "OKW_RERANK_TIMEOUT",
+        (
+            "QA_RERANK_TIMEOUT_SECONDS",
+            "QA_RERANK_TIMEOUT",
+            "OKW_RERANK_TIMEOUT",
+            "OKW_RERANK_TIMEOUT_SECONDS",
+            "RERANK_TIMEOUT",
+            "RERANK_TIMEOUT_SECONDS",
+        ),
+    ),
+    (
+        "QA_RERANK_RETURN_DOCUMENTS",
+        "OKW_RERANK_RETURN_DOCUMENTS",
+        (
+            "QA_RERANK_RETURN_DOCUMENTS",
+            "OKW_RERANK_RETURN_DOCUMENTS",
+            "RERANK_RETURN_DOCUMENTS",
+        ),
+    ),
+    (
+        "QA_RERANK_FAILURE_MODE",
+        "OKW_RERANK_FAILURE_MODE",
+        ("QA_RERANK_FAILURE_MODE", "OKW_RERANK_FAILURE_MODE", "RERANK_FAILURE_MODE"),
+    ),
+)
+
+
+def _embedding_client_configured(config: Any) -> bool:
+    provider = normalize_embedding_provider(config.provider)
+    return (
+        provider in {"openai_compatible", "siliconflow"}
+        and bool(config.effective_base_url)
+        and bool(config.model)
+    )
+
 
 def _read_dotenv(path: Path | None = None) -> dict[str, str]:
     """Read local .env values (never overriding explicit environment vars)."""
@@ -251,9 +324,11 @@ def _resolve_env(env: Mapping[str, str] | None) -> dict[str, str]:
     embed_qa_placeholder = _file_block_is_placeholder(
         ("QA_EMBED_", "QA_EMBEDDING_")
     )
+    rerank_qa_placeholder = _file_block_is_placeholder(("QA_RERANK_",))
     for groups, qa_placeholder in (
         (_LLM_EXPLICIT_GROUPS, llm_qa_placeholder),
         (_EMBEDDING_EXPLICIT_GROUPS, embed_qa_placeholder),
+        (_RERANK_EXPLICIT_GROUPS, rerank_qa_placeholder),
     ):
         for canonical, okw_key, aliases in groups:
             chosen: str | None = None
@@ -358,12 +433,7 @@ def _command_answer(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     client = build_generation_client(config.llm)
     backend = load_configured_backend(args.backend_factory, env=dict(env))
     embedder = None
-    if (
-        args.approach == "vector"
-        and config.embedding.provider == "openai_compatible"
-        and config.embedding.base_url
-        and config.embedding.model
-    ):
+    if args.approach == "vector" and _embedding_client_configured(config.embedding):
         embedder = build_embedding_client(config.embedding)
     request = QueryRequest(
         question=args.question,
@@ -399,11 +469,7 @@ def _command_eval_run(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     client = build_generation_client(config.llm)
     backend = load_configured_backend(args.backend_factory, env=dict(env))
     embedder = None
-    if (
-        config.embedding.provider == "openai_compatible"
-        and config.embedding.base_url
-        and config.embedding.model
-    ):
+    if _embedding_client_configured(config.embedding):
         embedder = build_embedding_client(config.embedding)
     wiki_engine = WikiQAEngine(backend, client, config)
     vector_engine = VectorRAGEngine(backend, client, config, embedder=embedder)

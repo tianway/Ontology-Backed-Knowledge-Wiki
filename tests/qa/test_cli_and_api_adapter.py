@@ -120,7 +120,7 @@ def test_integration_loader_requires_factory_and_loads_adapter():
         load_shared_backend("no_such_module_xyz:factory", env={})
 
 
-def test_cli_eval_validate_and_missing_config_errors(tmp_path, capsys):
+def test_cli_eval_validate_and_missing_config_errors(tmp_path, capsys, monkeypatch):
     dataset = tmp_path / "questions.json"
     save_questions(
         dataset,
@@ -141,6 +141,13 @@ def test_cli_eval_validate_and_missing_config_errors(tmp_path, capsys):
     assert out["approved"] == 1
     assert out["pending"] == 1
 
+    # Missing-config path must be isolated from the repository `.env` (which
+    # may hold a real LLM configuration locally) and from the real active
+    # index: run from an empty temporary working directory so no model,
+    # backend or LadybugDB files are touched.
+    empty_cwd = tmp_path / "empty_cwd"
+    empty_cwd.mkdir()
+    monkeypatch.chdir(empty_cwd)
     code = main(["answer", "--question", "示例问题"], env={})
     assert code == 2
     err = capsys.readouterr().err

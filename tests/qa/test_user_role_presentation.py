@@ -20,6 +20,7 @@ names, police numbers, credentials or other profile fields.
 
 from __future__ import annotations
 
+import re
 import sys
 import tempfile
 from datetime import date
@@ -261,7 +262,12 @@ def test_anonymous_without_config_keeps_original_prompt_and_answer():
     content = _prompt_user_content(llm)
     assert "Answer presentation focus" not in content
     assert "Approach: wiki_ssot" in content
-    assert "Query date: 2026-12-18" in content
+    query_date_line = re.search(
+        r"^Query date: (\d{4}-\d{2}-\d{2}) \(current validity requested\)$",
+        content,
+        flags=re.MULTILINE,
+    )
+    assert query_date_line is not None
 
 
 def test_anonymous_with_okw_user_role_uses_local_dev_fallback():

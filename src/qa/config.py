@@ -16,6 +16,37 @@ from urllib.parse import urlparse
 
 DEFAULT_PROMPT_VERSION = "qa-wiki-v1"
 DEFAULT_BASELINE_PROMPT_VERSION = "qa-vector-v1"
+SILICONFLOW_DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1"
+DEFAULT_RERANK_PROVIDER = "siliconflow"
+SUPPORTED_RERANK_FAILURE_MODES = ("fail_closed",)
+
+_EMBEDDING_KEY_ALIASES = (
+    "QA_EMBED_API_KEY",
+    "QA_EMBEDDING_API_KEY",
+    "OKW_EMBEDDING_API_KEY",
+    "OKW_EMBED_API_KEY",
+    "EMBEDDING_API_KEY",
+)
+
+
+def normalize_embedding_provider(provider: Any) -> str:
+    text = str(provider or "openai_compatible").strip().lower()
+    if text in {"siliconflow", "silicon_flow", "silicon-flow"}:
+        return "siliconflow"
+    if text in {"openai_compatible", "openai-compatible"}:
+        return "openai_compatible"
+    return text
+
+
+def normalize_rerank_provider(provider: Any) -> str:
+    text = str(provider or DEFAULT_RERANK_PROVIDER).strip().lower()
+    if text in {"siliconflow", "silicon_flow", "silicon-flow"}:
+        return "siliconflow"
+    return text
+
+
+def is_remote_embedding_provider(provider: Any) -> bool:
+    return normalize_embedding_provider(provider) in {"openai_compatible", "siliconflow"}
 
 _PLACEHOLDER_CONFIG_RE = re.compile(
     r"^(?:"
@@ -82,6 +113,31 @@ def _get_int(env: Mapping[str, str], *names: str, default: int) -> int:
         return int(raw)
     except ValueError as exc:
         raise ConfigurationError(f"{names[0]} must be an integer, got {raw!r}") from exc
+
+
+def _get_optional_positive_int(env: Mapping[str, str], *names: str) -> int | None:
+    raw = _get(env, *names)
+    if raw is None:
+        return None
+    try:
+        value = int(raw)
+    except ValueError as exc:
+        raise ConfigurationError(f"{names[0]} must be a positive integer, got {raw!r}") from exc
+    if value <= 0:
+        raise ConfigurationError(f"{names[0]} must be a positive integer, got {raw!r}")
+    return value
+
+
+def _get_bool(env: Mapping[str, str], *names: str, default: bool) -> bool:
+    raw = _get(env, *names)
+    if raw is None:
+        return default
+    text = str(raw).strip().lower()
+    if text in {"1", "true", "yes", "on"}:
+        return True
+    if text in {"0", "false", "no", "off"}:
+        return False
+    raise ConfigurationError(f"{names[0]} must be a boolean (true/false), got {raw!r}")
 
 
 def _is_local_url(url: str) -> bool:
@@ -242,9 +298,14 @@ class ModelConfig:
                     for key, values in aliases.items()
                 }
         provider = _get(env, *names("PROVIDER"), default="openai_compatible") or "openai_compatible"
+        base_url = _get(env, *names("BASE_URL"))
+        if prefix == "QA_EMBED_":
+            provider = normalize_embedding_provider(provider)
+            if provider == "siliconflow" and not base_url:
+                base_url = SILICONFLOW_DEFAULT_BASE_URL
         return cls(
             provider=provider,
-            base_url=_get(env, *names("BASE_URL")),
+            base_url=base_url,
             api_key=_get(env, *names("API_KEY")),
             model=_get(env, *names("MODEL")),
             model_version=_get(env, *names("MODEL_VERSION")),
@@ -253,19 +314,37 @@ class ModelConfig:
             timeout_seconds=_get_float(env, *names("TIMEOUT_SECONDS"), *names("TIMEOUT"), default=60.0),
         )
 
+    @property
+    def effective_base_url(self) -> str | None:
+        if self.base_url:
+            return self.base_url
+        if normalize_embedding_provider(self.provider) == "siliconflow":
+            return SILICONFLOW_DEFAULT_BASE_URL
+        return None
+
     def validate(self, *, purpose: str = "generation") -> None:
         missing: list[str] = []
         prefix = "QA_EMBED_" if purpose == "embedding" else "QA_LLM_"
-        if self.provider != "openai_compatible":
-            raise ConfigurationError(
-                f"Unsupported model provider {self.provider!r} for {purpose}; "
-                "configure an OpenAI-compatible endpoint or inject a custom client."
-            )
-        if not self.base_url:
+        if purpose == "embedding":
+            provider = normalize_embedding_provider(self.provider)
+            if provider not in {"openai_compatible", "siliconflow"}:
+                raise ConfigurationError(
+                    f"Unsupported embedding provider {self.provider!r}; "
+                    "configure an OpenAI-compatible or SiliconFlow endpoint or inject a custom client."
+                )
+            base_url = self.effective_base_url
+        else:
+            if self.provider != "openai_compatible":
+                raise ConfigurationError(
+                    f"Unsupported model provider {self.provider!r} for {purpose}; "
+                    "configure an OpenAI-compatible endpoint or inject a custom client."
+                )
+            base_url = self.base_url
+        if not base_url:
             missing.append(f"{prefix}BASE_URL")
         if not self.model:
             missing.append(f"{prefix}MODEL")
-        if not self.api_key and (not self.base_url or not _is_local_url(self.base_url)):
+        if not self.api_key and (not base_url or not _is_local_url(base_url)):
             missing.append(f"{prefix}API_KEY")
         if missing:
             raise ConfigurationError(
@@ -281,6 +360,161 @@ class ModelConfig:
             "model_version": self.model_version,
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
+        }
+
+
+@dataclass
+class RerankConfig:
+    """Optional retrieval rerank stage configuration (disabled by default).
+
+    Credentials are never included in :meth:`describe` or ``repr``.  Failure
+    policy is fail-closed: when rerank is enabled and the reranker call fails,
+    retrieval returns a safe error instead of silently falling back to the
+    un-reranked order.
+    """
+
+    enabled: bool = False
+    provider: str = DEFAULT_RERANK_PROVIDER
+    base_url: str | None = None
+    api_key: str | None = field(default=None, repr=False)
+    model: str | None = None
+    top_n: int | None = None
+    timeout_seconds: float = 60.0
+    return_documents: bool = True
+    failure_mode: str = "fail_closed"
+
+    @property
+    def effective_base_url(self) -> str | None:
+        if self.base_url:
+            return self.base_url
+        if normalize_rerank_provider(self.provider) == "siliconflow":
+            return SILICONFLOW_DEFAULT_BASE_URL
+        return None
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] | None = None) -> "RerankConfig":
+        env = os.environ if env is None else env
+        provider = normalize_rerank_provider(
+            _get(env, "QA_RERANK_PROVIDER", "OKW_RERANK_PROVIDER", "RERANK_PROVIDER")
+        )
+        base_url = _get(env, "QA_RERANK_BASE_URL", "OKW_RERANK_BASE_URL", "RERANK_BASE_URL")
+        if provider == "siliconflow" and not base_url:
+            base_url = SILICONFLOW_DEFAULT_BASE_URL
+        api_key = _get(
+            env,
+            "QA_RERANK_API_KEY",
+            "OKW_RERANK_API_KEY",
+            "RERANK_API_KEY",
+            *_EMBEDDING_KEY_ALIASES,
+        )
+        timeout = _get_float(
+            env,
+            "QA_RERANK_TIMEOUT_SECONDS",
+            "QA_RERANK_TIMEOUT",
+            "OKW_RERANK_TIMEOUT",
+            "OKW_RERANK_TIMEOUT_SECONDS",
+            "RERANK_TIMEOUT",
+            "RERANK_TIMEOUT_SECONDS",
+            default=60.0,
+        )
+        return cls(
+            enabled=_get_bool(
+                env, "QA_RERANK_ENABLED", "OKW_RERANK_ENABLED", "RERANK_ENABLED", default=False
+            ),
+            provider=provider,
+            base_url=base_url,
+            api_key=api_key,
+            model=_get(env, "QA_RERANK_MODEL", "OKW_RERANK_MODEL", "RERANK_MODEL"),
+            top_n=_get_optional_positive_int(
+                env, "QA_RERANK_TOP_N", "OKW_RERANK_TOP_N", "RERANK_TOP_N"
+            ),
+            timeout_seconds=timeout,
+            return_documents=_get_bool(
+                env,
+                "QA_RERANK_RETURN_DOCUMENTS",
+                "OKW_RERANK_RETURN_DOCUMENTS",
+                "RERANK_RETURN_DOCUMENTS",
+                default=True,
+            ),
+            failure_mode=str(
+                _get(
+                    env,
+                    "QA_RERANK_FAILURE_MODE",
+                    "OKW_RERANK_FAILURE_MODE",
+                    "RERANK_FAILURE_MODE",
+                    default="fail_closed",
+                )
+            ).strip().lower(),
+        )
+
+    @classmethod
+    def from_settings(cls, settings: Any) -> "RerankConfig":
+        """Build from backend ``Settings`` (env aliases already resolved)."""
+        enabled = bool(getattr(settings, "rerank_enabled", False))
+        provider = normalize_rerank_provider(getattr(settings, "rerank_provider", None))
+        base_url = getattr(settings, "rerank_base_url", None)
+        if provider == "siliconflow" and not base_url:
+            base_url = SILICONFLOW_DEFAULT_BASE_URL
+        api_key = getattr(settings, "rerank_api_key_value", None) or getattr(
+            settings, "embedding_api_key_value", None
+        )
+        failure_mode = str(getattr(settings, "rerank_failure_mode", "fail_closed") or "").strip().lower()
+        return cls(
+            enabled=enabled,
+            provider=provider,
+            base_url=base_url,
+            api_key=api_key,
+            model=getattr(settings, "rerank_model", None),
+            top_n=getattr(settings, "rerank_top_n", None),
+            timeout_seconds=float(getattr(settings, "rerank_timeout", 60.0) or 60.0),
+            return_documents=bool(getattr(settings, "rerank_return_documents", True)),
+            failure_mode=failure_mode or "fail_closed",
+        )
+
+    def validate(self) -> None:
+        if not self.enabled:
+            return
+        provider = normalize_rerank_provider(self.provider)
+        if provider != "siliconflow":
+            raise ConfigurationError(
+                f"Unsupported rerank provider {self.provider!r}; use 'siliconflow'."
+            )
+        base_url = self.effective_base_url
+        missing: list[str] = []
+        if not base_url:
+            missing.append("QA_RERANK_BASE_URL (or OKW_RERANK_BASE_URL)")
+        if not self.model:
+            missing.append("QA_RERANK_MODEL (or OKW_RERANK_MODEL)")
+        if self.top_n is not None and int(self.top_n) <= 0:
+            missing.append("QA_RERANK_TOP_N must be a positive integer")
+        if float(self.timeout_seconds) <= 0:
+            missing.append("QA_RERANK_TIMEOUT_SECONDS must be a positive number")
+        if not self.api_key and base_url and not _is_local_url(base_url):
+            missing.append(
+                "QA_RERANK_API_KEY (or OKW_RERANK_API_KEY / OKW_EMBEDDING_API_KEY)"
+            )
+        if missing:
+            raise ConfigurationError(
+                f"Missing required rerank configuration: {', '.join(missing)}. "
+                "Set these environment variables or leave QA_RERANK_ENABLED/OKW_RERANK_ENABLED off."
+            )
+        if str(self.failure_mode or "").strip().lower() not in SUPPORTED_RERANK_FAILURE_MODES:
+            raise ConfigurationError(
+                f"Unsupported rerank failure mode {self.failure_mode!r}; "
+                "only 'fail_closed' is supported."
+            )
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "enabled": bool(self.enabled),
+            "provider": normalize_rerank_provider(self.provider),
+            "base_url": self.effective_base_url,
+            "model": self.model,
+            "top_n": self.top_n,
+            "timeout_seconds": self.timeout_seconds,
+            "return_documents": bool(self.return_documents),
+            "failure_mode": str(self.failure_mode or "").strip().lower(),
+            "api_key_configured": bool(self.api_key),
         }
 
 
@@ -330,6 +564,7 @@ class QAConfig:
     llm: ModelConfig = field(default_factory=ModelConfig)
     embedding: ModelConfig = field(default_factory=ModelConfig)
     retrieval: RetrievalConfig = field(default_factory=RetrievalConfig)
+    rerank: RerankConfig = field(default_factory=RerankConfig)
     prompt_version: str = DEFAULT_PROMPT_VERSION
     baseline_prompt_version: str = DEFAULT_BASELINE_PROMPT_VERSION
 
@@ -343,6 +578,7 @@ class QAConfig:
             llm=ModelConfig.from_env(env, prefix="QA_LLM_"),
             embedding=embedding,
             retrieval=RetrievalConfig.from_env(env),
+            rerank=RerankConfig.from_env(env),
             prompt_version=_get(env, "QA_PROMPT_VERSION", default=DEFAULT_PROMPT_VERSION)
             or DEFAULT_PROMPT_VERSION,
             baseline_prompt_version=_get(

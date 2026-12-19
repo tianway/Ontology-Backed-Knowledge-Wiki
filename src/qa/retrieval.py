@@ -10,7 +10,7 @@ from datetime import date
 from typing import Any, Iterable, Literal
 
 from .backend import SharedBackendAdapter, _as_dict, _first, normalize_chunk, normalize_validity
-from .config import ConfigurationError, RetrievalConfig
+from .config import ConfigurationError, RerankConfig, RetrievalConfig, normalize_rerank_provider
 from .grounding import (
     QueryAnchor,
     RequiredProvision,
@@ -30,6 +30,7 @@ from .grounding import (
     uncovered_requirements,
 )
 from .llm import EmbeddingClient
+from .rerank import RerankError, Reranker, build_reranker
 from .models import (
     ConflictInfo,
     Evidence,
@@ -264,6 +265,61 @@ def _apply_fused_score(ev: Evidence, fused_score: float) -> None:
         ev.score = fused_score
 
 
+def _apply_rerank_metadata(
+    ev: Evidence,
+    rerank_meta: dict[str, Any] | None,
+    *,
+    provider: str | None,
+    model: str | None,
+) -> None:
+    """Attach non-secret rerank provenance to evidence metadata."""
+    if not rerank_meta:
+        return
+    ev.metadata["rerank_score"] = rerank_meta.get("relevance_score")
+    ev.metadata["rerank_rank"] = rerank_meta.get("reranked_rank")
+    ev.metadata["rerank_original_rank"] = rerank_meta.get("original_rank")
+    if provider:
+        ev.metadata["rerank_provider"] = provider
+    if model:
+        ev.metadata["rerank_model"] = model
+
+
+def _normalize_rerank_items(
+    items: Any, candidate_count: int, top_n: int
+) -> list[tuple[int, float]]:
+    """Validate reranker output and return ``(candidate_index, score)`` pairs."""
+    if not isinstance(items, (list, tuple)):
+        raise RerankError("Reranker returned an invalid result list")
+    if not items:
+        raise RerankError(
+            "Reranker returned no results for a non-empty candidate list"
+        )
+    seen: set[int] = set()
+    ordered: list[tuple[int, float]] = []
+    for item in items:
+        if isinstance(item, dict):
+            index = item.get("index")
+            score_raw = item.get("relevance_score")
+        else:
+            index = getattr(item, "index", None)
+            score_raw = getattr(item, "relevance_score", None)
+        if isinstance(index, bool) or not isinstance(index, int):
+            raise RerankError("Reranker result index must be an integer")
+        if index < 0 or index >= candidate_count:
+            raise RerankError(f"Reranker result index {index} is out of range")
+        if index in seen:
+            raise RerankError(f"Reranker returned duplicate index {index}")
+        seen.add(index)
+        if isinstance(score_raw, bool) or not isinstance(score_raw, (int, float)):
+            raise RerankError("Reranker relevance_score must be a number")
+        score = float(score_raw)
+        if not math.isfinite(score):
+            raise RerankError("Reranker relevance_score must be finite")
+        ordered.append((index, score))
+    ordered.sort(key=lambda pair: (-pair[1], pair[0]))
+    return ordered[: max(1, int(top_n))]
+
+
 def _wiki_context_evidence(chunk: SourceChunkRecord, channel: str) -> Evidence | None:
     """A non-substantive pointer to compiled Wiki context.
 
@@ -492,9 +548,24 @@ def _filter_evidence_validity(
 class WikiRetriever:
     """Implements Wiki-as-SSOT retrieval: concept pages, graph, hybrid fallback."""
 
-    def __init__(self, backend: Any, config: RetrievalConfig | None = None) -> None:
+    def __init__(
+        self,
+        backend: Any,
+        config: RetrievalConfig | None = None,
+        *,
+        reranker: Reranker | None = None,
+        rerank_config: RerankConfig | None = None,
+    ) -> None:
         self.backend = backend if isinstance(backend, SharedBackendAdapter) else SharedBackendAdapter(backend)
         self.config = config or RetrievalConfig()
+        self.rerank_config = rerank_config or RerankConfig()
+        if not self.rerank_config.enabled:
+            # Default off: an injected reranker is ignored unless explicitly enabled.
+            self.reranker: Reranker | None = None
+        elif reranker is not None:
+            self.reranker = reranker
+        else:
+            self.reranker = build_reranker(self.rerank_config)
 
     # -- channel implementations -----------------------------------------
     def _concept_pages(
@@ -656,6 +727,7 @@ class WikiRetriever:
         plan: QueryPlan,
         top_k: int,
         resolver: "_SourceEvidenceResolver | None" = None,
+        trace: RetrievalTrace | None = None,
     ) -> tuple[list[Evidence], list[SourceChunkRecord]]:
         wiki_chunks = self.backend.search_wiki_chunks(plan.question, top_k=top_k)
         source_chunks = self.backend.search_source_chunks(
@@ -669,7 +741,29 @@ class WikiRetriever:
                 key = f"{channel}:{chunk.chunk_id}"
                 scores[key] = scores.get(key, 0.0) + 1.0 / (60 + rank)
                 chunk_map[key] = (chunk, channel)
-        ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)[:top_k]
+        fused_ranked = sorted(scores.items(), key=lambda item: item[1], reverse=True)
+        rerank_meta_by_key: dict[str, dict[str, Any]] = {}
+        rerank_provider: str | None = None
+        rerank_model: str | None = None
+        if self.reranker is None:
+            ranked = fused_ranked[:top_k]
+        else:
+            ranked = self._rerank_hybrid_candidates(
+                plan, top_k, fused_ranked, chunk_map, trace
+            )
+            rerank_info = self.reranker.info or {}
+            rerank_provider = str(
+                rerank_info.get("provider")
+                or normalize_rerank_provider(self.rerank_config.provider)
+            )
+            rerank_model = str(rerank_info.get("model") or self.rerank_config.model or "")
+            rerank_record = (
+                trace.retrieval_params.get("rerank") if trace is not None else None
+            )
+            if isinstance(rerank_record, dict):
+                for entry in rerank_record.get("scores") or []:
+                    key = f"{entry.get('channel')}:{entry.get('chunk_id')}"
+                    rerank_meta_by_key[key] = entry
         evidence: list[Evidence] = []
         selected_chunks: list[SourceChunkRecord] = []
         pending_extra: list[Evidence] = []
@@ -677,6 +771,7 @@ class WikiRetriever:
         for key, fused_score in ranked:
             chunk, channel = chunk_map[key]
             selected_chunks.append(chunk)
+            rerank_meta = rerank_meta_by_key.get(key)
             if channel == "wiki_hybrid":
                 # Wiki chunks are retrieval context only.  They never become
                 # source excerpts themselves; resolve them to raw source chunks
@@ -689,17 +784,29 @@ class WikiRetriever:
                     first, rest = resolved[0], resolved[1:]
                     for ev in (first,):
                         _apply_fused_score(ev, fused_score)
+                        _apply_rerank_metadata(
+                            ev, rerank_meta, provider=rerank_provider, model=rerank_model
+                        )
                         evidence.append(ev)
                     for ev in rest:
                         _apply_fused_score(ev, fused_score)
+                        _apply_rerank_metadata(
+                            ev, rerank_meta, provider=rerank_provider, model=rerank_model
+                        )
                         pending_extra.append(ev)
                 context = _wiki_context_evidence(chunk, channel)
                 if context is not None:
                     _apply_fused_score(context, fused_score)
+                    _apply_rerank_metadata(
+                        context, rerank_meta, provider=rerank_provider, model=rerank_model
+                    )
                     pending_context.append(context)
                 continue
             ev = _evidence_from_chunk(chunk, channel)
             _apply_fused_score(ev, fused_score)
+            _apply_rerank_metadata(
+                ev, rerank_meta, provider=rerank_provider, model=rerank_model
+            )
             evidence.append(ev)
         evidence.extend(pending_extra)
         # Non-substantive Wiki context items stay in the prompt after the
@@ -707,6 +814,107 @@ class WikiRetriever:
         # masquerading as original source text.
         evidence.extend(pending_context)
         return evidence, selected_chunks
+
+    def _rerank_hybrid_candidates(
+        self,
+        plan: QueryPlan,
+        top_k: int,
+        fused_ranked: list[tuple[str, float]],
+        chunk_map: dict[str, tuple[SourceChunkRecord, str]],
+        trace: RetrievalTrace | None,
+    ) -> list[tuple[str, float]]:
+        """Rerank fused wiki/hybrid candidates; fail closed on rerank errors."""
+        assert self.reranker is not None
+        info = self.reranker.info or {}
+        provider = str(
+            info.get("provider") or normalize_rerank_provider(self.rerank_config.provider)
+        )
+        model = str(info.get("model") or self.rerank_config.model or "")
+        configured_top_n = self.rerank_config.top_n
+        requested_top_n = int(configured_top_n) if configured_top_n else max(1, int(top_k))
+        effective_top_n = (
+            min(requested_top_n, len(fused_ranked)) if fused_ranked else 0
+        )
+        record: dict[str, Any] = {
+            "enabled": True,
+            "stage": "wiki_hybrid",
+            "provider": provider,
+            "model": model,
+            "top_n": effective_top_n,
+            "candidate_count": len(fused_ranked),
+            "failure_mode": str(self.rerank_config.failure_mode or "").strip().lower(),
+        }
+        if not fused_ranked:
+            record.update(
+                {
+                    "applied": False,
+                    "status": "empty_candidates",
+                    "returned_count": 0,
+                    "scores": [],
+                }
+            )
+            if trace is not None:
+                trace.retrieval_params["rerank"] = record
+            return []
+
+        def _fail(message: str, exc: RerankError) -> None:
+            record.update(
+                {
+                    "applied": False,
+                    "status": "error",
+                    "error": message,
+                    "returned_count": 0,
+                    "scores": [],
+                }
+            )
+            if trace is not None:
+                trace.retrieval_params["rerank"] = record
+            setattr(exc, "retrieval_trace", trace)
+            raise exc
+
+        documents = [chunk_map[key][0].text or "" for key, _ in fused_ranked]
+        try:
+            items = self.reranker.rerank(
+                plan.question, documents, top_n=effective_top_n
+            )
+            ordered = _normalize_rerank_items(items, len(fused_ranked), effective_top_n)
+        except RerankError as exc:
+            message = str(exc)
+            if self.rerank_config.api_key:
+                message = message.replace(self.rerank_config.api_key, "***")
+            _fail(message, RerankError(message))
+            raise  # pragma: no cover - _fail always raises
+
+        scores_payload: list[dict[str, Any]] = []
+        reranked: list[tuple[str, float]] = []
+        for reranked_rank, (candidate_index, relevance_score) in enumerate(
+            ordered, start=1
+        ):
+            key, fused_score = fused_ranked[candidate_index]
+            chunk, channel = chunk_map[key]
+            reranked.append((key, fused_score))
+            scores_payload.append(
+                {
+                    "candidate_index": candidate_index,
+                    "original_rank": candidate_index + 1,
+                    "reranked_rank": reranked_rank,
+                    "relevance_score": relevance_score,
+                    "chunk_id": chunk.chunk_id,
+                    "source_id": chunk.source_id,
+                    "channel": channel,
+                }
+            )
+        record.update(
+            {
+                "applied": True,
+                "status": "ok",
+                "returned_count": len(reranked),
+                "scores": scores_payload,
+            }
+        )
+        if trace is not None:
+            trace.retrieval_params["rerank"] = record
+        return reranked
 
     # -- main entry ------------------------------------------------------
     def retrieve(self, request: QueryRequest, *, today: date | None = None) -> RetrievalBundle:
@@ -841,7 +1049,7 @@ class WikiRetriever:
 
         if need_hybrid:
             trace.channels_attempted.append("hybrid")
-            h_evidence, h_chunks = self._hybrid(plan, top_k, resolver=resolver)
+            h_evidence, h_chunks = self._hybrid(plan, top_k, resolver=resolver, trace=trace)
             evidence.extend(h_evidence)
             trace.hybrid_hits = len(h_chunks)
             if h_chunks:
@@ -870,7 +1078,7 @@ class WikiRetriever:
                 break
             hybrid_retried = True
             trace.channels_attempted.append("hybrid")
-            h_evidence, h_chunks = self._hybrid(plan, top_k, resolver=resolver)
+            h_evidence, h_chunks = self._hybrid(plan, top_k, resolver=resolver, trace=trace)
             trace.hybrid_hits += len(h_chunks)
             if not h_chunks:
                 break

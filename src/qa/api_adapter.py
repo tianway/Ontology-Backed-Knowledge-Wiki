@@ -145,6 +145,21 @@ def answer_to_api_payload(
     latency_ms = None
     if answer.model is not None:
         latency_ms = answer.model.extra.get("latency_ms")
+    retrieval_trace: dict[str, Any] = {
+        "strategy": "+".join(answer.retrieval.channels_used) or "none",
+        "wiki_pages_used": wiki_pages_used,
+        "graph_hops": answer.retrieval.query_plan.get("graph_hops")
+        or answer.retrieval.retrieval_params.get("graph_hops"),
+        "chunk_count": len(answer.retrieval.retrieved_evidence),
+        "latency_ms": latency_ms,
+        "channels_attempted": answer.retrieval.channels_attempted,
+        "filtered_out": answer.retrieval.filtered_out,
+    }
+    rerank_trace = answer.retrieval.retrieval_params.get("rerank")
+    if rerank_trace is not None:
+        # Present only when the optional rerank stage ran or was attempted;
+        # contains provider/model/top_n/scores and never credentials.
+        retrieval_trace["rerank"] = rerank_trace
     return {
         "question": answer.question,
         "mode": mode_value,
@@ -165,16 +180,7 @@ def answer_to_api_payload(
         "conflicts": conflicts_payload,
         "claims": claims_payload,
         "case_analysis": case_analysis_payload,
-        "retrieval_trace": {
-            "strategy": "+".join(answer.retrieval.channels_used) or "none",
-            "wiki_pages_used": wiki_pages_used,
-            "graph_hops": answer.retrieval.query_plan.get("graph_hops")
-            or answer.retrieval.retrieval_params.get("graph_hops"),
-            "chunk_count": len(answer.retrieval.retrieved_evidence),
-            "latency_ms": latency_ms,
-            "channels_attempted": answer.retrieval.channels_attempted,
-            "filtered_out": answer.retrieval.filtered_out,
-        },
+        "retrieval_trace": retrieval_trace,
         "index_metadata": answer.index_metadata,
         "model": answer.model.model_dump(mode="json") if answer.model else None,
         "prompt_version": answer.prompt_version,

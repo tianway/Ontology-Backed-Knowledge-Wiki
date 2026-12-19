@@ -25,11 +25,18 @@ from .models import (
     ModelInfo,
     QueryOptions,
     QueryRequest,
+    RetrievalTrace,
     UncertaintyNotice,
     utcnow,
 )
 from .prompts import build_answer_messages
-from .retrieval import RetrievalBundle, VectorRAGRetriever, WikiRetriever
+from .rerank import RerankError
+from .retrieval import (
+    RetrievalBundle,
+    VectorRAGRetriever,
+    WikiRetriever,
+    plan_query,
+)
 from .user_role import normalize_user_role
 
 CASE_SECTIONS = (
@@ -376,7 +383,52 @@ class BaseQAEngine:
         # Per-request presentation role resolved by the trusted caller; it is
         # never stored on the engine, so concurrent requests cannot leak roles.
         request_role = normalize_user_role(user_role)
-        bundle = self._retrieve(request, today=today)
+        try:
+            bundle = self._retrieve(request, today=today)
+        except RerankError as exc:
+            # Fail closed: when reranking is enabled and the rerank call fails,
+            # do not silently answer from un-reranked order and do not call the
+            # generation model.  Return a safe error answer with the sanitized
+            # rerank failure recorded in the retrieval trace.
+            plan = plan_query(request, today=today)
+            trace = getattr(exc, "retrieval_trace", None)
+            if not isinstance(trace, RetrievalTrace):
+                trace = RetrievalTrace(
+                    query_plan=plan.as_dict(),
+                    retrieval_params={
+                        "rerank": {
+                            "enabled": True,
+                            "applied": False,
+                            "status": "error",
+                            "error": str(exc),
+                        }
+                    },
+                )
+            index_metadata = self._index_metadata()
+            index_metadata.setdefault("approach", self.approach)
+            return Answer(
+                question=request.question,
+                approach=self.approach,  # type: ignore[arg-type]
+                status="error",
+                summary="The answer could not be generated because retrieval reranking failed.",
+                notices=[
+                    UncertaintyNotice(
+                        kind="evidence_gap",
+                        message=(
+                            "Retrieval reranking failed; no answer was generated from "
+                            "un-reranked results."
+                        ),
+                    )
+                ],
+                query_date=plan.query_date,
+                historical_query=plan.historical,
+                legal_version_mode="historical" if plan.historical else "current",
+                index_metadata=index_metadata,
+                model=self._model_info(),
+                prompt_version=self.prompt_version,
+                retrieval=trace,
+                error=str(exc),
+            )
         plan = bundle.plan
         index_metadata = self._index_metadata()
         index_metadata.setdefault("approach", self.approach)
@@ -865,9 +917,21 @@ class WikiQAEngine(BaseQAEngine):
     prompt_version = "qa-wiki-v1"
     approach_label = "wiki_ssot (compiled Wiki pages + graph + hybrid fallback)"
 
-    def __init__(self, backend: Any, llm: GenerationClient, config: QAConfig | None = None) -> None:
+    def __init__(
+        self,
+        backend: Any,
+        llm: GenerationClient,
+        config: QAConfig | None = None,
+        *,
+        reranker: Any = None,
+    ) -> None:
         super().__init__(backend, llm, config)
-        self.retriever = WikiRetriever(self.adapter, self.config.retrieval)
+        self.retriever = WikiRetriever(
+            self.adapter,
+            self.config.retrieval,
+            reranker=reranker,
+            rerank_config=self.config.rerank,
+        )
         self.prompt_version = self.config.prompt_version
 
     def _retrieve(self, request: QueryRequest, *, today: date | None) -> RetrievalBundle:
