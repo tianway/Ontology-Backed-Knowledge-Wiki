@@ -678,14 +678,12 @@ describe("本体驱动知识 Wiki 界面", () => {
     );
 
     const allExamples = EXAMPLE_QUESTIONS.map((example) => example.question).join("\n");
-    expect(allExamples).toMatch(/听证/);
-    expect(allExamples).toMatch(/几日|5日/);
+    expect(allExamples).toMatch(/处罚/);
     expect(allExamples).toMatch(/公开/);
     // 已实测验证的版本对比题放在首位，旧的“查封、扣押”示例题不得回归
     expect(EXAMPLE_QUESTIONS[0].tag).toBe("版本对比");
-    expect(EXAMPLE_QUESTIONS[0].question).toContain("3日内提出听证");
-    expect(EXAMPLE_QUESTIONS[0].question).toContain("5日");
-    expect(EXAMPLE_QUESTIONS[0].focus).toMatch(/Wiki 串起现行五日、旧版三日及版本变化/);
+    expect(EXAMPLE_QUESTIONS[0].question).toContain("违法行为过了两年没发现");
+    expect(EXAMPLE_QUESTIONS[0].focus).toMatch(/Wiki 与向量基线均能对照旧版两年期限和现行法的五年例外/);
     expect(EXAMPLE_QUESTIONS[1].question).toMatch(/内容可以区分处理.*诉讼中又要提交什么证据/);
     expect(EXAMPLE_QUESTIONS[1].focus).toMatch(/Wiki 覆盖可区分处理和诉讼举证/);
     expect(allExamples).not.toMatch(/查封|扣押/);
@@ -833,13 +831,13 @@ describe("本体驱动知识 Wiki 界面", () => {
   it("对比总览并排展示结果状态、关键要点、依据来源、检索路径与差异要点", async () => {
     const compareAnswer = normalizeAnswerResponse({
       question:
-        "整理培训材料时翻出一张旧告知书，上面印着“3日内提出听证”；新样张改成了“5日”。现在该按哪版讲？",
+        "我在改培训课件，旧版写的是“违法行为过了两年没发现就不再处罚”。新版要跟现行法对照着讲，这一页该怎么改才准确？",
       mode: "wiki",
       approach: "wiki_ssot",
       status: "answered",
       validity_notice: "current_effective",
       answer:
-        "应按现行五日规定讲；旧三日规定属于已被取代的版本。应注明五日从行政机关告知后计算。",
+        "旧版两年期限已被修改取代，现行法规定了两年基本期限以及特定情形下的五年期限。",
       claims: [
         {
           claim_id: "C1",
