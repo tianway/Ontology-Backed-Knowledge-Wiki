@@ -1,0 +1,444 @@
+[
+  {
+    "chunk_id": "chk_7c08ad3797bd",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 0,
+    "text": "陕西测绘地理信息局行政规范性文件\n陕西省测绘地理信息局关于印发《陕西省测绘地理信息行业\n信用管理办法》的通知\n陕测发〔2021〕2 号\n各设区市、杨凌示范区自然资源主管部门，局机关有关处室：\n《陕西省测绘地理信息行业信用管理办法》已经省局2020\n年12 月18 日常务会议审定通过，现予以印发，请遵照执行。\n陕西省测绘地理信息局\n2021 年1 月18 日\n（规范性文件：94-17（2021）1）\n- 1 -\nX陕西测绘地理信息局发布\n陕西测绘地理信息局行政规范性文件\n陕西省测绘地理信息行业信用管理办法",
+    "location": {
+      "page": 1,
+      "page_end": 2,
+      "paragraph": 1,
+      "paragraph_end": 14,
+      "char_start": 0,
+      "char_end": 267
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b55aa82968e8",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 1,
+    "text": "第一条  为了规范测绘地理信息行业信用体系建设和管理，\n促进测绘单位诚信自律，维护公平有序市场环境，保障测绘地理\n信息产业健康发展，根据《中华人民共和国测绘法》《测绘地理\n信息行业信用管理办法》等法律法规，制定本办法。",
+    "location": {
+      "page": 2,
+      "paragraph": 15,
+      "paragraph_end": 18,
+      "provision_number": "第一条",
+      "char_start": 269,
+      "char_end": 381
+    },
+    "provision_number": "第一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a10ba0341015",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 2,
+    "text": "第二条  本省测绘地理信息行业信用信息的征集、发布和管\n理等，适用本办法。",
+    "location": {
+      "page": 2,
+      "paragraph": 19,
+      "paragraph_end": 20,
+      "provision_number": "第二条",
+      "char_start": 383,
+      "char_end": 421
+    },
+    "provision_number": "第二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0f54ff38a6b0",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 3,
+    "text": "第三条  陕西省测绘地理信息局（以下简称“省局”）负责\n全省测绘地理信息行业信用信息的发布、更改、增加、删除等管\n理工作。\n县级以上测绘地理信息主管部门负责本行政区域内测绘地\n理信息行业信用信息的征集工作。",
+    "location": {
+      "page": 2,
+      "paragraph": 21,
+      "paragraph_end": 25,
+      "provision_number": "第三条",
+      "char_start": 423,
+      "char_end": 530
+    },
+    "provision_number": "第三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b40d1d508c44",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 4,
+    "text": "第四条  测绘地理信息行业信用信息包括基本信息、良好信\n息和不良信息。\n基本信息是指测绘单位的名称、资质条件、年度报告公示等\n基本情况信息。\n良好信息是指测绘单位受到表彰、取得荣誉、科技创新、社\n会贡献等信息。\n不良信息是指测绘单位违反测绘地理信息相关法律法规和\n政策规定产生失信行为的信息。",
+    "location": {
+      "page": 2,
+      "paragraph": 26,
+      "paragraph_end": 33,
+      "provision_number": "第四条",
+      "char_start": 532,
+      "char_end": 685
+    },
+    "provision_number": "第四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e954543a7276",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 5,
+    "text": "第五条  测绘地理信息行业信用信息通过测绘地理信息行\n- 2 -\nX陕西测绘地理信息局发布\n陕西测绘地理信息局行政规范性文件\n业信用管理平台和省信用管理平台公开发布。",
+    "location": {
+      "page": 2,
+      "page_end": 3,
+      "paragraph": 34,
+      "paragraph_end": 38,
+      "provision_number": "第五条",
+      "char_start": 687,
+      "char_end": 774
+    },
+    "provision_number": "第五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_dde22f6b1c3a",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 6,
+    "text": "第六条  测绘地理信息行业信用信息通过以下途径征集：\n（一）执法检查；\n（二）各级测绘地理信息主管部门收集；\n（三）单位或者个人提供（含举报）；\n（四）政府有关部门公开；\n（五）其他有关合法途径。",
+    "location": {
+      "page": 3,
+      "paragraph": 39,
+      "paragraph_end": 44,
+      "provision_number": "第六条",
+      "char_start": 776,
+      "char_end": 879
+    },
+    "provision_number": "第六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0df201091308",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 7,
+    "text": "第七条  县级以上测绘地理信息主管部门应当对所征集的\n信用信息的准确性和合法性进行审查。信用信息应通过测绘地理\n信息行业信用管理平台逐级报送，并上传真实有效证明文件。",
+    "location": {
+      "page": 3,
+      "paragraph": 45,
+      "paragraph_end": 47,
+      "provision_number": "第七条",
+      "char_start": 881,
+      "char_end": 966
+    },
+    "provision_number": "第七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_489b4ad28991",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 8,
+    "text": "第八条  信用信息提供方应当保证所提供信息的时效性、准\n确性、合法性和完整性，不得提供虚假信息。",
+    "location": {
+      "page": 3,
+      "paragraph": 48,
+      "paragraph_end": 49,
+      "provision_number": "第八条",
+      "char_start": 968,
+      "char_end": 1017
+    },
+    "provision_number": "第八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_26782b784370",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 9,
+    "text": "第九条  测绘地理信息行业信用信息发布即生效。基本信息\n和良好信息在单位存续期间长期公开。不良信息的公布期限按照\n有关规定执行。",
+    "location": {
+      "page": 3,
+      "paragraph": 50,
+      "paragraph_end": 52,
+      "provision_number": "第九条",
+      "char_start": 1019,
+      "char_end": 1085
+    },
+    "provision_number": "第九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_825211061415",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 10,
+    "text": "第十条  信用信息管理实行黑名单管理制度。测绘单位或涉\n密测绘成果使用单位存在以下行为应当列入测绘地理信息行业\n信用管理黑名单：\n（一）被各级测绘地理信息行政管理部门做出行政处罚或被\n依法追究刑事责任的；\n（二）测绘地理信息“双随机 一公开”检查被判定不合格，\n并在限期整改后依然不合格的；\n- 3 -\nX陕西测绘地理信息局发布\n陕西测绘地理信息局行政规范性文件\n（三）测绘成果质量监督检查被判定为批不合格的；\n（四）对涉密测绘成果使用单位例行保密检查被判定为不合\n格，并在限期整改后依然不合格的；\n（五）在行政许可申请过程中弄虚作假、伪造申请材料的；\n（六）无正当理由拒绝测绘地理信息主管部门监督检查的；\n（七）其他测绘活动中具有违法行为的。",
+    "location": {
+      "page": 3,
+      "page_end": 4,
+      "paragraph": 53,
+      "paragraph_end": 68,
+      "provision_number": "第十条",
+      "char_start": 1087,
+      "char_end": 1424
+    },
+    "provision_number": "第十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_72da1fb5063c",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 11,
+    "text": "第十一条  公民、法人或者其他组织均可通过测绘地理信息\n行业信用管理平台和省信用管理平台查询信用信息。\n测绘单位或涉密测绘成果使用单位可以通过测绘地理信息\n行业信用管理平台或省信用管理平台获取本单位的信用报告。",
+    "location": {
+      "page": 4,
+      "paragraph": 69,
+      "paragraph_end": 72,
+      "provision_number": "第十一条",
+      "char_start": 1426,
+      "char_end": 1534
+    },
+    "provision_number": "第十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a0b267e90cba",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 12,
+    "text": "第十二条  省局法规与行业管理处负责信用信息的审查发\n布工作。审查通过的信用信息在测绘地理信息行业信用管理平台\n和省信用管理平台发布。",
+    "location": {
+      "page": 4,
+      "paragraph": 73,
+      "paragraph_end": 75,
+      "provision_number": "第十二条",
+      "char_start": 1536,
+      "char_end": 1605
+    },
+    "provision_number": "第十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2d085ff2187e",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 13,
+    "text": "第十三条  省局各职能部门需要发布的信用信息，应当经法\n规与行业管理处合法性审查后，报职能部门分管局领导批准，由\n法规与行业管理处统一发布。",
+    "location": {
+      "page": 4,
+      "paragraph": 76,
+      "paragraph_end": 78,
+      "provision_number": "第十三条",
+      "char_start": 1607,
+      "char_end": 1679
+    },
+    "provision_number": "第十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f5fc0cf499f6",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 14,
+    "text": "第十四条  对信用信息存在异议的，应当向省局提交书面异\n议申请，提供相关证明材料，并对材料的真实性负责。\n异议处理期间，应当暂停发布该信用信息。",
+    "location": {
+      "page": 4,
+      "paragraph": 79,
+      "paragraph_end": 81,
+      "provision_number": "第十四条",
+      "char_start": 1681,
+      "char_end": 1755
+    },
+    "provision_number": "第十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_bbfb04f1fc99",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 15,
+    "text": "第十五条  收到异议申请之日起二十日内，省局职能部门应\n当对异议信息进行核实，经核实确需更正的，应及时更正并书面\n- 4 -\nX陕西测绘地理信息局发布\n陕西测绘地理信息局行政规范性文件\n告知异议申请人；经核实异议信息无需更正的，应及时告知异议\n申请人。",
+    "location": {
+      "page": 4,
+      "page_end": 5,
+      "paragraph": 82,
+      "paragraph_end": 88,
+      "provision_number": "第十五条",
+      "char_start": 1757,
+      "char_end": 1889
+    },
+    "provision_number": "第十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_78eb778226ad",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 16,
+    "text": "第十六条  对没有任何不良信用信息记录，且有多项良好信\n用信息记录的测绘单位可采取公开表扬等相关激励措施。",
+    "location": {
+      "page": 5,
+      "paragraph": 89,
+      "paragraph_end": 90,
+      "provision_number": "第十六条",
+      "char_start": 1891,
+      "char_end": 1945
+    },
+    "provision_number": "第十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b8ac657bad1f",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 17,
+    "text": "第十七条  县级以上测绘地理信息主管部门应当将列入黑\n名单的测绘单位或涉密测绘成果使用单位作为重点监督检查对\n象，按照国家和我省有关规定加强监管。",
+    "location": {
+      "page": 5,
+      "paragraph": 91,
+      "paragraph_end": 93,
+      "provision_number": "第十七条",
+      "char_start": 1947,
+      "char_end": 2022
+    },
+    "provision_number": "第十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e0dd589cad1a",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 18,
+    "text": "第十八条  测绘单位或涉密测绘成果使用单位认为其合法\n权益在信用管理工作中受到侵害的，可以向省局投诉，省局应当\n在三十日30 内做出答复。",
+    "location": {
+      "page": 5,
+      "paragraph": 94,
+      "paragraph_end": 96,
+      "provision_number": "第十八条",
+      "char_start": 2024,
+      "char_end": 2095
+    },
+    "provision_number": "第十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2c0641203cb3",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 19,
+    "text": "第十九条 测绘地理信息主管部门工作人员在信用管理中滥\n用职权、玩忽职守、徇私舞弊，或者泄露国家秘密、商业秘密和\n个人隐私的，依法予以相应处理；构成犯罪的，依法追究刑事责\n任。",
+    "location": {
+      "page": 5,
+      "paragraph": 97,
+      "paragraph_end": 100,
+      "provision_number": "第十九条",
+      "char_start": 2097,
+      "char_end": 2187
+    },
+    "provision_number": "第十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2f6005ef9838",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 20,
+    "text": "第二十条 本办法由省局负责解释。",
+    "location": {
+      "page": 5,
+      "paragraph": 101,
+      "provision_number": "第二十条",
+      "char_start": 2189,
+      "char_end": 2205
+    },
+    "provision_number": "第二十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_bce605dd24ab",
+    "source_id": "src_532b34ed570c",
+    "ordinal": 21,
+    "text": "第二十一条 本办法自2021 年3 月1 日起施行。\n- 5 -\nX陕西测绘地理信息局发布",
+    "location": {
+      "page": 5,
+      "paragraph": 102,
+      "paragraph_end": 104,
+      "provision_number": "第二十一条",
+      "char_start": 2207,
+      "char_end": 2254
+    },
+    "provision_number": "第二十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  }
+]

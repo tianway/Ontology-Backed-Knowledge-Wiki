@@ -1,0 +1,1027 @@
+[
+  {
+    "chunk_id": "chk_9c7a80d0422a",
+    "source_id": "src_7de388f50707",
+    "ordinal": 0,
+    "text": "行政法规制定程序条例\n（2001年11月16日中华人民共和国国务院令第321号公布　根据2017年12月22日《国务院关于修改〈行政法规制定程序条例〉的决定》修订　2026年5月15日中华人民共和国国务院令第838号第二次修订）\n第一章　总　　则",
+    "location": {
+      "paragraph": 1,
+      "paragraph_end": 3,
+      "char_start": 0,
+      "char_end": 125
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_bfdb8ee916c8",
+    "source_id": "src_7de388f50707",
+    "ordinal": 1,
+    "text": "第一条　为了规范行政法规制定程序，保证行政法规质量，根据宪法、立法法和国务院组织法的有关规定，制定本条例。",
+    "location": {
+      "paragraph": 4,
+      "provision_number": "第一条",
+      "char_start": 127,
+      "char_end": 180
+    },
+    "provision_number": "第一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_c3cf7bc1e133",
+    "source_id": "src_7de388f50707",
+    "ordinal": 2,
+    "text": "第二条　行政法规的立项、起草、审查、决定、公布、解释，适用本条例。",
+    "location": {
+      "paragraph": 5,
+      "provision_number": "第二条",
+      "char_start": 182,
+      "char_end": 215
+    },
+    "provision_number": "第二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_30c013453cb5",
+    "source_id": "src_7de388f50707",
+    "ordinal": 3,
+    "text": "第三条　制定行政法规，应当坚持中国共产党的领导，贯彻落实党的路线方针政策和决策部署。\n制定行政法规，应当符合宪法和法律的规定，遵循立法法确定的指导思想和原则。",
+    "location": {
+      "paragraph": 6,
+      "paragraph_end": 7,
+      "provision_number": "第三条",
+      "char_start": 217,
+      "char_end": 297
+    },
+    "provision_number": "第三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_dc315323cfce",
+    "source_id": "src_7de388f50707",
+    "ordinal": 4,
+    "text": "第四条　制定政治方面法律的配套行政法规，应当按照有关规定及时报告党中央。\n制定经济、文化、社会、生态文明等方面重大体制和重大政策调整的重要行政法规，应当将行政法规草案或者行政法规草案涉及的重大问题按照有关规定及时报告党中央。",
+    "location": {
+      "paragraph": 8,
+      "paragraph_end": 9,
+      "provision_number": "第四条",
+      "char_start": 299,
+      "char_end": 412
+    },
+    "provision_number": "第四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0d3e7debd5e8",
+    "source_id": "src_7de388f50707",
+    "ordinal": 5,
+    "text": "第五条　制定行政法规，应当完整准确全面贯彻新发展理念，统筹发展和安全，注重立法与改革、发展、稳定相协同，注重保障和促进社会公平正义，优化法治化营商环境，服务高质量发展和高水平对外开放，建设法治政府，推进国家治理体系和治理能力现代化。",
+    "location": {
+      "paragraph": 10,
+      "provision_number": "第五条",
+      "char_start": 414,
+      "char_end": 530
+    },
+    "provision_number": "第五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_72407f1e5f00",
+    "source_id": "src_7de388f50707",
+    "ordinal": 6,
+    "text": "第六条　制定行政法规，应当坚持科学立法、民主立法、依法立法，增强立法的系统性、整体性、协同性、时效性。",
+    "location": {
+      "paragraph": 11,
+      "provision_number": "第六条",
+      "char_start": 532,
+      "char_end": 583
+    },
+    "provision_number": "第六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_dd61c789b007",
+    "source_id": "src_7de388f50707",
+    "ordinal": 7,
+    "text": "第七条　制定行政法规，应当适应改革需要，引导、推动、规范、保障相关改革。",
+    "location": {
+      "paragraph": 12,
+      "provision_number": "第七条",
+      "char_start": 585,
+      "char_end": 621
+    },
+    "provision_number": "第七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_9bc1c1b0e9a0",
+    "source_id": "src_7de388f50707",
+    "ordinal": 8,
+    "text": "第八条　对党和国家工作大局急需、人民群众迫切期盼，调整范围单一、有关方面没有较大争议的行政法规，应当快速响应，优化工作方式，加快相关立法工作。",
+    "location": {
+      "paragraph": 13,
+      "provision_number": "第八条",
+      "char_start": 623,
+      "char_end": 694
+    },
+    "provision_number": "第八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_abf9ec17d07e",
+    "source_id": "src_7de388f50707",
+    "ordinal": 9,
+    "text": "第九条　行政法规应当备而不繁，逻辑严密，条文明确、具体，用语准确、简洁，具有可操作性。",
+    "location": {
+      "paragraph": 14,
+      "provision_number": "第九条",
+      "char_start": 696,
+      "char_end": 739
+    },
+    "provision_number": "第九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_362e0454633a",
+    "source_id": "src_7de388f50707",
+    "ordinal": 10,
+    "text": "第二章　立　　项",
+    "location": {
+      "paragraph": 15,
+      "char_start": 741,
+      "char_end": 749
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1be3902d4335",
+    "source_id": "src_7de388f50707",
+    "ordinal": 11,
+    "text": "第十条　国务院于每年年初编制本年度的立法工作计划。\n国务院法治部门根据国家总体工作部署，拟订国务院年度立法工作计划，报党中央、国务院批准后向社会公布。",
+    "location": {
+      "paragraph": 16,
+      "paragraph_end": 17,
+      "provision_number": "第十条",
+      "char_start": 751,
+      "char_end": 827
+    },
+    "provision_number": "第十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_60de6194ec04",
+    "source_id": "src_7de388f50707",
+    "ordinal": 12,
+    "text": "第十一条　国务院有关部门认为需要制定行政法规的，应当于国务院编制年度立法工作计划前，向国务院报请立项。\n国务院有关部门应当贯彻落实党中央、国务院决策部署，报送实践所需、立法时机成熟的立项申请。\n国务院法治部门应当向社会公开征集行政法规制定项目建议。",
+    "location": {
+      "paragraph": 18,
+      "paragraph_end": 20,
+      "provision_number": "第十一条",
+      "char_start": 829,
+      "char_end": 955
+    },
+    "provision_number": "第十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b2fcb60a6f57",
+    "source_id": "src_7de388f50707",
+    "ordinal": 13,
+    "text": "第十二条　国务院有关部门报送行政法规立项申请，应当说明依据的党的路线方针政策和决策部署、立法项目的必要性和可行性、所要解决的主要问题、拟确立的主要制度及预期实施效果、有关风险评估及防范应对措施、已开展的工作情况等。",
+    "location": {
+      "paragraph": 21,
+      "provision_number": "第十二条",
+      "char_start": 957,
+      "char_end": 1064
+    },
+    "provision_number": "第十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_510784cafdee",
+    "source_id": "src_7de388f50707",
+    "ordinal": 14,
+    "text": "第十三条　国务院法治部门拟订国务院年度立法工作计划时，应当结合立法项目的成熟程度、紧迫程度，突出重点领域、新兴领域、涉外领域，统筹兼顾，加强评估论证。\n列入国务院年度立法工作计划的行政法规项目应当符合下列要求：\n（一）贯彻落实党的路线方针政策和决策部署，适应改革、发展、稳定的需要；\n（二）有关的改革实践经验基本成熟，立法时机成熟；\n（三）所要解决的问题属于国务院职权范围并需要国务院制定行政法规的事项，全国人民代表大会及其常务委员会授权国务院制定行政法规的事项，或者为执行法律的规定需要制定行政法规的事项；\n（四）拟列入当年完成审查的立法项目的，还应当已经向国务院报送行政法规草案送审稿（以下简称送审稿），且有关方面对送审稿规定的主要制度没有较大争议。",
+    "location": {
+      "paragraph": 22,
+      "paragraph_end": 27,
+      "provision_number": "第十三条",
+      "char_start": 1066,
+      "char_end": 1398
+    },
+    "provision_number": "第十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b45b28f1aa5d",
+    "source_id": "src_7de388f50707",
+    "ordinal": 15,
+    "text": "第十四条　承担起草任务的国务院有关部门应当严格贯彻执行立法工作计划，抓紧工作，按照要求向国务院报送送审稿；报送国务院前，应当送国务院法治部门进行前置评估。国务院法治部门应当提出前置评估意见。起草部门应当认真研究处理，并在报送国务院的材料中对前置评估意见研究处理情况作出说明。\n国务院法治部门应当及时跟踪了解国务院各部门落实国务院年度立法工作计划的情况，加强组织协调和督促指导，统筹推进立法工作计划落实。\n国务院年度立法工作计划在执行中可以根据实际情况予以调整。",
+    "location": {
+      "paragraph": 28,
+      "paragraph_end": 30,
+      "provision_number": "第十四条",
+      "char_start": 1400,
+      "char_end": 1632
+    },
+    "provision_number": "第十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d49c55b893a1",
+    "source_id": "src_7de388f50707",
+    "ordinal": 16,
+    "text": "第十五条　国务院有关部门起草的拟报请国务院批准印发的文件涉及立法项目的，应当征求国务院法治部门意见。",
+    "location": {
+      "paragraph": 31,
+      "provision_number": "第十五条",
+      "char_start": 1634,
+      "char_end": 1684
+    },
+    "provision_number": "第十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6c353cb8c119",
+    "source_id": "src_7de388f50707",
+    "ordinal": 17,
+    "text": "第三章　起　　草",
+    "location": {
+      "paragraph": 32,
+      "char_start": 1686,
+      "char_end": 1694
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2b14edb0618f",
+    "source_id": "src_7de388f50707",
+    "ordinal": 18,
+    "text": "第十六条　行政法规由国务院组织起草。国务院年度立法工作计划确定行政法规由国务院的一个部门或者几个部门具体负责起草工作，也可以确定由国务院法治部门起草或者组织起草。",
+    "location": {
+      "paragraph": 33,
+      "provision_number": "第十六条",
+      "char_start": 1696,
+      "char_end": 1777
+    },
+    "provision_number": "第十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e0a4f5539cf6",
+    "source_id": "src_7de388f50707",
+    "ordinal": 19,
+    "text": "第十七条　起草行政法规，应当符合本条例第三条至第七条的规定，并符合下列要求：\n（一）弘扬社会主义核心价值观，铸牢中华民族共同体意识；\n（二）体现全面深化改革精神，科学规范行政行为，保障政府履行经济调节、市场监管、社会管理、公共服务、生态环境保护等职能；\n（三）符合优化协同高效的原则，相同或者相近的职能规定由一个行政机关承担，简化行政管理手续；\n（四）切实保障公民、法人和其他组织的合法权益，在规定其应当履行的义务的同时，应当规定其相应的权利和保障权利实现的途径；\n（五）体现行政机关的职权与责任相统一的原则，在赋予有关行政机关必要的职权的同时，应当规定其行使职权的条件、程序和应承担的责任；\n（六）坚持问题导向，遵循经济社会发展规律。",
+    "location": {
+      "paragraph": 34,
+      "paragraph_end": 40,
+      "provision_number": "第十七条",
+      "char_start": 1779,
+      "char_end": 2103
+    },
+    "provision_number": "第十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_60c6a300762a",
+    "source_id": "src_7de388f50707",
+    "ordinal": 20,
+    "text": "第十八条　起草行政法规，应当坚持和发展全过程人民民主，拓展人民群众有序参与立法途径。起草部门应当通过多种方式深入调查研究，总结实践经验，广泛听取有关机关、组织和公民的意见。起草与经营主体生产经营活动密切相关的行政法规，应当听取有关企业和行业协会商会的意见。听取意见可以采取召开座谈会、论证会、听证会等多种形式。\n起草行政法规，涉及人民群众普遍关注的热点难点问题和经济社会发展遇到的突出矛盾，减损公民、法人和其他组织权利或者增加其义务，对人民群众有重要影响等重大利益调整事项的，应当进行论证咨询。\n起草行政法规，起草部门应当将行政法规草案及其说明等向社会公布，征求意见；但是，涉及国家安全，或者遇有紧急情形等，经国务院决定不公布的除外。向社会公布征求意见的期限一般不少于30日。\n起草专业性较强的行政法规，起草部门可以吸收相关领域的专家参与起草工作，或者委托有关专家、教学科研单位、社会组织起草。",
+    "location": {
+      "paragraph": 41,
+      "paragraph_end": 44,
+      "provision_number": "第十八条",
+      "char_start": 2105,
+      "char_end": 2505
+    },
+    "provision_number": "第十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_7211557d6a93",
+    "source_id": "src_7de388f50707",
+    "ordinal": 21,
+    "text": "第十九条　起草行政法规，起草部门应当就涉及其他部门的职责或者与其他部门关系紧密的规定，与有关部门充分协商，涉及部门职责分工、行政许可、财政支持、税收优惠政策的，应当征得机构编制、财政、税务等相关部门同意。\n起草部门应当加强立法时机、立法预期实施效果等的评估，并与宏观政策取向保持一致，注重为基层减负。",
+    "location": {
+      "paragraph": 45,
+      "paragraph_end": 46,
+      "provision_number": "第十九条",
+      "char_start": 2507,
+      "char_end": 2658
+    },
+    "provision_number": "第十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_801ddae20a18",
+    "source_id": "src_7de388f50707",
+    "ordinal": 22,
+    "text": "第二十条　起草行政法规，起草部门应当对涉及有关管理体制、政策等需要国务院决策的重大问题提出解决方案，报国务院决定。",
+    "location": {
+      "paragraph": 47,
+      "provision_number": "第二十条",
+      "char_start": 2660,
+      "char_end": 2717
+    },
+    "provision_number": "第二十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_dbd9cf15c2c1",
+    "source_id": "src_7de388f50707",
+    "ordinal": 23,
+    "text": "第二十一条　起草部门向国务院报送的送审稿，应当由起草部门主要负责人签发。\n起草行政法规，涉及几个部门共同职责需要共同起草的，应当共同起草，达成一致意见后联合报送送审稿。几个部门共同起草的送审稿，应当由该几个部门主要负责人共同签发。",
+    "location": {
+      "paragraph": 48,
+      "paragraph_end": 49,
+      "provision_number": "第二十一条",
+      "char_start": 2719,
+      "char_end": 2835
+    },
+    "provision_number": "第二十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f6243e307ce5",
+    "source_id": "src_7de388f50707",
+    "ordinal": 24,
+    "text": "第二十二条　起草部门将送审稿报送国务院审查时，应当一并报送送审稿的说明和有关材料。修改行政法规的，还应当报送修改前后的对照文本。\n送审稿的说明应当包括以下内容：立法的必要性、可行性，主要思路，确立的主要制度；征求有关机关、组织和公民意见的情况，各方面对送审稿主要问题的不同意见及其协调处理情况；拟设定、取消或者调整行政许可、行政强制措施的情况；风险评估及防范应对措施等。\n有关材料主要包括：依据的党的路线方针政策和决策部署；所规范领域的实际情况和相关数据，实践中存在的主要问题，与有关行政法规协调和衔接情况；拟设定、取消或者调整行政许可、行政强制措施的论证材料；有关评估报告；调研报告、考察报告、国内外的有关立法资料等。",
+    "location": {
+      "paragraph": 50,
+      "paragraph_end": 52,
+      "provision_number": "第二十二条",
+      "char_start": 2837,
+      "char_end": 3149
+    },
+    "provision_number": "第二十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_791504571f9e",
+    "source_id": "src_7de388f50707",
+    "ordinal": 25,
+    "text": "第四章　审　　查",
+    "location": {
+      "paragraph": 53,
+      "char_start": 3151,
+      "char_end": 3159
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2e5d5a1f4101",
+    "source_id": "src_7de388f50707",
+    "ordinal": 26,
+    "text": "第二十三条　报送国务院的送审稿，由国务院法治部门负责审查。国务院法治部门应当完善政府立法审查制度，提高审查质效。\n国务院法治部门主要从以下方面对送审稿进行审查：\n（一）是否严格贯彻落实党的路线方针政策和决策部署，是否符合宪法和法律的规定，是否遵循立法法确定的指导思想和原则；\n（二）是否符合本条例第十七条的要求；\n（三）是否与有关行政法规协调、衔接；\n（四）是否正确处理有关机关、组织和公民对送审稿主要问题的意见；\n（五）其他需要审查的内容。",
+    "location": {
+      "paragraph": 54,
+      "paragraph_end": 60,
+      "provision_number": "第二十三条",
+      "char_start": 3161,
+      "char_end": 3388
+    },
+    "provision_number": "第二十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0db9b7515767",
+    "source_id": "src_7de388f50707",
+    "ordinal": 27,
+    "text": "第二十四条　送审稿有下列情形之一的，国务院法治部门可以缓办或者退回，并书面告知起草部门：\n（一）制定行政法规的基本条件尚不成熟或者发生重大变化的；\n（二）有关部门对送审稿规定的主要制度存在较大争议的；\n（三）起草部门未就涉及部门职责分工、行政许可、财政支持、税收优惠政策的规定征得机构编制、财政、税务等相关部门同意的；\n（四）未按照本条例有关规定公开征求意见的；\n（五）报送送审稿等材料不符合本条例第十四条、第二十条至第二十二条规定的。",
+    "location": {
+      "paragraph": 61,
+      "paragraph_end": 66,
+      "provision_number": "第二十四条",
+      "char_start": 3390,
+      "char_end": 3613
+    },
+    "provision_number": "第二十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e7ea9da5ab32",
+    "source_id": "src_7de388f50707",
+    "ordinal": 28,
+    "text": "第二十五条　国务院法治部门应当将送审稿或者送审稿涉及的主要问题发送国务院有关部门、地方人民政府、有关组织和专家等各方面征求意见。国务院有关部门、地方人民政府应当在规定期限内反馈书面意见，并加盖本单位或者本单位办公厅（室）印章。国务院法治部门认为送审稿中涉及合宪性问题的，应当征求全国人民代表大会常务委员会有关工作机构意见。\n国务院法治部门可以将送审稿或者修改稿及其说明等向社会公布，征求意见。向社会公布征求意见的期限一般不少于30日。",
+    "location": {
+      "paragraph": 67,
+      "paragraph_end": 68,
+      "provision_number": "第二十五条",
+      "char_start": 3615,
+      "char_end": 3833
+    },
+    "provision_number": "第二十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5c94e49ab1ac",
+    "source_id": "src_7de388f50707",
+    "ordinal": 29,
+    "text": "第二十六条　国务院法治部门应当就送审稿涉及的主要问题，深入基层进行实地调查研究，听取基层有关机关、组织和公民的意见。",
+    "location": {
+      "paragraph": 69,
+      "provision_number": "第二十六条",
+      "char_start": 3835,
+      "char_end": 3893
+    },
+    "provision_number": "第二十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_efe3275d344b",
+    "source_id": "src_7de388f50707",
+    "ordinal": 30,
+    "text": "第二十七条　送审稿涉及重大利益调整的，国务院法治部门应当进行论证咨询，广泛听取有关方面的意见。论证咨询可以采取座谈会、论证会、听证会、委托研究等多种形式。\n送审稿涉及重大利益调整或者存在重大意见分歧，对公民、法人或者其他组织的权利义务有较大影响，人民群众普遍关注的，国务院法治部门可以举行听证会，听取有关机关、组织和公民的意见。",
+    "location": {
+      "paragraph": 70,
+      "paragraph_end": 71,
+      "provision_number": "第二十七条",
+      "char_start": 3895,
+      "char_end": 4060
+    },
+    "provision_number": "第二十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b27994dcddf7",
+    "source_id": "src_7de388f50707",
+    "ordinal": 31,
+    "text": "第二十八条　国务院有关部门对送审稿涉及的主要制度、政策、管理体制、权限分工等有不同意见的，国务院法治部门应当进行协调，力求达成一致意见。对有较大争议的重要立法事项，国务院法治部门可以委托有关专家、教学科研单位、社会组织进行评估。\n经过充分协调不能达成一致意见的，国务院法治部门、起草部门应当将争议的主要问题、有关部门的意见以及国务院法治部门的意见及时报国务院领导协调，或者报国务院决定。",
+    "location": {
+      "paragraph": 72,
+      "paragraph_end": 73,
+      "provision_number": "第二十八条",
+      "char_start": 4062,
+      "char_end": 4256
+    },
+    "provision_number": "第二十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_abc8c407ea60",
+    "source_id": "src_7de388f50707",
+    "ordinal": 32,
+    "text": "第二十九条　国务院法治部门应当认真研究各方面的意见，与起草部门协商后，对送审稿进行修改，形成行政法规草案和对草案的说明。",
+    "location": {
+      "paragraph": 74,
+      "provision_number": "第二十九条",
+      "char_start": 4258,
+      "char_end": 4318
+    },
+    "provision_number": "第二十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_dcffb20466c2",
+    "source_id": "src_7de388f50707",
+    "ordinal": 33,
+    "text": "第三十条　行政法规草案由国务院法治部门主要负责人提出提请国务院常务会议审议的建议；对调整范围单一、各方面意见一致或者依据法律制定的配套行政法规草案，可以采取传批方式，由国务院法治部门直接提请国务院审批。",
+    "location": {
+      "paragraph": 75,
+      "provision_number": "第三十条",
+      "char_start": 4320,
+      "char_end": 4421
+    },
+    "provision_number": "第三十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_12de37760435",
+    "source_id": "src_7de388f50707",
+    "ordinal": 34,
+    "text": "第五章　决定与公布",
+    "location": {
+      "paragraph": 76,
+      "char_start": 4423,
+      "char_end": 4432
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fb9225063a1d",
+    "source_id": "src_7de388f50707",
+    "ordinal": 35,
+    "text": "第三十一条　行政法规草案由国务院常务会议审议，或者由国务院审批。\n国务院常务会议审议行政法规草案时，由国务院法治部门或者起草部门作说明。",
+    "location": {
+      "paragraph": 77,
+      "paragraph_end": 78,
+      "provision_number": "第三十一条",
+      "char_start": 4434,
+      "char_end": 4503
+    },
+    "provision_number": "第三十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_09202983f3a6",
+    "source_id": "src_7de388f50707",
+    "ordinal": 36,
+    "text": "第三十二条　国务院法治部门应当根据国务院对行政法规草案的审议意见，对行政法规草案进行修改，形成草案修改稿，报请总理签署国务院令公布施行。\n签署公布行政法规的国务院令载明该行政法规的施行日期。",
+    "location": {
+      "paragraph": 79,
+      "paragraph_end": 80,
+      "provision_number": "第三十二条",
+      "char_start": 4505,
+      "char_end": 4601
+    },
+    "provision_number": "第三十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_12516b3e7a4c",
+    "source_id": "src_7de388f50707",
+    "ordinal": 37,
+    "text": "第三十三条　行政法规签署公布后，及时在国务院公报和中国政府法制信息网以及在全国范围内发行的报纸上刊载。国务院法治部门应当及时汇编出版行政法规的国家正式版本，并纳入国家行政法规库。\n在国务院公报上刊登的行政法规文本为标准文本。",
+    "location": {
+      "paragraph": 81,
+      "paragraph_end": 82,
+      "provision_number": "第三十三条",
+      "char_start": 4603,
+      "char_end": 4716
+    },
+    "provision_number": "第三十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f78a1cace3d1",
+    "source_id": "src_7de388f50707",
+    "ordinal": 38,
+    "text": "第三十四条　行政法规应当自公布之日起30日后施行；但是，涉及国家安全、外汇汇率、货币政策的确定以及公布后不立即施行将有碍行政法规施行的，可以自公布之日起施行。",
+    "location": {
+      "paragraph": 83,
+      "provision_number": "第三十四条",
+      "char_start": 4718,
+      "char_end": 4797
+    },
+    "provision_number": "第三十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b77e6e384fa0",
+    "source_id": "src_7de388f50707",
+    "ordinal": 39,
+    "text": "第三十五条　行政法规在公布后的30日内由国务院办公厅报全国人民代表大会常务委员会备案。",
+    "location": {
+      "paragraph": 84,
+      "provision_number": "第三十五条",
+      "char_start": 4799,
+      "char_end": 4842
+    },
+    "provision_number": "第三十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a961f78e92a9",
+    "source_id": "src_7de388f50707",
+    "ordinal": 40,
+    "text": "第六章　行政法规解释",
+    "location": {
+      "paragraph": 85,
+      "char_start": 4844,
+      "char_end": 4854
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0f26eae82a55",
+    "source_id": "src_7de388f50707",
+    "ordinal": 41,
+    "text": "第三十六条　行政法规有下列情形之一的，由国务院解释：\n（一）行政法规的规定需要进一步明确具体含义的；\n（二）行政法规制定后出现新的情况，需要明确适用行政法规依据的。\n国务院法治部门研究拟订行政法规解释草案，报国务院同意后，由国务院公布或者由国务院授权国务院有关部门公布。\n行政法规的解释与行政法规具有同等效力。",
+    "location": {
+      "paragraph": 86,
+      "paragraph_end": 90,
+      "provision_number": "第三十六条",
+      "char_start": 4856,
+      "char_end": 5015
+    },
+    "provision_number": "第三十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_537a08e30144",
+    "source_id": "src_7de388f50707",
+    "ordinal": 42,
+    "text": "第三十七条　国务院各部门和省、自治区、直辖市人民政府可以向国务院提出行政法规解释要求。",
+    "location": {
+      "paragraph": 91,
+      "provision_number": "第三十七条",
+      "char_start": 5017,
+      "char_end": 5060
+    },
+    "provision_number": "第三十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_7a89e689a8fb",
+    "source_id": "src_7de388f50707",
+    "ordinal": 43,
+    "text": "第三十八条　对属于行政工作中具体应用行政法规的问题，省、自治区、直辖市人民政府法治部门以及国务院有关部门法治机构请求国务院法治部门解释的，国务院法治部门可以研究答复；其中涉及重大问题的，由国务院法治部门提出意见，报国务院同意后答复。",
+    "location": {
+      "paragraph": 92,
+      "provision_number": "第三十八条",
+      "char_start": 5062,
+      "char_end": 5178
+    },
+    "provision_number": "第三十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4ef0e1e1ba28",
+    "source_id": "src_7de388f50707",
+    "ordinal": 44,
+    "text": "第七章　其他规定",
+    "location": {
+      "paragraph": 93,
+      "char_start": 5180,
+      "char_end": 5188
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_258ecdc219ff",
+    "source_id": "src_7de388f50707",
+    "ordinal": 45,
+    "text": "第三十九条　行政法规的名称一般称“条例”，也可以称“规定”、“办法”等。国务院根据全国人民代表大会及其常务委员会的授权决定制定的行政法规，称“暂行条例”或者“暂行规定”。\n国务院各部门和地方人民政府制定的规章不得称“条例”。",
+    "location": {
+      "paragraph": 94,
+      "paragraph_end": 95,
+      "provision_number": "第三十九条",
+      "char_start": 5190,
+      "char_end": 5303
+    },
+    "provision_number": "第三十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_03598bfbde2d",
+    "source_id": "src_7de388f50707",
+    "ordinal": 46,
+    "text": "第四十条　行政法规根据内容需要，可以分章、节、条、款、项、目。章、节、条的序号用中文数字依次表述，款不编序号，项的序号用中文数字加括号依次表述，目的序号用阿拉伯数字依次表述。",
+    "location": {
+      "paragraph": 96,
+      "provision_number": "第四十条",
+      "char_start": 5305,
+      "char_end": 5392
+    },
+    "provision_number": "第四十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_46280b84c11f",
+    "source_id": "src_7de388f50707",
+    "ordinal": 47,
+    "text": "第四十一条　行政法规明确要求对专门事项作出配套的具体规定的，国务院有关部门应当自行政法规施行之日起1年内作出规定；行政法规对配套的具体规定制定期限另有规定的，从其规定。国务院有关部门未能在期限内作出配套的具体规定的，应当向国务院说明情况。",
+    "location": {
+      "paragraph": 97,
+      "provision_number": "第四十一条",
+      "char_start": 5394,
+      "char_end": 5513
+    },
+    "provision_number": "第四十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fd8ffb1f2d1e",
+    "source_id": "src_7de388f50707",
+    "ordinal": 48,
+    "text": "第四十二条　国务院可以根据经济社会发展、全面深化改革需要，就行政管理等领域的特定事项，决定授权在规定期限和范围内暂时调整或者暂时停止适用行政法规的部分规定。\n国务院有关部门应当会同相关地方人民政府对行政法规暂时调整或者暂时停止适用情况及时进行评估论证。对实践证明可行、需要修改有关行政法规的，按立法程序办理；对实践证明不宜调整、需要恢复施行行政法规有关规定的，由国务院有关部门报请国务院决定。",
+    "location": {
+      "paragraph": 98,
+      "paragraph_end": 99,
+      "provision_number": "第四十二条",
+      "char_start": 5515,
+      "char_end": 5712
+    },
+    "provision_number": "第四十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_00e0add87757",
+    "source_id": "src_7de388f50707",
+    "ordinal": 49,
+    "text": "第四十三条　国务院法治部门应当根据全面深化改革、经济社会发展需要以及上位法规定，报国务院同意后及时组织开展行政法规清理工作。国务院有关部门可以根据工作需要，向国务院法治部门提出行政法规清理建议。\n对不适应全面深化改革和经济社会发展要求、不符合上位法规定的行政法规，应当及时修改或者废止。",
+    "location": {
+      "paragraph": 100,
+      "paragraph_end": 101,
+      "provision_number": "第四十三条",
+      "char_start": 5714,
+      "char_end": 5858
+    },
+    "provision_number": "第四十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a1f50f0d9da4",
+    "source_id": "src_7de388f50707",
+    "ordinal": 50,
+    "text": "第四十四条　国务院法治部门或者国务院有关部门可以组织对有关行政法规或者行政法规中的有关规定进行立法后评估，并把评估结果作为修改、废止有关行政法规的重要参考。",
+    "location": {
+      "paragraph": 102,
+      "provision_number": "第四十四条",
+      "char_start": 5860,
+      "char_end": 5938
+    },
+    "provision_number": "第四十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_33cf11bfcbb5",
+    "source_id": "src_7de388f50707",
+    "ordinal": 51,
+    "text": "第四十五条　行政法规的修改、废止程序适用本条例的有关规定。\n行政法规修改的，应当公布新的行政法规文本。\n行政法规废止的，除由法律、其他行政法规规定废止该行政法规的以外，由总理签署国务院令予以公布。",
+    "location": {
+      "paragraph": 103,
+      "paragraph_end": 105,
+      "provision_number": "第四十五条",
+      "char_start": 5940,
+      "char_end": 6040
+    },
+    "provision_number": "第四十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_af1a711885a9",
+    "source_id": "src_7de388f50707",
+    "ordinal": 52,
+    "text": "第四十六条　行政法规的外文正式译本和民族语言文本，由国务院法治部门审定。",
+    "location": {
+      "paragraph": 106,
+      "provision_number": "第四十六条",
+      "char_start": 6042,
+      "char_end": 6078
+    },
+    "provision_number": "第四十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6bf50f21d7f7",
+    "source_id": "src_7de388f50707",
+    "ordinal": 53,
+    "text": "第四十七条　拟订国务院提请全国人民代表大会或者全国人民代表大会常务委员会审议的法律草案，参照本条例的有关规定办理。",
+    "location": {
+      "paragraph": 107,
+      "provision_number": "第四十七条",
+      "char_start": 6080,
+      "char_end": 6137
+    },
+    "provision_number": "第四十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5cdf9b9e0139",
+    "source_id": "src_7de388f50707",
+    "ordinal": 54,
+    "text": "第八章　附　　则",
+    "location": {
+      "paragraph": 108,
+      "char_start": 6139,
+      "char_end": 6147
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_dafa6f4486d4",
+    "source_id": "src_7de388f50707",
+    "ordinal": 55,
+    "text": "第四十八条　本条例自2026年7月1日起施行。",
+    "location": {
+      "paragraph": 109,
+      "provision_number": "第四十八条",
+      "char_start": 6149,
+      "char_end": 6172
+    },
+    "provision_number": "第四十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  }
+]

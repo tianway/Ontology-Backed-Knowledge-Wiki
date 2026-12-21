@@ -1,0 +1,811 @@
+[
+  {
+    "chunk_id": "chk_a66c2e69bbb1",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 0,
+    "text": "陕西省公共信用信息条例\n（2011年11月24日陕西省第十一届人民代表大会常务委员会第二十六次会议通过）\n目　录\n第一章　总则\n第二章　行业信用信息建设\n第三章　信用信息征集\n第四章　信用信息披露和使用\n第五章　异议信息处理\n第六章　法律责任\n第七章　附则\n总　　则",
+    "location": {
+      "paragraph": 1,
+      "paragraph_end": 11,
+      "char_start": 0,
+      "char_end": 143
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4167d2b759a0",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 1,
+    "text": "第一条　〔立法目的〕为了规范公共信用信息的征集、披露和使用活动，建立社会信用体系，实现公共信用信息资源共享，为经济社会发展提供信用信息服务，促进诚信社会建设，根据本省实际，制定本条例。",
+    "location": {
+      "paragraph": 12,
+      "provision_number": "第一条",
+      "char_start": 145,
+      "char_end": 237
+    },
+    "provision_number": "第一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d13ed2b6550f",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 2,
+    "text": "第二条　〔定义〕本条例所称公共信用信息是指行政机关、司法机关以及行使管理公共事务职能的组织（以下简称有关机关和组织），在履行职责过程中形成的反映企业和个人信用状况的数据和资料。",
+    "location": {
+      "paragraph": 13,
+      "provision_number": "第二条",
+      "char_start": 239,
+      "char_end": 327
+    },
+    "provision_number": "第二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_858f9df0753b",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 3,
+    "text": "第三条　〔适用范围〕本条例适用于本省行政区域内公共信用信息的征集、披露、使用和监督管理。",
+    "location": {
+      "paragraph": 14,
+      "provision_number": "第三条",
+      "char_start": 329,
+      "char_end": 373
+    },
+    "provision_number": "第三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_04f0ecbaacea",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 4,
+    "text": "第四条　〔遵循原则〕公共信用信息的征集、披露和使用，应当遵循合法、客观、公正、及时原则，保守国家秘密、商业秘密，保护个人隐私。",
+    "location": {
+      "paragraph": 15,
+      "provision_number": "第四条",
+      "char_start": 375,
+      "char_end": 438
+    },
+    "provision_number": "第四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_741c08b02418",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 5,
+    "text": "第五条　〔政府职责〕省、设区的市人民政府应当编制社会信用体系建设规划，建立联席会议制度，统筹社会信用体系建设，协调解决公共信用信息工作中的重大问题。\n县级人民政府按照社会信用体系建设规划，负责组织实施本行政区域内社会信用体系建设工作，协调公共信用信息的采集、上报、使用等工作。",
+    "location": {
+      "paragraph": 16,
+      "paragraph_end": 17,
+      "provision_number": "第五条",
+      "char_start": 440,
+      "char_end": 579
+    },
+    "provision_number": "第五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_019f3951eadf",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 6,
+    "text": "第六条　〔主管部门及机构〕省人民政府发展和改革行政部门是本省公共信用信息工作主管部门，指导、管理、监督公共信用信息的征集、披露和使用。\n设区的市、县（市、区）人民政府确定的公共信用信息工作主管部门，负责本行政区域内的公共信用信息工作，指导、管理、监督公共信用信息的征集、披露和使用。省、设区的市人民政府应当设立公共信用信息工作机构，在本级公共信用信息工作主管部门的指导监督下，具体承担本行政区域内公共信用信息平台的建设、运行和维护，依法开展公共信用信息的征集、披露、使用及相关工作。",
+    "location": {
+      "paragraph": 18,
+      "paragraph_end": 19,
+      "provision_number": "第六条",
+      "char_start": 581,
+      "char_end": 823
+    },
+    "provision_number": "第六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_bcadcdbdd9f9",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 7,
+    "text": "第七条　〔协同职责〕有关机关和组织按照各自职责协同做好公共信用信息的征集、披露、使用及相关工作。",
+    "location": {
+      "paragraph": 20,
+      "provision_number": "第七条",
+      "char_start": 825,
+      "char_end": 873
+    },
+    "provision_number": "第七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1836e14808a1",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 8,
+    "text": "第八条　〔健全机制〕各级人民政府及其有关部门应当建立守信激励和失信惩戒机制，推进信用评价、信用报告等信用服务的推广应用，提高社会管理和公共服务水平。",
+    "location": {
+      "paragraph": 21,
+      "provision_number": "第八条",
+      "char_start": 875,
+      "char_end": 949
+    },
+    "provision_number": "第八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f71793bfd9e6",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 9,
+    "text": "第二章  行业信用信息建设",
+    "location": {
+      "paragraph": 22,
+      "char_start": 951,
+      "char_end": 964
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_18af691bbd36",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 10,
+    "text": "第九条　〔政府推动〕省、设区的市人民政府应当支持和协调有关机关和组织建立健全本行业、本系统信用信息体系，提供经费保障，推动行业信用建设。",
+    "location": {
+      "paragraph": 23,
+      "provision_number": "第九条",
+      "char_start": 966,
+      "char_end": 1034
+    },
+    "provision_number": "第九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6ae432b51a1d",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 11,
+    "text": "第十条　〔内部责任〕有关机关和组织应当明确本单位信用信息工作的责任部门或者机构，负责采集、整理、保存、加工履行职责过程中形成的公共信用信息。",
+    "location": {
+      "paragraph": 24,
+      "provision_number": "第十条",
+      "char_start": 1036,
+      "char_end": 1106
+    },
+    "provision_number": "第十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d5ebf7b264e7",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 12,
+    "text": "第十一条　〔信息整合〕省、设区的市有关机关和组织应当确定本行业信用信息的目录、指标和内容，利用已有的业务管理信息系统整合行业信用信息；尚未建立业务管理信息系统的，应当根据本单位实际采取建立业务管理信息系统、行业信用数据库或者电子信用档案的方式整合行业信用信息。",
+    "location": {
+      "paragraph": 25,
+      "provision_number": "第十一条",
+      "char_start": 1108,
+      "char_end": 1238
+    },
+    "provision_number": "第十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_33ca1045932d",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 13,
+    "text": "第十二条　〔提供责任〕有关机关和组织应当按照省公共信用信息工作主管部门制定的公共信用信息技术规范，及时准确地提供公共信用信息，并保证实时或者至少每月更新一次，实现公共信用信息共享。",
+    "location": {
+      "paragraph": 26,
+      "provision_number": "第十二条",
+      "char_start": 1240,
+      "char_end": 1330
+    },
+    "provision_number": "第十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_8a108c2d5f43",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 14,
+    "text": "第十三条　〔披露与服务〕有关机关和组织应当建立行业公共信用信息披露制度，依据信用状况实行分类监管，向社会提供公共信用信息服务。",
+    "location": {
+      "paragraph": 27,
+      "provision_number": "第十三条",
+      "char_start": 1332,
+      "char_end": 1395
+    },
+    "provision_number": "第十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_feca66d22b09",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 15,
+    "text": "第十四条　〔司法机关信用信息〕省高级人民法院、省人民检察院根据本条例规定，建立完善业务管理信息系统，制定司法机关公共信用信息征集提供的具体办法，实现公共信用信息共享。\n信用信息征集",
+    "location": {
+      "paragraph": 28,
+      "paragraph_end": 29,
+      "provision_number": "第十四条",
+      "char_start": 1397,
+      "char_end": 1488
+    },
+    "provision_number": "第十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3cc8aebca886",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 16,
+    "text": "第十五条　〔技术规范〕省公共信用信息工作主管部门按照法律、行政法规的要求和国家标准，制定本省公共信用信息技术规范。\n公共信用信息工作机构按照公共信用信息技术规范征集公共信用信息，做好整理、保存、加工等工作。公共信用信息分为基本信息和提示信息。",
+    "location": {
+      "paragraph": 30,
+      "paragraph_end": 31,
+      "provision_number": "第十五条",
+      "char_start": 1490,
+      "char_end": 1612
+    },
+    "provision_number": "第十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_ab8d6e86cd32",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 17,
+    "text": "第十六条　〔企业基本信息〕公共信用信息工作机构征集的企业基本信息由有关行政机关、行使管理公共事务职能的组织依据《企业信用数据项规范》国家标准提供，包括下列信息：\n（一）企业工商登记信息、税务登记信息、组织机构代码登记信息；\n（二）股权结构信息，董事、监事、经理及其他主要经营管理者信息，分支机构信息，进出口信息；\n（三）资产负债信息、损益信息；\n（四）专项许可和资质信息；\n（五）认证认可信息和商标注册信息；\n（六）其他基本信息。",
+    "location": {
+      "paragraph": 32,
+      "paragraph_end": 38,
+      "provision_number": "第十六条",
+      "char_start": 1614,
+      "char_end": 1835
+    },
+    "provision_number": "第十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_c41cf63436b7",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 18,
+    "text": "第十七条　〔企业提示信息〕公共信用信息工作机构征集的企业提示信息由有关机关和组织依据《企业信用数据项规范》国家标准提供，包括下列信息：\n（一）法院生效的判决、裁定、调解和执行信息；\n（二）欠缴税收信息；\n（三）劳动及社会保障保险信息；\n（四）行政事业性收费、政府性基金欠费信息；\n（五）行政处罚信息；\n（六）行政强制信息；\n（七）荣誉信息；\n（八）企业董事、监事、经理及其他主要经营管理者受到刑罚、行业禁入处理的信息；\n（九）其他提示信息。",
+    "location": {
+      "paragraph": 39,
+      "paragraph_end": 48,
+      "provision_number": "第十七条",
+      "char_start": 1837,
+      "char_end": 2066
+    },
+    "provision_number": "第十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_bb6f22d646eb",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 19,
+    "text": "第十八条　〔个人信用信息系统〕公共信用信息工作机构可以从有关机关和组织征集企业主要经营管理者、个体工商户和具有专业执业资格等人员的信用信息，逐步建立健全个人信用信息系统。",
+    "location": {
+      "paragraph": 49,
+      "provision_number": "第十八条",
+      "char_start": 2068,
+      "char_end": 2153
+    },
+    "provision_number": "第十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_582081bbfaec",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 20,
+    "text": "第十九条　〔个人信用信息内容〕公共信用信息工作机构不得征集个人的宗教信仰、基因、指纹、血型、疾病和病史以及法律、行政法规禁止采集的其他个人信息。\n未经本人书面同意，公共信用信息工作机构不得征集个人收入、存款、纳税数额、有价证券、不动产的信息。\n公共信用信息工作机构征集的个人信用信息的具体内容由省人民政府依法确定。",
+    "location": {
+      "paragraph": 50,
+      "paragraph_end": 52,
+      "provision_number": "第十九条",
+      "char_start": 2155,
+      "char_end": 2314
+    },
+    "provision_number": "第十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2c4fe2d97136",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 21,
+    "text": "第二十条　〔信息提供〕有关机关和组织按照下列规定提供公共信用信息：\n（一）县级行政机关向设区的市行政机关提供；\n（二）省、设区的市行政机关、司法机关向本级公共信用信息工作机构提供；\n（三）行使管理公共事务职能的组织向其行政主管部门或者省、设区的市公共信用信息工作机构提供。\n设区的市公共信用信息工作机构应当将征集的公共信用信息，向省公共信用信息工作机构提供，实现全省公共信用信息共享。",
+    "location": {
+      "paragraph": 53,
+      "paragraph_end": 57,
+      "provision_number": "第二十条",
+      "char_start": 2316,
+      "char_end": 2512
+    },
+    "provision_number": "第二十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_517e0ffe33ed",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 22,
+    "text": "第二十一条　〔真实性责任〕有关机关和组织对其提供的公共信用信息的真实性负责。\n公共信用信息由企业或者个人直接申报，且法定条件和程序未要求接受申报的机关和组织对申报信息的实质内容进行核实的，其真实性由企业或者个人负责。\n公共信用信息工作机构不得篡改、虚构公共信用信息。",
+    "location": {
+      "paragraph": 58,
+      "paragraph_end": 60,
+      "provision_number": "第二十一条",
+      "char_start": 2514,
+      "char_end": 2649
+    },
+    "provision_number": "第二十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5ab6aefeb499",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 23,
+    "text": "第二十二条　〔安全性要求〕公共信用信息工作机构、有关机关和组织应当建立健全信用信息安全管理制度，采取必要的技术措施，确保公共信用信息的安全。",
+    "location": {
+      "paragraph": 61,
+      "provision_number": "第二十二条",
+      "char_start": 2651,
+      "char_end": 2721
+    },
+    "provision_number": "第二十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b8d995985d6e",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 24,
+    "text": "第二十三条　〔公共信用信息补充〕公共信用信息工作机构除按照本条例规定从有关机关和组织征集公共信用信息外，还可以按照双方约定，从企业事业单位、社会组织等征集信用信息，作为公共信用信息的补充。企业事业单位、社会组织等对其提供的信用信息的真实性负责。",
+    "location": {
+      "paragraph": 62,
+      "provision_number": "第二十三条",
+      "char_start": 2723,
+      "char_end": 2845
+    },
+    "provision_number": "第二十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_982ec6210c8e",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 25,
+    "text": "第四章　信用信息披露和使用",
+    "location": {
+      "paragraph": 63,
+      "char_start": 2847,
+      "char_end": 2860
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e086a1cc65d5",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 26,
+    "text": "第二十四条　〔披露方式与期限〕企业信用信息通过公开、共享和查询的方式披露。个人信用信息不予公开和共享，只通过查询方式披露。\n企业提示信息中的不良记录披露期限为三年，披露期限自不良行为或者事件终止之日起计算；超过三年的转为档案保存。\n个人提示信息中的不良记录查询期限为五年，自不良行为或者事件终止之日起计算；超过五年的予以删除。",
+    "location": {
+      "paragraph": 64,
+      "paragraph_end": 66,
+      "provision_number": "第二十四条",
+      "char_start": 2862,
+      "char_end": 3027
+    },
+    "provision_number": "第二十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_c1f29df11d33",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 27,
+    "text": "第二十五条〔企业信用信息公开〕公共信用信息工作机构通过信用陕西网站、新闻媒体等方式向社会公开部分企业信用信息，包括下列信息：\n（一）企业工商登记信息中的企业名称、住所、法定代表人姓名、经营范围；\n（二）组织机构代码；\n（三）专项许可和资质信息；\n（四）认证认可信息和商标注册信息；\n（五）逾期未履行法院生效的民事判决、裁定、调解的信息；\n（六）行政处罚、刑罚信息；\n（七）荣誉信息；\n（八）其他应当公开的信息。\n有关机关和组织向社会公开在履行职责过程中形成的企业信用信息，应当遵守前款规定。",
+    "location": {
+      "paragraph": 67,
+      "paragraph_end": 76,
+      "provision_number": "第二十五条",
+      "char_start": 3029,
+      "char_end": 3283
+    },
+    "provision_number": "第二十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5aee1acc273a",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 28,
+    "text": "第二十六条　〔企业信用信息共享〕有关机关和组织通过公共信用信息交换平台查询共享企业信用信息，但因履行职责需要查询企业股权结构信息、主要经营管理者信息、资产负债信息、损益信息的，应当经查询单位负责人批准后，按照公共信用信息工作机构规定的程序查询。",
+    "location": {
+      "paragraph": 77,
+      "provision_number": "第二十六条",
+      "char_start": 3285,
+      "char_end": 3407
+    },
+    "provision_number": "第二十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6530be275ba1",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 29,
+    "text": "第二十七条　〔企业信用信息查询〕公民、法人和其他组织可以通过信用陕西网站、电话、手机短信平台等方式，或者在公共信用信息工作机构查询公开的企业信用信息。\n公民、法人和其他组织查询非公开的企业信用信息的，应当经被查询企业书面同意后，在公共信用信息工作机构查询。\n企业查询本企业非公开的信用信息的，应当出具企业书面证明，在公共信用信息工作机构查询。",
+    "location": {
+      "paragraph": 78,
+      "paragraph_end": 80,
+      "provision_number": "第二十七条",
+      "char_start": 3409,
+      "char_end": 3582
+    },
+    "provision_number": "第二十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_aa968978b99c",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 30,
+    "text": "第二十八条　〔个人信用信息查询〕因信贷、赊销、租赁、就业、保险、担保等事项或者其他理由需要查询个人信用信息的，应当经被查询人书面同意后，在公共信用信息工作机构查询。\n个人查询本人信用信息的，应当出具本人有效身份证，在公共信用信息工作机构查询。",
+    "location": {
+      "paragraph": 81,
+      "paragraph_end": 82,
+      "provision_number": "第二十八条",
+      "char_start": 3584,
+      "char_end": 3706
+    },
+    "provision_number": "第二十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1c8fe2ef6ea3",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 31,
+    "text": "第二十九条　〔查询记录〕对需经授权或者批准方可查询的公共信用信息，公共信用信息工作机构应当如实记录查询情况，并自该记录生成之日起保存三年。",
+    "location": {
+      "paragraph": 83,
+      "provision_number": "第二十九条",
+      "char_start": 3708,
+      "char_end": 3777
+    },
+    "provision_number": "第二十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_04f93e9e35f3",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 32,
+    "text": "第三十条　〔保密规定〕公共信用信息工作机构等有关机关和组织及其工作人员不得披露或者泄露涉及国家秘密、商业秘密和个人隐私以及本条例第二十五条规定以外的公共信用信息。\n机关和组织不得披露从公共信用信息工作机构获取的非本单位或者本行业提供共享的企业信用信息。",
+    "location": {
+      "paragraph": 84,
+      "paragraph_end": 85,
+      "provision_number": "第三十条",
+      "char_start": 3779,
+      "char_end": 3906
+    },
+    "provision_number": "第三十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_ec4a06c1e118",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 33,
+    "text": "第三十一条　〔企业信用信息使用〕行政机关、行使管理公共事务职能的组织在日常监督管理以及政府采购、招标投标、项目审批、专项资金安排、政府资金补贴、招商引资等涉及公共利益的领域和重点工作中，应当将企业信用信息作为行政决策的重要依据，推行企业信用评价制度，拓展企业信用评价信息的应用范围，提高社会管理和公共服务水平。",
+    "location": {
+      "paragraph": 86,
+      "provision_number": "第三十一条",
+      "char_start": 3908,
+      "char_end": 4063
+    },
+    "provision_number": "第三十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_23c3251fe641",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 34,
+    "text": "第三十二条　〔限制措施〕行政机关、行使管理公共事务职能的组织对提示信息中有不良记录的企业，视其情节可以采取下列措施：\n（一）作为日常监督检查的重点；\n（二）三年内不授予荣誉称号，已经授予的荣誉称号予以撤销；\n（三）二年内限制或者取消其参加政府采购、政府投资项目资格；\n（四）法律、法规、规章规定的其他措施。\n本条例第十七条第一项、第二项、第三项规定的提示信息中有不良记录的企业，在未履行法定义务之前，行政机关或者司法机关应当采取措施限制该企业及其主要经营管理者以单位资产实施高额消费。\n异议信息处理",
+    "location": {
+      "paragraph": 87,
+      "paragraph_end": 93,
+      "provision_number": "第三十二条",
+      "char_start": 4065,
+      "char_end": 4320
+    },
+    "provision_number": "第三十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_bffdd815db5c",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 35,
+    "text": "第三十三条　〔异议申请〕公民、企业事业单位和社会组织认为公共信用信息工作机构披露的公共信用信息与事实不符，或者依照有关法律、法规规定不得披露的，可以向公共信用信息工作机构提出书面异议申请，并提交证据。",
+    "location": {
+      "paragraph": 94,
+      "provision_number": "第三十三条",
+      "char_start": 4322,
+      "char_end": 4422
+    },
+    "provision_number": "第三十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6158d0df23e6",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 36,
+    "text": "第三十四条　〔异议信息处理〕公共信用信息工作机构收到异议申请后应当在三个工作日内进行核查，因自身原因造成错误的立即更正，并将更正结果在二个工作日内告知申请人。\n对非其自身原因造成的异议信息，公共信用信息工作机构应当通知提供该信息的有关机关和组织核查，有关机关和组织自收到核查通知之日起十五个工作日内回复是否更正的核查结果，公共信用信息工作机构应当在二个工作日内将核查结果告知申请人。",
+    "location": {
+      "paragraph": 95,
+      "paragraph_end": 96,
+      "provision_number": "第三十四条",
+      "char_start": 4424,
+      "char_end": 4616
+    },
+    "provision_number": "第三十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3955ed4cd192",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 37,
+    "text": "第三十五条　〔处置与删除〕公共信用信息工作机构处理异议申请期间，应当暂停披露该异议信息。对无法核实真实性的异议信息，公共信用信息工作机构应当予以删除并记录删除原因。\n法律责任",
+    "location": {
+      "paragraph": 97,
+      "paragraph_end": 98,
+      "provision_number": "第三十五条",
+      "char_start": 4618,
+      "char_end": 4706
+    },
+    "provision_number": "第三十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_86affa46f5a5",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 38,
+    "text": "第三十六条　〔行政机关提供信息责任〕省、设区的市行政机关未按本条例规定向公共信用信息工作机构提供公共信用信息的，由本级公共信用信息主管部门书面催促提供；经催促仍不提供的，由本级人民政府给予通报批评。\n县级行政机关未按本条例规定向上级行政机关提供公共信用信息的，由上级行政机关负责催报，经催报仍不提供的，给予通报批评。",
+    "location": {
+      "paragraph": 99,
+      "paragraph_end": 100,
+      "provision_number": "第三十六条",
+      "char_start": 4708,
+      "char_end": 4867
+    },
+    "provision_number": "第三十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_91022e41dc5f",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 39,
+    "text": "第三十七条　〔公共组织提供信息责任〕行使管理公共事务职能的组织未按本条例规定提供公共信用信息的，由其行政主管机关负责催报，经催报仍不提供的，给予通报批评。",
+    "location": {
+      "paragraph": 101,
+      "provision_number": "第三十七条",
+      "char_start": 4869,
+      "char_end": 4946
+    },
+    "provision_number": "第三十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_cfc1454a9beb",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 40,
+    "text": "第三十八条  〔违法披露责任〕行政机关、行使管理公共事务职能的组织披露公共信用信息时违反本条例规定的，由本级人民政府通报批评；情节严重的，由行政监察部门对直接负责的主管人员和其他直接责任人员给予行政处分。",
+    "location": {
+      "paragraph": 102,
+      "provision_number": "第三十八条",
+      "char_start": 4948,
+      "char_end": 5050
+    },
+    "provision_number": "第三十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_56eec8b49b31",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 41,
+    "text": "第三十九条　〔公职人员责任〕行政机关、公共信用信息工作机构及其他行使管理公共事务职能的组织及其工作人员，在公共信用信息管理工作中有下列情形之一的，由主管部门或者行政监察部门责令改正；情节严重的，对直接负责的主管人员和其他直接责任人员给予行政处分；构成犯罪的，依法追究刑事责任：\n（一）以不正当手段采集公共信用信息的；\n（二）篡改、虚构公共信用信息的；\n（三）违反规定披露或者泄露公共信用信息的；\n（四）未按规定处理和答复异议信息的。\n附　　则",
+    "location": {
+      "paragraph": 103,
+      "paragraph_end": 108,
+      "provision_number": "第三十九条",
+      "char_start": 5052,
+      "char_end": 5278
+    },
+    "provision_number": "第三十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d63f3f49a735",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 42,
+    "text": "第四十条　〔特别适用〕事业单位、社会组织信用信息的征集、披露、使用及其监督管理参照本条例执行。",
+    "location": {
+      "paragraph": 109,
+      "provision_number": "第四十条",
+      "char_start": 5280,
+      "char_end": 5327
+    },
+    "provision_number": "第四十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6cbf496ce071",
+    "source_id": "src_c7bed0909e56",
+    "ordinal": 43,
+    "text": "第四十一条　〔施行日期〕本条例自2012年1月1日起施行。",
+    "location": {
+      "paragraph": 110,
+      "provision_number": "第四十一条",
+      "char_start": 5329,
+      "char_end": 5358
+    },
+    "provision_number": "第四十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  }
+]

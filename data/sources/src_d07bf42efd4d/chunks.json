@@ -1,0 +1,533 @@
+[
+  {
+    "chunk_id": "chk_f377a12f8bda",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 0,
+    "text": "陕西省经营性服务价格管理办法\n(2017年12月21日陕西省人民政府令第208号公布  自2018年2月1日起施行)",
+    "location": {
+      "paragraph": 1,
+      "paragraph_end": 2,
+      "char_start": 0,
+      "char_end": 59
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_efc7ca92b9bd",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 1,
+    "text": "第一条　为规范经营性服务价格行为，维护市场价格秩序，保护消费者和经营者的合法权益，根据《中华人民共和国价格法》及有关法律法规，结合本省实际，制定本办法。",
+    "location": {
+      "paragraph": 3,
+      "provision_number": "第一条",
+      "char_start": 61,
+      "char_end": 137
+    },
+    "provision_number": "第一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1ffad4778579",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 2,
+    "text": "第二条　本办法所称经营性服务价格，是指自然人、法人和其他组织（以下简称为经营者）以提供场所、设施、技术、信息、知识、劳务、传递等方式开展各类有偿服务活动的收费。",
+    "location": {
+      "paragraph": 4,
+      "provision_number": "第二条",
+      "char_start": 139,
+      "char_end": 219
+    },
+    "provision_number": "第二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6dfbab725ed1",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 3,
+    "text": "第三条　经营性服务价格的管理应当遵循价值规律和市场规则，支持和促进公平、公开、合法的市场竞争，维护正常的价格秩序。",
+    "location": {
+      "paragraph": 5,
+      "provision_number": "第三条",
+      "char_start": 221,
+      "char_end": 278
+    },
+    "provision_number": "第三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_84c7ae46005b",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 4,
+    "text": "第四条　县级以上人民政府价格主管部门按照管理权限负责经营性服务价格的管理、监督工作。\n教育、民政、住房城乡建设、交通运输、卫生计生、旅游等行政主管部门,依法履行其主管领域的经营性服务质量和服务标准的管理、监督职责。",
+    "location": {
+      "paragraph": 6,
+      "paragraph_end": 7,
+      "provision_number": "第四条",
+      "char_start": 280,
+      "char_end": 388
+    },
+    "provision_number": "第四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f2980b788572",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 5,
+    "text": "第五条　经营性服务价格依据定价方式分为市场调节价、政府指导价和政府定价。",
+    "location": {
+      "paragraph": 8,
+      "provision_number": "第五条",
+      "char_start": 390,
+      "char_end": 426
+    },
+    "provision_number": "第五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_93b7ca5a9b04",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 6,
+    "text": "第六条　市场调节价由经营者按照公平、合法和诚实信用的原则，依据经营成本和市场供求状况自主制定，通过市场竞争形成价格。",
+    "location": {
+      "paragraph": 9,
+      "provision_number": "第六条",
+      "char_start": 428,
+      "char_end": 486
+    },
+    "provision_number": "第六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_415cd05e6e0c",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 7,
+    "text": "第七条　实行市场调节价的经营性服务价格,价格主管部门可以进行必要的引导，依法规范其价格行为。",
+    "location": {
+      "paragraph": 10,
+      "provision_number": "第七条",
+      "char_start": 488,
+      "char_end": 534
+    },
+    "provision_number": "第七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e33ca15a4439",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 8,
+    "text": "第八条　实行政府指导价、政府定价的经营性服务价格范围：\n（一）重要的公用事业价格和公益性服务价格；\n（二）不具备竞争条件的重要中介服务价格；\n（三）具有垄断性、强制性的服务价格；\n（四）省人民政府确定的其他服务价格。",
+    "location": {
+      "paragraph": 11,
+      "paragraph_end": 15,
+      "provision_number": "第八条",
+      "char_start": 536,
+      "char_end": 648
+    },
+    "provision_number": "第八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d1312ae13b3b",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 9,
+    "text": "第九条　政府指导价、政府定价的经营性服务价格实行目录管理。\n《陕西省经营性服务价格管理目录》由省人民政府价格主管部门依据《陕西省定价目录》制定并公布。",
+    "location": {
+      "paragraph": 16,
+      "paragraph_end": 17,
+      "provision_number": "第九条",
+      "char_start": 650,
+      "char_end": 726
+    },
+    "provision_number": "第九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a9ecc3e3d404",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 10,
+    "text": "第十条　政府指导价和政府定价的经营性服务价格，应当依据该服务项目的定价成本、税金、合理利润、市场供求、国民经济和社会发展要求以及消费者承受能力等因素制定。\n对资质等级、社会信誉以及服务质量差异较大的经营性服务，可以实行价格等级管理，依质分等、按等定价。",
+    "location": {
+      "paragraph": 18,
+      "paragraph_end": 19,
+      "provision_number": "第十条",
+      "char_start": 728,
+      "char_end": 855
+    },
+    "provision_number": "第十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_edb9df4b65a0",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 11,
+    "text": "第十一条　省人民政府价格主管部门和其他有关部门应当按照经营性服务价格管理目录规定的定价权限和范围制定全省范围内执行的政府指导价、政府定价,并向社会公布。制定重要的政府指导价、政府定价，应当报省人民政府审定。\n设区的市、县（市）人民政府根据授权，按照经营性服务价格管理目录规定的定价权限和范围制定本地区内执行的政府指导价、政府定价，并在公布之日起30日内报上一级人民政府价格主管部门备案。",
+    "location": {
+      "paragraph": 20,
+      "paragraph_end": 21,
+      "provision_number": "第十一条",
+      "char_start": 857,
+      "char_end": 1051
+    },
+    "provision_number": "第十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_056e180f1e74",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 12,
+    "text": "第十二条　价格主管部门制定属于政府指导价、政府定价的经营性服务价格，应当履行价格调查、成本监审或者成本调查、听取社会意见、合法性审查、集体审议、作出制定价格的决定等程序。依法应当开展成本监审、专家论证、价格听证、风险评估的，按照国家和省有关规定执行。",
+    "location": {
+      "paragraph": 22,
+      "provision_number": "第十二条",
+      "char_start": 1053,
+      "char_end": 1178
+    },
+    "provision_number": "第十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b4d611621a8a",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 13,
+    "text": "第十三条　价格主管部门制定列入定价成本监审目录的经营性服务价格，在制定价格前应当公开成本监审结论。",
+    "location": {
+      "paragraph": 23,
+      "provision_number": "第十三条",
+      "char_start": 1180,
+      "char_end": 1229
+    },
+    "provision_number": "第十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f1c426f968a5",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 14,
+    "text": "第十四条　价格主管部门和其他有关部门应当根据经济运行情况，按照规定的定价权限和程序，适时制定或者调整实行政府指导价、政府定价的经营性服务价格适用范围和价格水平。\n行业主管部门、消费者、经营者可以向价格主管部门和有关部门对政府指导价、政府定价的经营性服务价格提出调整建议。",
+    "location": {
+      "paragraph": 24,
+      "paragraph_end": 25,
+      "provision_number": "第十四条",
+      "char_start": 1231,
+      "char_end": 1367
+    },
+    "provision_number": "第十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6aa475d9286e",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 15,
+    "text": "第十五条　经营者的经营性服务价格行为，应当遵守法律法规以及国家有关规定，执行依法制定的政府指导价、政府定价、价格干预措施和紧急措施。",
+    "location": {
+      "paragraph": 26,
+      "provision_number": "第十五条",
+      "char_start": 1369,
+      "char_end": 1435
+    },
+    "provision_number": "第十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fbfafc36bdf0",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 16,
+    "text": "第十六条　公用事业和公益性服务的经营者应当按照定价机关的规定公开成本。\n前款所称定价机关，包括有定价权的省人民政府价格主管部门、其他有关部门和经省人民政府授权的设区的市、县（市）人民政府。",
+    "location": {
+      "paragraph": 27,
+      "paragraph_end": 28,
+      "provision_number": "第十六条",
+      "char_start": 1437,
+      "char_end": 1532
+    },
+    "provision_number": "第十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f20ea886e37c",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 17,
+    "text": "第十七条　经营者提供经营性服务，应当在经营场所或者缴费地点的醒目位置公示服务项目、服务内容、定价形式、政策依据、等级或者规格、服务价格，以及经营单位内部监督电话，行业主管部门监督电话及价格举报电话12358。\n经营性服务收费应当按规定使用税务发票。同时提供多项服务的，应当列出服务清单和明细价格。",
+    "location": {
+      "paragraph": 29,
+      "paragraph_end": 30,
+      "provision_number": "第十七条",
+      "char_start": 1534,
+      "char_end": 1683
+    },
+    "provision_number": "第十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_9d04a9491647",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 18,
+    "text": "第十八条　经营者在经营性服务价格活动中，禁止下列行为：\n（一）互相串通，操纵市场价格，损害消费者和其他经营者的合法权益；\n（二）以虚假或者使人误解的价格手段，诱骗消费者；\n（三）在服务中减少服务数量或者降低服务质量，变相提高服务价格；\n（四）未明码标价收取费用，或者在标价之外加收未予标明的费用；\n（五）利用市场支配地位强制或者变相强制消费者接受服务并收取费用；\n（六）其他不正当的价格行为。",
+    "location": {
+      "paragraph": 31,
+      "paragraph_end": 37,
+      "provision_number": "第十八条",
+      "char_start": 1685,
+      "char_end": 1887
+    },
+    "provision_number": "第十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_47a2cec80a4c",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 19,
+    "text": "第十九条　当重要的经营性服务价格异常波动或者显著上涨时，省人民政府价格主管部门应当提请省人民政府进行适时调控，采取适度的价格干预措施。当价格平稳后，应当及时撤销价格干预措施。",
+    "location": {
+      "paragraph": 38,
+      "provision_number": "第十九条",
+      "char_start": 1889,
+      "char_end": 1976
+    },
+    "provision_number": "第十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_db0877da3ad9",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 20,
+    "text": "第二十条　各级人民政府价格主管部门应当加强对经营性服务价格的监测，及时收集、发布重要经营性服务价格监测信息。",
+    "location": {
+      "paragraph": 39,
+      "provision_number": "第二十条",
+      "char_start": 1978,
+      "char_end": 2032
+    },
+    "provision_number": "第二十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6ad7f34c2207",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 21,
+    "text": "第二十一条　各级人民政府价格主管部门应当加强对经营性服务价格的监督检查，及时受理举报和投诉。",
+    "location": {
+      "paragraph": 40,
+      "provision_number": "第二十一条",
+      "char_start": 2034,
+      "char_end": 2080
+    },
+    "provision_number": "第二十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_7c9a01d54436",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 22,
+    "text": "第二十二条　行业主管部门应当履行对本行业经营性服务价格的监管职责，规范本行业经营性服务价格行为。",
+    "location": {
+      "paragraph": 41,
+      "provision_number": "第二十二条",
+      "char_start": 2082,
+      "char_end": 2130
+    },
+    "provision_number": "第二十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_80caf68cbe70",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 23,
+    "text": "第二十三条　建立经营者价格信用档案，将价格违法和失信行为纳入社会信用信息系统，引导经营者诚信自律。",
+    "location": {
+      "paragraph": 42,
+      "provision_number": "第二十三条",
+      "char_start": 2132,
+      "char_end": 2181
+    },
+    "provision_number": "第二十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_8da543794806",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 24,
+    "text": "第二十四条　价格主管部门和其他有关部门超越定价权限和范围制定、调整服务价格，或者不执行法定的价格干预措施、紧急措施的，由本级人民政府或者上级相关主管部门责令改正，对情节严重的予以通报批评。",
+    "location": {
+      "paragraph": 43,
+      "provision_number": "第二十四条",
+      "char_start": 2183,
+      "char_end": 2277
+    },
+    "provision_number": "第二十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4a57da5c7cea",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 25,
+    "text": "第二十五条　定价机关工作人员在经营性服务价格管理工作中泄露国家秘密、商业秘密以及滥用职权、徇私舞弊、玩忽职守的，由其主管部门或者监察机关给予行政处分；构成犯罪的，依法追究刑事责任。",
+    "location": {
+      "paragraph": 44,
+      "provision_number": "第二十五条",
+      "char_start": 2279,
+      "char_end": 2369
+    },
+    "provision_number": "第二十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_930ac52f1715",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 26,
+    "text": "第二十六条　各级行政机关和法律、法规授权的具有管理公共事务职能的组织，指定或者变相指定消费者接受特定经营者服务的，或者将职责范围内的公务交其所属或者其他机构办理，变无偿服务为有偿服务的，由同级价格主管部门责令限期改正；对直接负责的主管人员和其他直接责任人员，视情节轻重给予必要处分。",
+    "location": {
+      "paragraph": 45,
+      "provision_number": "第二十六条",
+      "char_start": 2371,
+      "char_end": 2512
+    },
+    "provision_number": "第二十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_77774e07aed7",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 27,
+    "text": "第二十七条　违反本办法规定的行为，其他法律法规已有规定的，从其规定。",
+    "location": {
+      "paragraph": 46,
+      "provision_number": "第二十七条",
+      "char_start": 2514,
+      "char_end": 2548
+    },
+    "provision_number": "第二十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_32f7cad28229",
+    "source_id": "src_d07bf42efd4d",
+    "ordinal": 28,
+    "text": "第二十八条　本办法自2018年2月1日起施行。2008年1月30日通过的《陕西省经营性服务价格管理办法》同时废止。",
+    "location": {
+      "paragraph": 47,
+      "provision_number": "第二十八条",
+      "char_start": 2550,
+      "char_end": 2607
+    },
+    "provision_number": "第二十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  }
+]

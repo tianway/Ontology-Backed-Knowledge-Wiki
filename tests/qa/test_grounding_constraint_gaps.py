@@ -1,0 +1,445 @@
+"""显式法规/条款证据支撑缺口的回归测试。
+
+仅使用合成夹具；FakeLLM / HashingEmbedder 是离线的测试替身。
+"""
+
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from helpers import (
+    FakeLLM,
+    HashingEmbedder,
+    case_responder,
+    evidence_ids_from_prompt,
+    make_backend,
+)
+from qa.answer import VectorRAGEngine, WikiQAEngine
+from qa.config import QAConfig, RetrievalConfig
+from qa.grounding import (
+    build_query_anchor,
+    build_query_requirements,
+    evidence_matches_anchor,
+    requirement_trace_record,
+)
+from qa.models import QueryOptions, QueryRequest
+from qa.retrieval import extract_provision_numbers, extract_regulation_titles
+
+TODAY = date(2026, 12, 18)
+HISTORICAL = date(2024, 1, 1)
+
+
+def _engine(approach: str, backend, llm):
+    if approach == "wiki":
+        return WikiQAEngine(backend, llm, QAConfig())
+    return VectorRAGEngine(backend, llm, QAConfig(), embedder=HashingEmbedder())
+
+
+def _ask(approach: str, question: str, *, query_date: date | None = None):
+    backend = make_backend()
+    llm = FakeLLM()
+    engine = _engine(approach, backend, llm)
+    options = QueryOptions(query_date=query_date) if query_date else QueryOptions()
+    answer = engine.answer(
+        QueryRequest(question=question, options=options), today=TODAY
+    )
+    return answer, llm
+
+
+def _gap_messages(answer) -> list[str]:
+    return [n.message for n in answer.notices if n.kind == "evidence_gap"]
+
+
+def _requirements(question: str, *, historical: bool = False):
+    sources = make_backend().list_sources()
+    return build_query_requirements(
+        question,
+        extract_provision_numbers(question),
+        regulation_titles=extract_regulation_titles(question),
+        sources=sources,
+        historical=historical,
+    )
+
+
+# ---------------------------------------------------------------------------
+# 证据支撑单元测试：配对、历史版本族、未知标题
+# ---------------------------------------------------------------------------
+
+
+def test_query_requirements_keep_explicit_pairs_not_cartesian_product():
+    reqs = _requirements("《示例现行条例》第一条和《示例旧版条例》第二条规定了什么？")
+    assert [requirement_trace_record(r)["regulation"] for r in reqs] == [
+        "示例现行条例",
+        "示例旧版条例",
+    ]
+    assert [r.anchor.source_ids for r in reqs] == [
+        frozenset({"src-new"}),
+        frozenset({"src-old"}),
+    ]
+    assert [r.provision_key for r in reqs] == ["1", "2"]
+    # 请求中既没有（示例现行条例, 第二条），也没有（示例旧版条例, 第一条）。
+    assert ("2" in reqs[0].anchor.provision_keys) is False
+    assert reqs[1].anchor.provision_keys == frozenset({"2"})
+
+
+def test_query_requirements_attach_multiple_provisions_to_one_regulation():
+    reqs = _requirements("《示例现行条例》第一条和第九百九十九条规定了什么？")
+    assert [(r.regulation_label, r.provision_key) for r in reqs] == [
+        ("示例现行条例", "1"),
+        ("示例现行条例", "999"),
+    ]
+    assert reqs[0].anchor.source_ids == frozenset({"src-new"})
+    assert reqs[1].anchor.source_ids == frozenset({"src-new"})
+
+
+def test_query_requirements_have_no_anchor_without_explicit_title_or_article():
+    assert _requirements("示例申请期限是多久？") == []
+    assert _requirements("《示例现行条例》规定了什么？") == []
+    assert _requirements("第一条规定了什么？") == []
+
+
+def test_unknown_single_regulation_anchor_rejects_titleless_evidence():
+    anchor = build_query_anchor(
+        "《并不存在的条例》第九百九十九条规定了什么？",
+        ["第九百九十九条"],
+        regulation_titles=["并不存在的条例"],
+        sources=make_backend().list_sources(),
+    )
+    assert anchor is not None
+
+    class _NoTitleEvidence:
+        source_id = None
+        regulation_name = None
+        source_title = None
+        provision_number = "第九百九十九条"
+        location = {}
+
+    ok, _reason = evidence_matches_anchor(_NoTitleEvidence(), anchor)
+    assert ok is False
+
+
+def test_historical_anchor_keeps_same_law_version_family_but_not_other_laws():
+    sources = make_backend().list_sources()
+    anchor = build_query_anchor(
+        "《示例现行条例》第一条规定了什么？",
+        ["第一条"],
+        regulation_titles=["示例现行条例"],
+        sources=sources,
+        historical=True,
+    )
+    assert anchor is not None
+    assert anchor.source_ids == frozenset({"src-new", "src-old"})
+    assert anchor.provision_keys == frozenset({"1"})
+
+    class _Ev:
+        def __init__(self, source_id, title, provision):
+            self.source_id = source_id
+            self.regulation_name = title
+            self.source_title = title
+            self.provision_number = provision
+            self.location = {}
+
+    assert evidence_matches_anchor(_Ev("src-old", "示例旧版条例", "第一条"), anchor) == (True, "")
+    assert evidence_matches_anchor(_Ev("src-old", "示例旧版条例", "第二条"), anchor)[0] is False
+    assert evidence_matches_anchor(_Ev("src-other", "示例其他条例", "第一条"), anchor)[0] is False
+
+
+# ---------------------------------------------------------------------------
+# 完全未命中：不调用模型直接拒绝（当前与历史查询均如此）
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("approach", ["wiki", "vector"])
+@pytest.mark.parametrize("query_date", [None, HISTORICAL])
+def test_unknown_regulation_with_article_is_refused_without_model_call(approach, query_date):
+    answer, llm = _ask(
+        approach,
+        "《并不存在的条例》第九百九十九条规定了什么？",
+        query_date=query_date,
+    )
+    assert answer.status == "insufficient_evidence"
+    assert answer.citations == []
+    assert llm.calls == []
+    assert all(ev.source_id != "src-new" for ev in answer.citations)
+    messages = _gap_messages(answer)
+    assert any("并不存在的条例" in m and "第九百九十九条" in m for m in messages)
+    coverage = answer.retrieval.retrieval_params["query_coverage"]
+    assert coverage["covered"] == []
+    assert [item["provision_key"] for item in coverage["missing"]] == ["999"]
+    assert answer.retrieval.retrieved_evidence == []
+
+
+# ---------------------------------------------------------------------------
+# 部分命中：报告缺失的法规/条款，绝不给完整的 "answered"
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("approach", ["wiki", "vector"])
+@pytest.mark.parametrize("query_date", [None, HISTORICAL])
+def test_same_regulation_missing_article_reports_gap(approach, query_date):
+    answer, llm = _ask(
+        approach,
+        "《示例现行条例》第一条和第九百九十九条规定了什么？",
+        query_date=query_date,
+    )
+    assert answer.status == "answered_with_caveats"
+    assert answer.status != "answered"
+    assert len(llm.calls) == 1
+    # 只引用存在的条款；其他法规或同一法规其他条款的内容都不会混入。
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-new", "第一条")
+    }
+    messages = _gap_messages(answer)
+    assert any("示例现行条例" in m and "第九百九十九条" in m for m in messages)
+    assert not any("第九百九十九条" in m and "示例现行条例" not in m for m in messages)
+    coverage = answer.retrieval.retrieval_params["query_coverage"]
+    assert [item["provision_key"] for item in coverage["covered"]] == ["1"]
+    assert [item["provision_key"] for item in coverage["missing"]] == ["999"]
+
+
+@pytest.mark.parametrize("approach", ["wiki", "vector"])
+@pytest.mark.parametrize("query_date", [None, HISTORICAL])
+def test_cross_regulation_missing_article_does_not_borrow_other_regulation(approach, query_date):
+    answer, llm = _ask(
+        approach,
+        "《示例现行条例》第一条和《并不存在的条例》第二条规定了什么？",
+        query_date=query_date,
+    )
+    assert answer.status == "answered_with_caveats"
+    assert answer.status != "answered"
+    assert len(llm.calls) == 1
+    # 不能用示例现行条例第二条的分块去填充不存在法规的第二条
+    # （禁止跨法规替换）。
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-new", "第一条")
+    }
+    messages = _gap_messages(answer)
+    assert any("并不存在的条例" in m and "第二条" in m for m in messages)
+    coverage = answer.retrieval.retrieval_params["query_coverage"]
+    assert [item["provision_key"] for item in coverage["missing"]] == ["2"]
+    assert coverage["missing"][0]["identity"] == "并不存在的条例"
+
+
+@pytest.mark.parametrize("approach", ["wiki", "vector"])
+def test_multi_regulation_pairing_rejects_cross_paired_article(approach):
+    # 《示例现行条例》第二条存在，《示例旧版条例》第一条存在，
+    # 但问题显式将现行条例与第二条配对、旧版条例与第一条配对。
+    # 请求旧版条例中不存在的第二条，不能用现行条例第二条或
+    # 旧版条例第一条来满足。
+    answer, llm = _ask(
+        approach,
+        "《示例现行条例》第一条和《示例旧版条例》第二条规定了什么？",
+    )
+    assert answer.status == "answered_with_caveats"
+    assert answer.status != "answered"
+    assert len(llm.calls) == 1
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-new", "第一条")
+    }
+    messages = _gap_messages(answer)
+    assert any("示例旧版条例" in m and "第二条" in m for m in messages)
+    missing = answer.retrieval.retrieval_params["query_coverage"]["missing"]
+    assert [(item["regulation"], item["provision_key"]) for item in missing] == [
+        ("示例旧版条例", "2")
+    ]
+
+
+def test_all_explicit_pairs_covered_is_answered_for_wiki_retrieval():
+    answer, llm = _ask(
+        "wiki",
+        "《示例现行条例》第一条和第二条分别规定什么？",
+    )
+    assert answer.status == "answered"
+    assert len(llm.calls) == 1
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-new", "第一条"),
+        ("src-new", "第二条"),
+    }
+    assert _gap_messages(answer) == []
+    coverage = answer.retrieval.retrieval_params["query_coverage"]
+    assert coverage["missing"] == []
+    assert [item["provision_key"] for item in coverage["covered"]] == ["1", "2"]
+
+
+def test_all_explicit_pairs_covered_is_answered_for_vector_with_separate_chunks():
+    # 默认 800 字符的基线分块会把 src-new 的两条合并成一个标记为第一条的分块；
+    # 更小的分块则保留为单独可检索的条款，从而真正覆盖两个显式配对。
+    backend = make_backend()
+    llm = FakeLLM()
+    config = QAConfig(
+        retrieval=RetrievalConfig(baseline_chunk_size=25, baseline_chunk_overlap=5)
+    )
+    engine = VectorRAGEngine(backend, llm, config, embedder=HashingEmbedder())
+    answer = engine.answer(
+        QueryRequest(question="《示例现行条例》第一条和第二条分别规定什么？"),
+        today=TODAY,
+    )
+    assert answer.status == "answered"
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-new", "第一条"),
+        ("src-new", "第二条"),
+    }
+    assert _gap_messages(answer) == []
+    coverage = answer.retrieval.retrieval_params["query_coverage"]
+    assert coverage["missing"] == []
+    assert [item["provision_key"] for item in coverage["covered"]] == ["1", "2"]
+
+
+def test_vector_default_chunking_keeps_articles_separate_and_covers_both():
+    # 基线分块在法条款边界切分，因此默认 800 字符分块会让第一条和第二条
+    # 保持为单独标记的分块，两个显式请求的配对都能覆盖。
+    answer, llm = _ask(
+        "vector",
+        "《示例现行条例》第一条和第二条分别规定什么？",
+    )
+    assert answer.status == "answered"
+    assert len(llm.calls) == 1
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-new", "第一条"),
+        ("src-new", "第二条"),
+    }
+    assert _gap_messages(answer) == []
+
+
+# ---------------------------------------------------------------------------
+# 历史查询：约束保持生效，有效的旧版本会被保留
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("approach", ["wiki", "vector"])
+def test_historical_query_keeps_same_law_old_version_in_force(approach):
+    answer, llm = _ask(
+        approach,
+        "《示例现行条例》第一条规定了什么？",
+        query_date=date(2020, 6, 1),
+    )
+    assert answer.status == "answered"
+    assert len(llm.calls) == 1
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-old", "第一条")
+    }
+    assert _gap_messages(answer) == []
+
+
+@pytest.mark.parametrize("approach", ["wiki", "vector"])
+def test_historical_query_missing_article_on_in_force_version_reports_gap(approach):
+    # 在 2020-06-01 只有 src-old（第一条）有效；询问第二条时
+    # 不得回退到当前 src-new 的第二条。
+    answer, llm = _ask(
+        approach,
+        "《示例现行条例》第二条规定了什么？",
+        query_date=date(2020, 6, 1),
+    )
+    assert answer.status == "insufficient_evidence"
+    assert answer.citations == []
+    assert llm.calls == []
+    messages = _gap_messages(answer)
+    assert any("示例现行条例" in m and "第二条" in m for m in messages)
+
+
+# ---------------------------------------------------------------------------
+# 最终引用覆盖（answer.py）：模型只引用部分已检索到的配对
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("approach", ["wiki", "vector"])
+def test_final_citations_not_covering_all_requested_pairs_reports_gap(approach):
+    backend = make_backend()
+
+    def partial_responder(messages):
+        ids = evidence_ids_from_prompt(messages)
+        user = messages[-1]["content"]
+        article_one_ids = [
+            eid
+            for eid in ids
+            if any(
+                line.startswith(f"[{eid}]") and "十个工作日" in line
+                for line in user.splitlines()
+            )
+        ]
+        # 提示词块是多行的；回退为按块定位。
+        if not article_one_ids:
+            blocks = user.split("\n\n")
+            for block in blocks:
+                first_line = block.strip().splitlines()[0] if block.strip() else ""
+                if first_line.startswith("[") and "十个工作日" in block:
+                    article_one_ids.append(first_line.strip("[]"))
+        cited = article_one_ids or ids[:1]
+        return {
+            "summary": "示例申请应当在十个工作日内提出。",
+            "claims": [
+                {
+                    "text": "示例申请应当在十个工作日内提出。",
+                    "kind": "finding",
+                    "section": "general",
+                    "evidence_ids": [cited[0]],
+                }
+            ],
+            "uncertainty": {"insufficient_evidence": False},
+        }
+
+    llm = FakeLLM(partial_responder)
+    if approach == "vector":
+        engine = VectorRAGEngine(
+            backend,
+            llm,
+            QAConfig(
+                retrieval=RetrievalConfig(
+                    baseline_chunk_size=25, baseline_chunk_overlap=5
+                )
+            ),
+            embedder=HashingEmbedder(),
+        )
+    else:
+        engine = _engine(approach, backend, llm)
+    answer = engine.answer(
+        QueryRequest(question="《示例现行条例》第一条和第二条分别规定什么？"),
+        today=TODAY,
+    )
+    # 检索找到了两个配对（向量基线使用较小的独立分块），因此没有检索缺口；
+    # 模型只引用了第一条，所以最终引用覆盖仍须标记第二条。
+    assert answer.retrieval.retrieval_params["query_coverage"]["missing"] == []
+    assert answer.status == "answered_with_caveats"
+    assert answer.status != "answered"
+    assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
+        ("src-new", "第一条")
+    }
+    messages = _gap_messages(answer)
+    assert any("示例现行条例" in m and "第二条" in m for m in messages)
+
+
+# ---------------------------------------------------------------------------
+# 无锚点检索行为保持不变（概念 / 案例 / 纯向量）
+# ---------------------------------------------------------------------------
+
+
+def test_concept_and_case_retrieval_unchanged_without_explicit_anchor():
+    backend = make_backend()
+    wiki_engine = WikiQAEngine(backend, FakeLLM(), QAConfig())
+    concept = wiki_engine.answer(
+        QueryRequest(question="什么是示例申请程序？"), today=TODAY
+    )
+    assert concept.status == "answered"
+    assert concept.retrieval.channels_used == ["concept_pages"]
+    assert "query_requirements" not in concept.retrieval.retrieval_params
+
+    case = wiki_engine.answer(
+        QueryRequest(question="如果示例申请逾期了，应当如何办理？"), today=TODAY
+    )
+    assert case.status in {"answered", "answered_with_caveats"}
+    assert case.case_analysis is not None
+    assert "query_requirements" not in case.retrieval.retrieval_params
+
+    vector_llm = FakeLLM()
+    vector_engine = VectorRAGEngine(
+        backend, vector_llm, QAConfig(), embedder=HashingEmbedder()
+    )
+    vector = vector_engine.answer(
+        QueryRequest(question="示例申请期限是多久？"), today=TODAY
+    )
+    assert vector.status in {"answered", "answered_with_caveats"}
+    assert vector.citations
+    assert vector.retrieval.retrieval_params["retrieval_mode"] == "baseline_chunk_index"
+    assert "query_requirements" not in vector.retrieval.retrieval_params

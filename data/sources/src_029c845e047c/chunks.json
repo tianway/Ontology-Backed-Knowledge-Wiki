@@ -1,0 +1,407 @@
+[
+  {
+    "chunk_id": "chk_c3cabc846df3",
+    "source_id": "src_029c845e047c",
+    "ordinal": 0,
+    "text": "陕西省行政执法证件管理办法\n(2002年3月25日陕西省人民政府令第79号公布  自2002年7月1日起施行)",
+    "location": {
+      "paragraph": 1,
+      "paragraph_end": 2,
+      "char_start": 0,
+      "char_end": 56
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_270a6e2116f9",
+    "source_id": "src_029c845e047c",
+    "ordinal": 1,
+    "text": "第一条  为了加强行政执法证件管理，规范行政执法行为，促进行政执法机关依法行政，根据《中华人民共和国行政处罚法》和有关法律、法规的规定，制定本办法。",
+    "location": {
+      "paragraph": 3,
+      "provision_number": "第一条",
+      "char_start": 58,
+      "char_end": 132
+    },
+    "provision_number": "第一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5ad07dd5450d",
+    "source_id": "src_029c845e047c",
+    "ordinal": 2,
+    "text": "第二条  凡在本省行政区域内申领、颁发和使用管理行政执法证件，必须遵守本办法。",
+    "location": {
+      "paragraph": 4,
+      "provision_number": "第二条",
+      "char_start": 134,
+      "char_end": 173
+    },
+    "provision_number": "第二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0ae993324f3c",
+    "source_id": "src_029c845e047c",
+    "ordinal": 3,
+    "text": "第三条  本办法所称行政执法证件是指由省人民政府统一制作颁发的，确认行政执法人员依法进行执法活动资格的证明。",
+    "location": {
+      "paragraph": 5,
+      "provision_number": "第三条",
+      "char_start": 175,
+      "char_end": 229
+    },
+    "provision_number": "第三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fbbe27eb0468",
+    "source_id": "src_029c845e047c",
+    "ordinal": 4,
+    "text": "第四条  全省各级行政执法机关、法律法规授权的组织和行政机关依法委托的组织(统称行政执法机关)进行执法活动，应当统一申领和使用《陕西省行政执法证》，法律、法规另有规定的从其规定。\n行政执法人员必须持证执法，未取得行政执法证件的，不得从事执法活动。",
+    "location": {
+      "paragraph": 6,
+      "paragraph_end": 7,
+      "provision_number": "第四条",
+      "char_start": 231,
+      "char_end": 355
+    },
+    "provision_number": "第四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_9b0e9151ce5b",
+    "source_id": "src_029c845e047c",
+    "ordinal": 5,
+    "text": "第五条  行政执法证件的颁发管理，实行统一领导，分级管理的原则。\n省人民政府法制办公室主管全省行政执法证件的监督管理工作，省人民政府各工作部门负责其直属执法机构的行政执法证件的监督管理工作。\n实行省以下垂直管理的机关，由省人民政府主管部门负责本系统行政执法证件的监督管理工作。\n各市、县、区人民政府法制工作机构负责本地区行政执法证件的监督管理工作。",
+    "location": {
+      "paragraph": 8,
+      "paragraph_end": 11,
+      "provision_number": "第五条",
+      "char_start": 357,
+      "char_end": 534
+    },
+    "provision_number": "第五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b6ba583309f3",
+    "source_id": "src_029c845e047c",
+    "ordinal": 6,
+    "text": "第六条  《陕西省行政执法证》由省人民政府统一印制，加盖陕西省人民政府行政执法证专用章，证件的审查、发放、管理工作由省人民政府法制办公室负责。\n任何单位或个人不得私自印制、发放其他任何形式的行政执法证件。",
+    "location": {
+      "paragraph": 12,
+      "paragraph_end": 13,
+      "provision_number": "第六条",
+      "char_start": 536,
+      "char_end": 639
+    },
+    "provision_number": "第六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1d00a9cc17f6",
+    "source_id": "src_029c845e047c",
+    "ordinal": 7,
+    "text": "第七条  申领行政执法证件的人员必须具备下列条件:\n(一)所在部门必须具有依法管理社会公共事务的职能;\n(二)属于行政执法机关的正式工作人员，具有明确的行政执法工作岗位及具体的行政执法职责;\n(三)具有在公众场所执行公务、行使监督检查或稽查的任务;\n(四)熟悉本职业务和相关的法律知识、专业管理知识，经考核合格，具有行政执法工作能力;\n(五)遵纪守法，忠于职责，秉公执法，清正廉洁。",
+    "location": {
+      "paragraph": 14,
+      "paragraph_end": 19,
+      "provision_number": "第七条",
+      "char_start": 641,
+      "char_end": 837
+    },
+    "provision_number": "第七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_f8464fd841d5",
+    "source_id": "src_029c845e047c",
+    "ordinal": 8,
+    "text": "第八条  行政执法机关的下列人员不得申领行政执法证件:\n(一)不直接从事行政执法工作的人员;\n(二)机关工作人员考核不称职的;\n(三)因违法违纪嫌疑正在接受审查的;\n(四)受党纪政纪处分不满两年的;\n(五)其他不符合发证条件的。",
+    "location": {
+      "paragraph": 20,
+      "paragraph_end": 25,
+      "provision_number": "第八条",
+      "char_start": 839,
+      "char_end": 958
+    },
+    "provision_number": "第八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_9f9b150053ae",
+    "source_id": "src_029c845e047c",
+    "ordinal": 9,
+    "text": "第九条  行政执法人员申领行政执法证件应当经过相关法律知识的培训、并经考核合格。培训工作统一由省人民政府法制办公室负责。",
+    "location": {
+      "paragraph": 26,
+      "provision_number": "第九条",
+      "char_start": 960,
+      "char_end": 1020
+    },
+    "provision_number": "第九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a51ee3471616",
+    "source_id": "src_029c845e047c",
+    "ordinal": 10,
+    "text": "第十条  行政执法机关申领行政执法证件应向县级以上人民政府法制工作机构提出书面申请，填写《陕西省行政执法人员登记表》，按下列规定具体办理申领手续:\n(一)市、县、区行政执法机关申领行政执法证件，经同级人民政府法制工作机构初审后，由设区市人民政府法制工作机构报省人民政府法制办公室审核并领证。\n(二)省人民政府各工作部门及各直属机构申领行政执法证件由本部门审核后，报省人民政府法制办公室审核并领证。\n(三)实行省以下垂直管理机关的行政执法证件由省人民政府主管部门审核后，报省人民政府法制办公室审核并领证。",
+    "location": {
+      "paragraph": 27,
+      "paragraph_end": 30,
+      "provision_number": "第十条",
+      "char_start": 1022,
+      "char_end": 1276
+    },
+    "provision_number": "第十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a316da47371d",
+    "source_id": "src_029c845e047c",
+    "ordinal": 11,
+    "text": "第十一条  各级人民政府法制工作机构应当严格审查申领机关的行政执法主体资格和行政执法人员的资格,对不符合规定的，不予办理。",
+    "location": {
+      "paragraph": 31,
+      "provision_number": "第十一条",
+      "char_start": 1278,
+      "char_end": 1339
+    },
+    "provision_number": "第十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_c43050b19f27",
+    "source_id": "src_029c845e047c",
+    "ordinal": 12,
+    "text": "第十二条  按法律、法规规定使用国务院部委统一制发的行政执法证件的单位，由省人民政府主管部门将执法证件和持证人员情况报省人民政府法制办公室备案。\n备案应报计算机软盘。",
+    "location": {
+      "paragraph": 32,
+      "paragraph_end": 33,
+      "provision_number": "第十二条",
+      "char_start": 1341,
+      "char_end": 1425
+    },
+    "provision_number": "第十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_713bef06a1ae",
+    "source_id": "src_029c845e047c",
+    "ordinal": 13,
+    "text": "第十三条  行政执法人员进行执法活动，应当向当事人出示行政执法证件。对不出示行政执法证件或超越权限和区域执法的，当事人有权拒绝。",
+    "location": {
+      "paragraph": 34,
+      "provision_number": "第十三条",
+      "char_start": 1427,
+      "char_end": 1491
+    },
+    "provision_number": "第十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a363441aeefa",
+    "source_id": "src_029c845e047c",
+    "ordinal": 14,
+    "text": "第十四条  行政执法证件仅限于行政执法人员本人在本执法区域内执行公务时使用，不得涂改或者转借他人。如有遗失，领证件机关应公开声明作废，并按申领程序报发证机关，由发证机关审查核实后予以补发。\n行政执法人员调离行政执法机关，或不再承担行政执法任务的，应由本人所在单位负责收回其行政执法证件，并上交发证机关。",
+    "location": {
+      "paragraph": 35,
+      "paragraph_end": 36,
+      "provision_number": "第十四条",
+      "char_start": 1493,
+      "char_end": 1645
+    },
+    "provision_number": "第十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0a9dc2539926",
+    "source_id": "src_029c845e047c",
+    "ordinal": 15,
+    "text": "第十五条  行政执法证件的有效期为五年。有效期满后，由县级以上人民政府法制工作机构统一收回，逐级上交，由省人民政府法制办公室统一销毁，并按规定换发新证件。",
+    "location": {
+      "paragraph": 37,
+      "provision_number": "第十五条",
+      "char_start": 1647,
+      "char_end": 1724
+    },
+    "provision_number": "第十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0f34c200ca79",
+    "source_id": "src_029c845e047c",
+    "ordinal": 16,
+    "text": "第十六条  申领行政执法证件的机关弄虚作假，为不符合要求的人员申领行政执法证件的，由县级以上人民政府法制工作机构或上级主管部门予以通报批评并责令其限期改正,情节严重的，给予直接责任人和主要领导人行政处分。",
+    "location": {
+      "paragraph": 38,
+      "provision_number": "第十六条",
+      "char_start": 1726,
+      "char_end": 1828
+    },
+    "provision_number": "第十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e219282ed87e",
+    "source_id": "src_029c845e047c",
+    "ordinal": 17,
+    "text": "第十七条  行政执法人员有下列行为之一的，由所在机关或发证件机关予以批评教育，责令限期改正，或者暂扣行政执法证件，情节严重的由省人民政府法制工作机构注销行政执法证件。触犯刑律的，移送司法机关依法追究刑事责任:\n(一)越权执法，滥用职权的;\n(二)玩忽职守，徇私舞弊的;\n(三)违反法定程序实施行政处罚的;\n(四)涂改、转借行政执法证件的;\n(五)利用行政执法证件进行违法活动谋取私利的。\n被暂扣行政执法证件的行政执法人员必须接受培训，改正错误后可申请发还行政执法证件。",
+    "location": {
+      "paragraph": 39,
+      "paragraph_end": 45,
+      "provision_number": "第十七条",
+      "char_start": 1830,
+      "char_end": 2070
+    },
+    "provision_number": "第十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_7e44a5da3146",
+    "source_id": "src_029c845e047c",
+    "ordinal": 18,
+    "text": "第十八条  私自印制行政执法证件的，由县级以上人民政府法制工作机构责令限期改正，并没收所印执法证件，予以销毁。触犯刑律的，依法追究刑事责任。",
+    "location": {
+      "paragraph": 46,
+      "provision_number": "第十八条",
+      "char_start": 2072,
+      "char_end": 2142
+    },
+    "provision_number": "第十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6021f1073182",
+    "source_id": "src_029c845e047c",
+    "ordinal": 19,
+    "text": "第十九条  行政执法人员对被暂扣或注销行政执法证件有异议的，可以向法制工作机构提出申诉，法制工作机构接到申诉应当进行复查，发现错误及时纠正。",
+    "location": {
+      "paragraph": 47,
+      "provision_number": "第十九条",
+      "char_start": 2144,
+      "char_end": 2214
+    },
+    "provision_number": "第十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4b71af267c81",
+    "source_id": "src_029c845e047c",
+    "ordinal": 20,
+    "text": "第二十条  法制机构工作人员在发放行政执法证件中弄虛作假，徇私舞弊的，由所在机关予以批评教育，责令限期改正，情节严重的给予行政处分。",
+    "location": {
+      "paragraph": 48,
+      "provision_number": "第二十条",
+      "char_start": 2216,
+      "char_end": 2282
+    },
+    "provision_number": "第二十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_c79ea7924184",
+    "source_id": "src_029c845e047c",
+    "ordinal": 21,
+    "text": "第二十一条  本办法自2002年7月1日起施行。原《陕西省人民政府统一全省行政执法证件暂行规定》同时废止。",
+    "location": {
+      "paragraph": 49,
+      "provision_number": "第二十一条",
+      "char_start": 2284,
+      "char_end": 2337
+    },
+    "provision_number": "第二十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  }
+]

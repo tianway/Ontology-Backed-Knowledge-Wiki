@@ -1,0 +1,1513 @@
+[
+  {
+    "chunk_id": "chk_d2a99fcf4a62",
+    "source_id": "src_d81290cda422",
+    "ordinal": 0,
+    "text": "中华人民共和国行政强制法\n（2011年6月30日第十一届全国人民代表大会常务委员会第二十一次会议通过）\n目　　录\n第一章　总　　则\n第二章　行政强制的种类和设定\n第三章　行政强制措施实施程序\n第一节　一般规定\n第二节　查封、扣押\n第三节　冻　　结\n第四章　行政机关强制执行程序\n第一节　一般规定\n第二节　金钱给付义务的执行\n第三节　代履行\n第五章　申请人民法院强制执行\n第六章　法律责任\n第七章　附　　则\n第一章　总　　则",
+    "location": {
+      "paragraph": 1,
+      "paragraph_end": 17,
+      "char_start": 0,
+      "char_end": 227
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0cb01505eabc",
+    "source_id": "src_d81290cda422",
+    "ordinal": 1,
+    "text": "第一条　为了规范行政强制的设定和实施，保障和监督行政机关依法履行职责，维护公共利益和社会秩序，保护公民、法人和其他组织的合法权益，根据宪法，制定本法。",
+    "location": {
+      "paragraph": 18,
+      "provision_number": "第一条",
+      "char_start": 229,
+      "char_end": 304
+    },
+    "provision_number": "第一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3dcfbedc454e",
+    "source_id": "src_d81290cda422",
+    "ordinal": 2,
+    "text": "第二条　本法所称行政强制，包括行政强制措施和行政强制执行。\n行政强制措施，是指行政机关在行政管理过程中，为制止违法行为、防止证据损毁、避免危害发生、控制危险扩大等情形，依法对公民的人身自由实施暂时性限制，或者对公民、法人或者其他组织的财物实施暂时性控制的行为。\n行政强制执行，是指行政机关或者行政机关申请人民法院，对不履行行政决定的公民、法人或者其他组织，依法强制履行义务的行为。",
+    "location": {
+      "paragraph": 19,
+      "paragraph_end": 21,
+      "provision_number": "第二条",
+      "char_start": 306,
+      "char_end": 498
+    },
+    "provision_number": "第二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2d80007f7571",
+    "source_id": "src_d81290cda422",
+    "ordinal": 3,
+    "text": "第三条　行政强制的设定和实施，适用本法。\n发生或者即将发生自然灾害、事故灾难、公共卫生事件或者社会安全事件等突发事件，行政机关采取应急措施或者临时措施，依照有关法律、行政法规的规定执行。\n行政机关采取金融业审慎监管措施、进出境货物强制性技术监控措施，依照有关法律、行政法规的规定执行。",
+    "location": {
+      "paragraph": 22,
+      "paragraph_end": 24,
+      "provision_number": "第三条",
+      "char_start": 500,
+      "char_end": 644
+    },
+    "provision_number": "第三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0100ed64dff3",
+    "source_id": "src_d81290cda422",
+    "ordinal": 4,
+    "text": "第四条　行政强制的设定和实施，应当依照法定的权限、范围、条件和程序。",
+    "location": {
+      "paragraph": 25,
+      "provision_number": "第四条",
+      "char_start": 646,
+      "char_end": 680
+    },
+    "provision_number": "第四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_70e09c154330",
+    "source_id": "src_d81290cda422",
+    "ordinal": 5,
+    "text": "第五条　行政强制的设定和实施，应当适当。采用非强制手段可以达到行政管理目的的，不得设定和实施行政强制。",
+    "location": {
+      "paragraph": 26,
+      "provision_number": "第五条",
+      "char_start": 682,
+      "char_end": 733
+    },
+    "provision_number": "第五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_8a9179483243",
+    "source_id": "src_d81290cda422",
+    "ordinal": 6,
+    "text": "第六条　实施行政强制，应当坚持教育与强制相结合。",
+    "location": {
+      "paragraph": 27,
+      "provision_number": "第六条",
+      "char_start": 735,
+      "char_end": 759
+    },
+    "provision_number": "第六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e4f09edda988",
+    "source_id": "src_d81290cda422",
+    "ordinal": 7,
+    "text": "第七条　行政机关及其工作人员不得利用行政强制权为单位或者个人谋取利益。",
+    "location": {
+      "paragraph": 28,
+      "provision_number": "第七条",
+      "char_start": 761,
+      "char_end": 796
+    },
+    "provision_number": "第七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_388b333d07a8",
+    "source_id": "src_d81290cda422",
+    "ordinal": 8,
+    "text": "第八条　公民、法人或者其他组织对行政机关实施行政强制，享有陈述权、申辩权；有权依法申请行政复议或者提起行政诉讼；因行政机关违法实施行政强制受到损害的，有权依法要求赔偿。\n公民、法人或者其他组织因人民法院在强制执行中有违法行为或者扩大强制执行范围受到损害的，有权依法要求赔偿。",
+    "location": {
+      "paragraph": 29,
+      "paragraph_end": 30,
+      "provision_number": "第八条",
+      "char_start": 798,
+      "char_end": 936
+    },
+    "provision_number": "第八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d5e9ac72f749",
+    "source_id": "src_d81290cda422",
+    "ordinal": 9,
+    "text": "第二章　行政强制的种类和设定",
+    "location": {
+      "paragraph": 31,
+      "char_start": 938,
+      "char_end": 952
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_026e1f440dfa",
+    "source_id": "src_d81290cda422",
+    "ordinal": 10,
+    "text": "第九条　行政强制措施的种类：\n（一）限制公民人身自由；\n（二）查封场所、设施或者财物；\n（三）扣押财物；\n（四）冻结存款、汇款；\n（五）其他行政强制措施。",
+    "location": {
+      "paragraph": 32,
+      "paragraph_end": 37,
+      "provision_number": "第九条",
+      "char_start": 954,
+      "char_end": 1036
+    },
+    "provision_number": "第九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_84455703fcb3",
+    "source_id": "src_d81290cda422",
+    "ordinal": 11,
+    "text": "第十条　行政强制措施由法律设定。\n尚未制定法律，且属于国务院行政管理职权事项的，行政法规可以设定除本法第九条第一项、第四项和应当由法律规定的行政强制措施以外的其他行政强制措施。\n尚未制定法律、行政法规，且属于地方性事务的，地方性法规可以设定本法第九条第二项、第三项的行政强制措施。\n法律、法规以外的其他规范性文件不得设定行政强制措施。",
+    "location": {
+      "paragraph": 38,
+      "paragraph_end": 41,
+      "provision_number": "第十条",
+      "char_start": 1038,
+      "char_end": 1208
+    },
+    "provision_number": "第十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4b3d0fdc9abe",
+    "source_id": "src_d81290cda422",
+    "ordinal": 12,
+    "text": "第十一条　法律对行政强制措施的对象、条件、种类作了规定的，行政法规、地方性法规不得作出扩大规定。\n法律中未设定行政强制措施的，行政法规、地方性法规不得设定行政强制措施。但是，法律规定特定事项由行政法规规定具体管理措施的，行政法规可以设定除本法第九条第一项、第四项和应当由法律规定的行政强制措施以外的其他行政强制措施。",
+    "location": {
+      "paragraph": 42,
+      "paragraph_end": 43,
+      "provision_number": "第十一条",
+      "char_start": 1210,
+      "char_end": 1369
+    },
+    "provision_number": "第十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fbfd453f961a",
+    "source_id": "src_d81290cda422",
+    "ordinal": 13,
+    "text": "第十二条　行政强制执行的方式：\n（一）加处罚款或者滞纳金；\n（二）划拨存款、汇款；\n（三）拍卖或者依法处理查封、扣押的场所、设施或者财物；\n（四）排除妨碍、恢复原状；\n（五）代履行；\n（六）其他强制执行方式。",
+    "location": {
+      "paragraph": 44,
+      "paragraph_end": 50,
+      "provision_number": "第十二条",
+      "char_start": 1371,
+      "char_end": 1481
+    },
+    "provision_number": "第十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_fb83eb1ae1c5",
+    "source_id": "src_d81290cda422",
+    "ordinal": 14,
+    "text": "第十三条　行政强制执行由法律设定。\n法律没有规定行政机关强制执行的，作出行政决定的行政机关应当申请人民法院强制执行。",
+    "location": {
+      "paragraph": 51,
+      "paragraph_end": 52,
+      "provision_number": "第十三条",
+      "char_start": 1483,
+      "char_end": 1542
+    },
+    "provision_number": "第十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_84277e50c368",
+    "source_id": "src_d81290cda422",
+    "ordinal": 15,
+    "text": "第十四条　起草法律草案、法规草案，拟设定行政强制的，起草单位应当采取听证会、论证会等形式听取意见，并向制定机关说明设定该行政强制的必要性、可能产生的影响以及听取和采纳意见的情况。",
+    "location": {
+      "paragraph": 53,
+      "provision_number": "第十四条",
+      "char_start": 1544,
+      "char_end": 1633
+    },
+    "provision_number": "第十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_163a6e9111f8",
+    "source_id": "src_d81290cda422",
+    "ordinal": 16,
+    "text": "第十五条　行政强制的设定机关应当定期对其设定的行政强制进行评价，并对不适当的行政强制及时予以修改或者废止。\n行政强制的实施机关可以对已设定的行政强制的实施情况及存在的必要性适时进行评价，并将意见报告该行政强制的设定机关。\n公民、法人或者其他组织可以向行政强制的设定机关和实施机关就行政强制的设定和实施提出意见和建议。有关机关应当认真研究论证，并以适当方式予以反馈。",
+    "location": {
+      "paragraph": 54,
+      "paragraph_end": 56,
+      "provision_number": "第十五条",
+      "char_start": 1635,
+      "char_end": 1819
+    },
+    "provision_number": "第十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3c09293f491f",
+    "source_id": "src_d81290cda422",
+    "ordinal": 17,
+    "text": "第三章　行政强制措施实施程序\n第一节　一般规定",
+    "location": {
+      "paragraph": 57,
+      "paragraph_end": 58,
+      "char_start": 1821,
+      "char_end": 1845
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_b167e63ef975",
+    "source_id": "src_d81290cda422",
+    "ordinal": 18,
+    "text": "第十六条　行政机关履行行政管理职责，依照法律、法规的规定，实施行政强制措施。\n违法行为情节显著轻微或者没有明显社会危害的，可以不采取行政强制措施。",
+    "location": {
+      "paragraph": 59,
+      "paragraph_end": 60,
+      "provision_number": "第十六条",
+      "char_start": 1847,
+      "char_end": 1921
+    },
+    "provision_number": "第十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_7984b6ba0274",
+    "source_id": "src_d81290cda422",
+    "ordinal": 19,
+    "text": "第十七条　行政强制措施由法律、法规规定的行政机关在法定职权范围内实施。行政强制措施权不得委托。\n依据《中华人民共和国行政处罚法》的规定行使相对集中行政处罚权的行政机关，可以实施法律、法规规定的与行政处罚权有关的行政强制措施。\n行政强制措施应当由行政机关具备资格的行政执法人员实施，其他人员不得实施。",
+    "location": {
+      "paragraph": 61,
+      "paragraph_end": 63,
+      "provision_number": "第十七条",
+      "char_start": 1923,
+      "char_end": 2074
+    },
+    "provision_number": "第十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_93066fef9ddf",
+    "source_id": "src_d81290cda422",
+    "ordinal": 20,
+    "text": "第十八条　行政机关实施行政强制措施应当遵守下列规定：\n（一）实施前须向行政机关负责人报告并经批准；\n（二）由两名以上行政执法人员实施；\n（三）出示执法身份证件；\n（四）通知当事人到场；\n（五）当场告知当事人采取行政强制措施的理由、依据以及当事人依法享有的权利、救济途径；\n（六）听取当事人的陈述和申辩；\n（七）制作现场笔录；\n（八）现场笔录由当事人和行政执法人员签名或者盖章，当事人拒绝的，在笔录中予以注明；\n（九）当事人不到场的，邀请见证人到场，由见证人和行政执法人员在现场笔录上签名或者盖章；\n（十）法律、法规规定的其他程序。",
+    "location": {
+      "paragraph": 64,
+      "paragraph_end": 74,
+      "provision_number": "第十八条",
+      "char_start": 2076,
+      "char_end": 2351
+    },
+    "provision_number": "第十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_c1dbb19f467b",
+    "source_id": "src_d81290cda422",
+    "ordinal": 21,
+    "text": "第十九条　情况紧急，需要当场实施行政强制措施的，行政执法人员应当在二十四小时内向行政机关负责人报告，并补办批准手续。行政机关负责人认为不应当采取行政强制措施的，应当立即解除。",
+    "location": {
+      "paragraph": 75,
+      "provision_number": "第十九条",
+      "char_start": 2353,
+      "char_end": 2440
+    },
+    "provision_number": "第十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_8c6d89c44500",
+    "source_id": "src_d81290cda422",
+    "ordinal": 22,
+    "text": "第二十条　依照法律规定实施限制公民人身自由的行政强制措施，除应当履行本法第十八条规定的程序外，还应当遵守下列规定：\n（一）当场告知或者实施行政强制措施后立即通知当事人家属实施行政强制措施的行政机关、地点和期限；\n（二）在紧急情况下当场实施行政强制措施的，在返回行政机关后，立即向行政机关负责人报告并补办批准手续；\n（三）法律规定的其他程序。\n实施限制人身自由的行政强制措施不得超过法定期限。实施行政强制措施的目的已经达到或者条件已经消失，应当立即解除。",
+    "location": {
+      "paragraph": 76,
+      "paragraph_end": 80,
+      "provision_number": "第二十条",
+      "char_start": 2442,
+      "char_end": 2672
+    },
+    "provision_number": "第二十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a6675fad6c3c",
+    "source_id": "src_d81290cda422",
+    "ordinal": 23,
+    "text": "第二十一条　违法行为涉嫌犯罪应当移送司法机关的，行政机关应当将查封、扣押、冻结的财物一并移送，并书面告知当事人。",
+    "location": {
+      "paragraph": 81,
+      "provision_number": "第二十一条",
+      "char_start": 2674,
+      "char_end": 2730
+    },
+    "provision_number": "第二十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0dfe6eecc112",
+    "source_id": "src_d81290cda422",
+    "ordinal": 24,
+    "text": "第二节　查封、扣押",
+    "location": {
+      "paragraph": 82,
+      "char_start": 2732,
+      "char_end": 2741
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_ad68de0a7bd4",
+    "source_id": "src_d81290cda422",
+    "ordinal": 25,
+    "text": "第二十二条　查封、扣押应当由法律、法规规定的行政机关实施，其他任何行政机关或者组织不得实施。",
+    "location": {
+      "paragraph": 83,
+      "provision_number": "第二十二条",
+      "char_start": 2743,
+      "char_end": 2789
+    },
+    "provision_number": "第二十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1399e2617f80",
+    "source_id": "src_d81290cda422",
+    "ordinal": 26,
+    "text": "第二十三条　查封、扣押限于涉案的场所、设施或者财物，不得查封、扣押与违法行为无关的场所、设施或者财物；不得查封、扣押公民个人及其所扶养家属的生活必需品。\n当事人的场所、设施或者财物已被其他国家机关依法查封的，不得重复查封。",
+    "location": {
+      "paragraph": 84,
+      "paragraph_end": 85,
+      "provision_number": "第二十三条",
+      "char_start": 2791,
+      "char_end": 2903
+    },
+    "provision_number": "第二十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2a8a98f84741",
+    "source_id": "src_d81290cda422",
+    "ordinal": 27,
+    "text": "第二十四条　行政机关决定实施查封、扣押的，应当履行本法第十八条规定的程序，制作并当场交付查封、扣押决定书和清单。\n查封、扣押决定书应当载明下列事项：\n（一）当事人的姓名或者名称、地址；\n（二）查封、扣押的理由、依据和期限；\n（三）查封、扣押场所、设施或者财物的名称、数量等；\n（四）申请行政复议或者提起行政诉讼的途径和期限；\n（五）行政机关的名称、印章和日期。\n查封、扣押清单一式二份，由当事人和行政机关分别保存。",
+    "location": {
+      "paragraph": 86,
+      "paragraph_end": 93,
+      "provision_number": "第二十四条",
+      "char_start": 2905,
+      "char_end": 3119
+    },
+    "provision_number": "第二十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_ad2a99338081",
+    "source_id": "src_d81290cda422",
+    "ordinal": 28,
+    "text": "第二十五条　查封、扣押的期限不得超过三十日；情况复杂的，经行政机关负责人批准，可以延长，但是延长期限不得超过三十日。法律、行政法规另有规定的除外。\n延长查封、扣押的决定应当及时书面告知当事人，并说明理由。\n对物品需要进行检测、检验、检疫或者技术鉴定的，查封、扣押的期间不包括检测、检验、检疫或者技术鉴定的期间。检测、检验、检疫或者技术鉴定的期间应当明确，并书面告知当事人。检测、检验、检疫或者技术鉴定的费用由行政机关承担。",
+    "location": {
+      "paragraph": 94,
+      "paragraph_end": 96,
+      "provision_number": "第二十五条",
+      "char_start": 3121,
+      "char_end": 3334
+    },
+    "provision_number": "第二十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_27b6f01888f0",
+    "source_id": "src_d81290cda422",
+    "ordinal": 29,
+    "text": "第二十六条　对查封、扣押的场所、设施或者财物，行政机关应当妥善保管，不得使用或者损毁；造成损失的，应当承担赔偿责任。\n对查封的场所、设施或者财物，行政机关可以委托第三人保管，第三人不得损毁或者擅自转移、处置。因第三人的原因造成的损失，行政机关先行赔付后，有权向第三人追偿。\n因查封、扣押发生的保管费用由行政机关承担。",
+    "location": {
+      "paragraph": 97,
+      "paragraph_end": 99,
+      "provision_number": "第二十六条",
+      "char_start": 3336,
+      "char_end": 3496
+    },
+    "provision_number": "第二十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_95bf61d15f28",
+    "source_id": "src_d81290cda422",
+    "ordinal": 30,
+    "text": "第二十七条　行政机关采取查封、扣押措施后，应当及时查清事实，在本法第二十五条规定的期限内作出处理决定。对违法事实清楚，依法应当没收的非法财物予以没收；法律、行政法规规定应当销毁的，依法销毁；应当解除查封、扣押的，作出解除查封、扣押的决定。",
+    "location": {
+      "paragraph": 100,
+      "provision_number": "第二十七条",
+      "char_start": 3498,
+      "char_end": 3617
+    },
+    "provision_number": "第二十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3bae3897d941",
+    "source_id": "src_d81290cda422",
+    "ordinal": 31,
+    "text": "第二十八条　有下列情形之一的，行政机关应当及时作出解除查封、扣押决定：\n（一）当事人没有违法行为；\n（二）查封、扣押的场所、设施或者财物与违法行为无关；\n（三）行政机关对违法行为已经作出处理决定，不再需要查封、扣押；\n（四）查封、扣押期限已经届满；\n（五）其他不再需要采取查封、扣押措施的情形。\n解除查封、扣押应当立即退还财物；已将鲜活物品或者其他不易保管的财物拍卖或者变卖的，退还拍卖或者变卖所得款项。变卖价格明显低于市场价格，给当事人造成损失的，应当给予补偿。",
+    "location": {
+      "paragraph": 101,
+      "paragraph_end": 107,
+      "provision_number": "第二十八条",
+      "char_start": 3619,
+      "char_end": 3857
+    },
+    "provision_number": "第二十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1cdb65c23428",
+    "source_id": "src_d81290cda422",
+    "ordinal": 32,
+    "text": "第三节　冻　　结",
+    "location": {
+      "paragraph": 108,
+      "char_start": 3859,
+      "char_end": 3867
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_3d12e6cbf103",
+    "source_id": "src_d81290cda422",
+    "ordinal": 33,
+    "text": "第二十九条　冻结存款、汇款应当由法律规定的行政机关实施，不得委托给其他行政机关或者组织；其他任何行政机关或者组织不得冻结存款、汇款。\n冻结存款、汇款的数额应当与违法行为涉及的金额相当；已被其他国家机关依法冻结的，不得重复冻结。",
+    "location": {
+      "paragraph": 109,
+      "paragraph_end": 110,
+      "provision_number": "第二十九条",
+      "char_start": 3869,
+      "char_end": 3983
+    },
+    "provision_number": "第二十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e23357899c70",
+    "source_id": "src_d81290cda422",
+    "ordinal": 34,
+    "text": "第三十条　行政机关依照法律规定决定实施冻结存款、汇款的，应当履行本法第十八条第一项、第二项、第三项、第七项规定的程序，并向金融机构交付冻结通知书。\n金融机构接到行政机关依法作出的冻结通知书后，应当立即予以冻结，不得拖延，不得在冻结前向当事人泄露信息。\n法律规定以外的行政机关或者组织要求冻结当事人存款、汇款的，金融机构应当拒绝。",
+    "location": {
+      "paragraph": 111,
+      "paragraph_end": 113,
+      "provision_number": "第三十条",
+      "char_start": 3985,
+      "char_end": 4151
+    },
+    "provision_number": "第三十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_955cd702c74a",
+    "source_id": "src_d81290cda422",
+    "ordinal": 35,
+    "text": "第三十一条　依照法律规定冻结存款、汇款的，作出决定的行政机关应当在三日内向当事人交付冻结决定书。冻结决定书应当载明下列事项：\n（一）当事人的姓名或者名称、地址；\n（二）冻结的理由、依据和期限；\n（三）冻结的账号和数额；\n（四）申请行政复议或者提起行政诉讼的途径和期限；\n（五）行政机关的名称、印章和日期。",
+    "location": {
+      "paragraph": 114,
+      "paragraph_end": 119,
+      "provision_number": "第三十一条",
+      "char_start": 4153,
+      "char_end": 4310
+    },
+    "provision_number": "第三十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_c0346922d6f0",
+    "source_id": "src_d81290cda422",
+    "ordinal": 36,
+    "text": "第三十二条　自冻结存款、汇款之日起三十日内，行政机关应当作出处理决定或者作出解除冻结决定；情况复杂的，经行政机关负责人批准，可以延长，但是延长期限不得超过三十日。法律另有规定的除外。\n延长冻结的决定应当及时书面告知当事人，并说明理由。",
+    "location": {
+      "paragraph": 120,
+      "paragraph_end": 121,
+      "provision_number": "第三十二条",
+      "char_start": 4312,
+      "char_end": 4430
+    },
+    "provision_number": "第三十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4c4f72799f5d",
+    "source_id": "src_d81290cda422",
+    "ordinal": 37,
+    "text": "第三十三条　有下列情形之一的，行政机关应当及时作出解除冻结决定：\n（一）当事人没有违法行为；\n（二）冻结的存款、汇款与违法行为无关；\n（三）行政机关对违法行为已经作出处理决定，不再需要冻结；\n（四）冻结期限已经届满；\n（五）其他不再需要采取冻结措施的情形。\n行政机关作出解除冻结决定的，应当及时通知金融机构和当事人。金融机构接到通知后，应当立即解除冻结。\n行政机关逾期未作出处理决定或者解除冻结决定的，金融机构应当自冻结期满之日起解除冻结。",
+    "location": {
+      "paragraph": 122,
+      "paragraph_end": 129,
+      "provision_number": "第三十三条",
+      "char_start": 4432,
+      "char_end": 4659
+    },
+    "provision_number": "第三十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2b2fc6a1b6b9",
+    "source_id": "src_d81290cda422",
+    "ordinal": 38,
+    "text": "第四章　行政机关强制执行程序\n第一节　一般规定",
+    "location": {
+      "paragraph": 130,
+      "paragraph_end": 131,
+      "char_start": 4661,
+      "char_end": 4685
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_40fc832aebe5",
+    "source_id": "src_d81290cda422",
+    "ordinal": 39,
+    "text": "第三十四条　行政机关依法作出行政决定后，当事人在行政机关决定的期限内不履行义务的，具有行政强制执行权的行政机关依照本章规定强制执行。",
+    "location": {
+      "paragraph": 132,
+      "provision_number": "第三十四条",
+      "char_start": 4687,
+      "char_end": 4753
+    },
+    "provision_number": "第三十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_97d09a80cb7e",
+    "source_id": "src_d81290cda422",
+    "ordinal": 40,
+    "text": "第三十五条　行政机关作出强制执行决定前，应当事先催告当事人履行义务。催告应当以书面形式作出，并载明下列事项：\n（一）履行义务的期限；\n（二）履行义务的方式；\n（三）涉及金钱给付的，应当有明确的金额和给付方式；\n（四）当事人依法享有的陈述权和申辩权。",
+    "location": {
+      "paragraph": 133,
+      "paragraph_end": 137,
+      "provision_number": "第三十五条",
+      "char_start": 4755,
+      "char_end": 4883
+    },
+    "provision_number": "第三十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5acc8f136deb",
+    "source_id": "src_d81290cda422",
+    "ordinal": 41,
+    "text": "第三十六条　当事人收到催告书后有权进行陈述和申辩。行政机关应当充分听取当事人的意见，对当事人提出的事实、理由和证据，应当进行记录、复核。当事人提出的事实、理由或者证据成立的，行政机关应当采纳。",
+    "location": {
+      "paragraph": 138,
+      "provision_number": "第三十六条",
+      "char_start": 4885,
+      "char_end": 4981
+    },
+    "provision_number": "第三十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2232df95c182",
+    "source_id": "src_d81290cda422",
+    "ordinal": 42,
+    "text": "第三十七条　经催告，当事人逾期仍不履行行政决定，且无正当理由的，行政机关可以作出强制执行决定。\n强制执行决定应当以书面形式作出，并载明下列事项：\n（一）当事人的姓名或者名称、地址；\n（二）强制执行的理由和依据；\n（三）强制执行的方式和时间；\n（四）申请行政复议或者提起行政诉讼的途径和期限；\n（五）行政机关的名称、印章和日期。\n在催告期间，对有证据证明有转移或者隐匿财物迹象的，行政机关可以作出立即强制执行决定。",
+    "location": {
+      "paragraph": 139,
+      "paragraph_end": 146,
+      "provision_number": "第三十七条",
+      "char_start": 4983,
+      "char_end": 5196
+    },
+    "provision_number": "第三十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_56beebd4c552",
+    "source_id": "src_d81290cda422",
+    "ordinal": 43,
+    "text": "第三十八条　催告书、行政强制执行决定书应当直接送达当事人。当事人拒绝接收或者无法直接送达当事人的，应当依照《中华人民共和国民事诉讼法》的有关规定送达。",
+    "location": {
+      "paragraph": 147,
+      "provision_number": "第三十八条",
+      "char_start": 5198,
+      "char_end": 5273
+    },
+    "provision_number": "第三十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_25a929b71d5c",
+    "source_id": "src_d81290cda422",
+    "ordinal": 44,
+    "text": "第三十九条　有下列情形之一的，中止执行：\n（一）当事人履行行政决定确有困难或者暂无履行能力的；\n（二）第三人对执行标的主张权利，确有理由的；\n（三）执行可能造成难以弥补的损失，且中止执行不损害公共利益的；\n（四）行政机关认为需要中止执行的其他情形。\n中止执行的情形消失后，行政机关应当恢复执行。对没有明显社会危害，当事人确无能力履行，中止执行满三年未恢复执行的，行政机关不再执行。",
+    "location": {
+      "paragraph": 148,
+      "paragraph_end": 153,
+      "provision_number": "第三十九条",
+      "char_start": 5275,
+      "char_end": 5470
+    },
+    "provision_number": "第三十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_daf7d2b550b4",
+    "source_id": "src_d81290cda422",
+    "ordinal": 45,
+    "text": "第四十条　有下列情形之一的，终结执行：\n（一）公民死亡，无遗产可供执行，又无义务承受人的；\n（二）法人或者其他组织终止，无财产可供执行，又无义务承受人的；\n（三）执行标的灭失的；\n（四）据以执行的行政决定被撤销的；\n（五）行政机关认为需要终结执行的其他情形。",
+    "location": {
+      "paragraph": 154,
+      "paragraph_end": 159,
+      "provision_number": "第四十条",
+      "char_start": 5472,
+      "char_end": 5606
+    },
+    "provision_number": "第四十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_99f77a0ece96",
+    "source_id": "src_d81290cda422",
+    "ordinal": 46,
+    "text": "第四十一条　在执行中或者执行完毕后，据以执行的行政决定被撤销、变更，或者执行错误的，应当恢复原状或者退还财物；不能恢复原状或者退还财物的，依法给予赔偿。",
+    "location": {
+      "paragraph": 160,
+      "provision_number": "第四十一条",
+      "char_start": 5608,
+      "char_end": 5684
+    },
+    "provision_number": "第四十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a9393a89207d",
+    "source_id": "src_d81290cda422",
+    "ordinal": 47,
+    "text": "第四十二条　实施行政强制执行，行政机关可以在不损害公共利益和他人合法权益的情况下，与当事人达成执行协议。执行协议可以约定分阶段履行；当事人采取补救措施的，可以减免加处的罚款或者滞纳金。\n执行协议应当履行。当事人不履行执行协议的，行政机关应当恢复强制执行。",
+    "location": {
+      "paragraph": 161,
+      "paragraph_end": 162,
+      "provision_number": "第四十二条",
+      "char_start": 5686,
+      "char_end": 5814
+    },
+    "provision_number": "第四十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2586863a1e1b",
+    "source_id": "src_d81290cda422",
+    "ordinal": 48,
+    "text": "第四十三条　行政机关不得在夜间或者法定节假日实施行政强制执行。但是，情况紧急的除外。\n行政机关不得对居民生活采取停止供水、供电、供热、供燃气等方式迫使当事人履行相关行政决定。",
+    "location": {
+      "paragraph": 163,
+      "paragraph_end": 164,
+      "provision_number": "第四十三条",
+      "char_start": 5816,
+      "char_end": 5904
+    },
+    "provision_number": "第四十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_93b830edd05c",
+    "source_id": "src_d81290cda422",
+    "ordinal": 49,
+    "text": "第四十四条　对违法的建筑物、构筑物、设施等需要强制拆除的，应当由行政机关予以公告，限期当事人自行拆除。当事人在法定期限内不申请行政复议或者提起行政诉讼，又不拆除的，行政机关可以依法强制拆除。",
+    "location": {
+      "paragraph": 165,
+      "provision_number": "第四十四条",
+      "char_start": 5906,
+      "char_end": 6001
+    },
+    "provision_number": "第四十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_050f03fc93fd",
+    "source_id": "src_d81290cda422",
+    "ordinal": 50,
+    "text": "第二节　金钱给付义务的执行",
+    "location": {
+      "paragraph": 166,
+      "char_start": 6003,
+      "char_end": 6016
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_65724be710b9",
+    "source_id": "src_d81290cda422",
+    "ordinal": 51,
+    "text": "第四十五条　行政机关依法作出金钱给付义务的行政决定，当事人逾期不履行的，行政机关可以依法加处罚款或者滞纳金。加处罚款或者滞纳金的标准应当告知当事人。\n加处罚款或者滞纳金的数额不得超出金钱给付义务的数额。",
+    "location": {
+      "paragraph": 167,
+      "paragraph_end": 168,
+      "provision_number": "第四十五条",
+      "char_start": 6018,
+      "char_end": 6120
+    },
+    "provision_number": "第四十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0370a3c6b758",
+    "source_id": "src_d81290cda422",
+    "ordinal": 52,
+    "text": "第四十六条　行政机关依照本法第四十五条规定实施加处罚款或者滞纳金超过三十日，经催告当事人仍不履行的，具有行政强制执行权的行政机关可以强制执行。\n行政机关实施强制执行前，需要采取查封、扣押、冻结措施的，依照本法第三章规定办理。\n没有行政强制执行权的行政机关应当申请人民法院强制执行。但是，当事人在法定期限内不申请行政复议或者提起行政诉讼，经催告仍不履行的，在实施行政管理过程中已经采取查封、扣押措施的行政机关，可以将查封、扣押的财物依法拍卖抵缴罚款。",
+    "location": {
+      "paragraph": 169,
+      "paragraph_end": 171,
+      "provision_number": "第四十六条",
+      "char_start": 6122,
+      "char_end": 6348
+    },
+    "provision_number": "第四十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d3f222c23679",
+    "source_id": "src_d81290cda422",
+    "ordinal": 53,
+    "text": "第四十七条　划拨存款、汇款应当由法律规定的行政机关决定，并书面通知金融机构。金融机构接到行政机关依法作出划拨存款、汇款的决定后，应当立即划拨。\n法律规定以外的行政机关或者组织要求划拨当事人存款、汇款的，金融机构应当拒绝。",
+    "location": {
+      "paragraph": 172,
+      "paragraph_end": 173,
+      "provision_number": "第四十七条",
+      "char_start": 6350,
+      "char_end": 6461
+    },
+    "provision_number": "第四十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_5f11be8ce8fa",
+    "source_id": "src_d81290cda422",
+    "ordinal": 54,
+    "text": "第四十八条　依法拍卖财物，由行政机关委托拍卖机构依照《中华人民共和国拍卖法》的规定办理。",
+    "location": {
+      "paragraph": 174,
+      "provision_number": "第四十八条",
+      "char_start": 6463,
+      "char_end": 6507
+    },
+    "provision_number": "第四十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_36b0018f0d33",
+    "source_id": "src_d81290cda422",
+    "ordinal": 55,
+    "text": "第四十九条　划拨的存款、汇款以及拍卖和依法处理所得的款项应当上缴国库或者划入财政专户。任何行政机关或者个人不得以任何形式截留、私分或者变相私分。",
+    "location": {
+      "paragraph": 175,
+      "provision_number": "第四十九条",
+      "char_start": 6509,
+      "char_end": 6581
+    },
+    "provision_number": "第四十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_416f39dcb785",
+    "source_id": "src_d81290cda422",
+    "ordinal": 56,
+    "text": "第三节　代履行",
+    "location": {
+      "paragraph": 176,
+      "char_start": 6583,
+      "char_end": 6590
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_eb9aafc0bf0f",
+    "source_id": "src_d81290cda422",
+    "ordinal": 57,
+    "text": "第五十条　行政机关依法作出要求当事人履行排除妨碍、恢复原状等义务的行政决定，当事人逾期不履行，经催告仍不履行，其后果已经或者将危害交通安全、造成环境污染或者破坏自然资源的，行政机关可以代履行，或者委托没有利害关系的第三人代履行。",
+    "location": {
+      "paragraph": 177,
+      "provision_number": "第五十条",
+      "char_start": 6592,
+      "char_end": 6706
+    },
+    "provision_number": "第五十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_1a01efa9c67c",
+    "source_id": "src_d81290cda422",
+    "ordinal": 58,
+    "text": "第五十一条　代履行应当遵守下列规定：\n（一）代履行前送达决定书，代履行决定书应当载明当事人的姓名或者名称、地址，代履行的理由和依据、方式和时间、标的、费用预算以及代履行人；\n（二）代履行三日前，催告当事人履行，当事人履行的，停止代履行；\n（三）代履行时，作出决定的行政机关应当派员到场监督；\n（四）代履行完毕，行政机关到场监督的工作人员、代履行人和当事人或者见证人应当在执行文书上签名或者盖章。\n代履行的费用按照成本合理确定，由当事人承担。但是，法律另有规定的除外。\n代履行不得采用暴力、胁迫以及其他非法方式。",
+    "location": {
+      "paragraph": 178,
+      "paragraph_end": 184,
+      "provision_number": "第五十一条",
+      "char_start": 6708,
+      "char_end": 6969
+    },
+    "provision_number": "第五十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_cf738350a3d4",
+    "source_id": "src_d81290cda422",
+    "ordinal": 59,
+    "text": "第五十二条　需要立即清除道路、河道、航道或者公共场所的遗洒物、障碍物或者污染物，当事人不能清除的，行政机关可以决定立即实施代履行；当事人不在场的，行政机关应当在事后立即通知当事人，并依法作出处理。",
+    "location": {
+      "paragraph": 185,
+      "provision_number": "第五十二条",
+      "char_start": 6971,
+      "char_end": 7069
+    },
+    "provision_number": "第五十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_97c72bf2b0aa",
+    "source_id": "src_d81290cda422",
+    "ordinal": 60,
+    "text": "第五章　申请人民法院强制执行",
+    "location": {
+      "paragraph": 186,
+      "char_start": 7071,
+      "char_end": 7085
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_2dc84a7d6589",
+    "source_id": "src_d81290cda422",
+    "ordinal": 61,
+    "text": "第五十三条　当事人在法定期限内不申请行政复议或者提起行政诉讼，又不履行行政决定的，没有行政强制执行权的行政机关可以自期限届满之日起三个月内，依照本章规定申请人民法院强制执行。",
+    "location": {
+      "paragraph": 187,
+      "provision_number": "第五十三条",
+      "char_start": 7087,
+      "char_end": 7174
+    },
+    "provision_number": "第五十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_a7eae0dc28ca",
+    "source_id": "src_d81290cda422",
+    "ordinal": 62,
+    "text": "第五十四条　行政机关申请人民法院强制执行前，应当催告当事人履行义务。催告书送达十日后当事人仍未履行义务的，行政机关可以向所在地有管辖权的人民法院申请强制执行；执行对象是不动产的，向不动产所在地有管辖权的人民法院申请强制执行。",
+    "location": {
+      "paragraph": 188,
+      "provision_number": "第五十四条",
+      "char_start": 7176,
+      "char_end": 7288
+    },
+    "provision_number": "第五十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0dbb98b2f501",
+    "source_id": "src_d81290cda422",
+    "ordinal": 63,
+    "text": "第五十五条　行政机关向人民法院申请强制执行，应当提供下列材料：\n（一）强制执行申请书；\n（二）行政决定书及作出决定的事实、理由和依据；\n（三）当事人的意见及行政机关催告情况；\n（四）申请强制执行标的情况；\n（五）法律、行政法规规定的其他材料。\n强制执行申请书应当由行政机关负责人签名，加盖行政机关的印章，并注明日期。",
+    "location": {
+      "paragraph": 189,
+      "paragraph_end": 195,
+      "provision_number": "第五十五条",
+      "char_start": 7290,
+      "char_end": 7454
+    },
+    "provision_number": "第五十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_e245d938bef7",
+    "source_id": "src_d81290cda422",
+    "ordinal": 64,
+    "text": "第五十六条　人民法院接到行政机关强制执行的申请，应当在五日内受理。\n行政机关对人民法院不予受理的裁定有异议的，可以在十五日内向上一级人民法院申请复议，上一级人民法院应当自收到复议申请之日起十五日内作出是否受理的裁定。",
+    "location": {
+      "paragraph": 196,
+      "paragraph_end": 197,
+      "provision_number": "第五十六条",
+      "char_start": 7456,
+      "char_end": 7565
+    },
+    "provision_number": "第五十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_9abd90062cef",
+    "source_id": "src_d81290cda422",
+    "ordinal": 65,
+    "text": "第五十七条　人民法院对行政机关强制执行的申请进行书面审查，对符合本法第五十五条规定，且行政决定具备法定执行效力的，除本法第五十八条规定的情形外，人民法院应当自受理之日起七日内作出执行裁定。",
+    "location": {
+      "paragraph": 198,
+      "provision_number": "第五十七条",
+      "char_start": 7567,
+      "char_end": 7661
+    },
+    "provision_number": "第五十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_72f4860a6195",
+    "source_id": "src_d81290cda422",
+    "ordinal": 66,
+    "text": "第五十八条　人民法院发现有下列情形之一的，在作出裁定前可以听取被执行人和行政机关的意见：\n（一）明显缺乏事实根据的；\n（二）明显缺乏法律、法规依据的；\n（三）其他明显违法并损害被执行人合法权益的。\n人民法院应当自受理之日起三十日内作出是否执行的裁定。裁定不予执行的，应当说明理由，并在五日内将不予执行的裁定送达行政机关。\n行政机关对人民法院不予执行的裁定有异议的，可以自收到裁定之日起十五日内向上一级人民法院申请复议，上一级人民法院应当自收到复议申请之日起三十日内作出是否执行的裁定。",
+    "location": {
+      "paragraph": 199,
+      "paragraph_end": 204,
+      "provision_number": "第五十八条",
+      "char_start": 7663,
+      "char_end": 7910
+    },
+    "provision_number": "第五十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_65885affcc86",
+    "source_id": "src_d81290cda422",
+    "ordinal": 67,
+    "text": "第五十九条　因情况紧急，为保障公共安全，行政机关可以申请人民法院立即执行。经人民法院院长批准，人民法院应当自作出执行裁定之日起五日内执行。",
+    "location": {
+      "paragraph": 205,
+      "provision_number": "第五十九条",
+      "char_start": 7912,
+      "char_end": 7981
+    },
+    "provision_number": "第五十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d3a2f29e3ace",
+    "source_id": "src_d81290cda422",
+    "ordinal": 68,
+    "text": "第六十条　行政机关申请人民法院强制执行，不缴纳申请费。强制执行的费用由被执行人承担。\n人民法院以划拨、拍卖方式强制执行的，可以在划拨、拍卖后将强制执行的费用扣除。\n依法拍卖财物，由人民法院委托拍卖机构依照《中华人民共和国拍卖法》的规定办理。\n划拨的存款、汇款以及拍卖和依法处理所得的款项应当上缴国库或者划入财政专户，不得以任何形式截留、私分或者变相私分。",
+    "location": {
+      "paragraph": 206,
+      "paragraph_end": 209,
+      "provision_number": "第六十条",
+      "char_start": 7983,
+      "char_end": 8163
+    },
+    "provision_number": "第六十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_9b55df4a3e9d",
+    "source_id": "src_d81290cda422",
+    "ordinal": 69,
+    "text": "第六章　法律责任",
+    "location": {
+      "paragraph": 210,
+      "char_start": 8165,
+      "char_end": 8173
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_4f4ca5a87e82",
+    "source_id": "src_d81290cda422",
+    "ordinal": 70,
+    "text": "第六十一条　行政机关实施行政强制，有下列情形之一的，由上级行政机关或者有关部门责令改正，对直接负责的主管人员和其他直接责任人员依法给予处分：\n（一）没有法律、法规依据的；\n（二）改变行政强制对象、条件、方式的；\n（三）违反法定程序实施行政强制的；\n（四）违反本法规定，在夜间或者法定节假日实施行政强制执行的；\n（五）对居民生活采取停止供水、供电、供热、供燃气等方式迫使当事人履行相关行政决定的；\n（六）有其他违法实施行政强制情形的。",
+    "location": {
+      "paragraph": 211,
+      "paragraph_end": 217,
+      "provision_number": "第六十一条",
+      "char_start": 8175,
+      "char_end": 8397
+    },
+    "provision_number": "第六十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d82ff6ab9961",
+    "source_id": "src_d81290cda422",
+    "ordinal": 71,
+    "text": "第六十二条　违反本法规定，行政机关有下列情形之一的，由上级行政机关或者有关部门责令改正，对直接负责的主管人员和其他直接责任人员依法给予处分：\n（一）扩大查封、扣押、冻结范围的；\n（二）使用或者损毁查封、扣押场所、设施或者财物的；\n（三）在查封、扣押法定期间不作出处理决定或者未依法及时解除查封、扣押的；\n（四）在冻结存款、汇款法定期间不作出处理决定或者未依法及时解除冻结的。",
+    "location": {
+      "paragraph": 218,
+      "paragraph_end": 222,
+      "provision_number": "第六十二条",
+      "char_start": 8399,
+      "char_end": 8590
+    },
+    "provision_number": "第六十二条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_36babcad6238",
+    "source_id": "src_d81290cda422",
+    "ordinal": 72,
+    "text": "第六十三条　行政机关将查封、扣押的财物或者划拨的存款、汇款以及拍卖和依法处理所得的款项，截留、私分或者变相私分的，由财政部门或者有关部门予以追缴；对直接负责的主管人员和其他直接责任人员依法给予记大过、降级、撤职或者开除的处分。\n行政机关工作人员利用职务上的便利，将查封、扣押的场所、设施或者财物据为己有的，由上级行政机关或者有关部门责令改正，依法给予记大过、降级、撤职或者开除的处分。",
+    "location": {
+      "paragraph": 223,
+      "paragraph_end": 224,
+      "provision_number": "第六十三条",
+      "char_start": 8592,
+      "char_end": 8785
+    },
+    "provision_number": "第六十三条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_0c3594fcb786",
+    "source_id": "src_d81290cda422",
+    "ordinal": 73,
+    "text": "第六十四条　行政机关及其工作人员利用行政强制权为单位或者个人谋取利益的，由上级行政机关或者有关部门责令改正，对直接负责的主管人员和其他直接责任人员依法给予处分。",
+    "location": {
+      "paragraph": 225,
+      "provision_number": "第六十四条",
+      "char_start": 8787,
+      "char_end": 8867
+    },
+    "provision_number": "第六十四条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_8c963a9e3062",
+    "source_id": "src_d81290cda422",
+    "ordinal": 74,
+    "text": "第六十五条　违反本法规定，金融机构有下列行为之一的，由金融业监督管理机构责令改正，对直接负责的主管人员和其他直接责任人员依法给予处分：\n（一）在冻结前向当事人泄露信息的；\n（二）对应当立即冻结、划拨的存款、汇款不冻结或者不划拨，致使存款、汇款转移的；\n（三）将不应当冻结、划拨的存款、汇款予以冻结或者划拨的；\n（四）未及时解除冻结存款、汇款的。",
+    "location": {
+      "paragraph": 226,
+      "paragraph_end": 230,
+      "provision_number": "第六十五条",
+      "char_start": 8869,
+      "char_end": 9045
+    },
+    "provision_number": "第六十五条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_88a4af9b7970",
+    "source_id": "src_d81290cda422",
+    "ordinal": 75,
+    "text": "第六十六条　违反本法规定，金融机构将款项划入国库或者财政专户以外的其他账户的，由金融业监督管理机构责令改正，并处以违法划拨款项二倍的罚款；对直接负责的主管人员和其他直接责任人员依法给予处分。\n违反本法规定，行政机关、人民法院指令金融机构将款项划入国库或者财政专户以外的其他账户的，对直接负责的主管人员和其他直接责任人员依法给予处分。",
+    "location": {
+      "paragraph": 231,
+      "paragraph_end": 232,
+      "provision_number": "第六十六条",
+      "char_start": 9047,
+      "char_end": 9214
+    },
+    "provision_number": "第六十六条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_6241a0d4858a",
+    "source_id": "src_d81290cda422",
+    "ordinal": 76,
+    "text": "第六十七条　人民法院及其工作人员在强制执行中有违法行为或者扩大强制执行范围的，对直接负责的主管人员和其他直接责任人员依法给予处分。",
+    "location": {
+      "paragraph": 233,
+      "provision_number": "第六十七条",
+      "char_start": 9216,
+      "char_end": 9281
+    },
+    "provision_number": "第六十七条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_21b5c1dcd715",
+    "source_id": "src_d81290cda422",
+    "ordinal": 77,
+    "text": "第六十八条　违反本法规定，给公民、法人或者其他组织造成损失的，依法给予赔偿。\n违反本法规定，构成犯罪的，依法追究刑事责任。",
+    "location": {
+      "paragraph": 234,
+      "paragraph_end": 235,
+      "provision_number": "第六十八条",
+      "char_start": 9283,
+      "char_end": 9345
+    },
+    "provision_number": "第六十八条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_d577a3f37dad",
+    "source_id": "src_d81290cda422",
+    "ordinal": 78,
+    "text": "第七章　附　　则",
+    "location": {
+      "paragraph": 236,
+      "char_start": 9347,
+      "char_end": 9355
+    },
+    "provision_number": null,
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_7f763437e3cf",
+    "source_id": "src_d81290cda422",
+    "ordinal": 79,
+    "text": "第六十九条　本法中十日以内期限的规定是指工作日，不含法定节假日。",
+    "location": {
+      "paragraph": 237,
+      "provision_number": "第六十九条",
+      "char_start": 9357,
+      "char_end": 9389
+    },
+    "provision_number": "第六十九条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_280ea30d1b62",
+    "source_id": "src_d81290cda422",
+    "ordinal": 80,
+    "text": "第七十条　法律、行政法规授权的具有管理公共事务职能的组织在法定授权范围内，以自己的名义实施行政强制，适用本法有关行政机关的规定。",
+    "location": {
+      "paragraph": 238,
+      "provision_number": "第七十条",
+      "char_start": 9391,
+      "char_end": 9455
+    },
+    "provision_number": "第七十条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  },
+  {
+    "chunk_id": "chk_544e28e425af",
+    "source_id": "src_d81290cda422",
+    "ordinal": 81,
+    "text": "第七十一条　本法自2012年1月1日起施行。",
+    "location": {
+      "paragraph": 239,
+      "provision_number": "第七十一条",
+      "char_start": 9457,
+      "char_end": 9479
+    },
+    "provision_number": "第七十一条",
+    "heading": null,
+    "ocr": false,
+    "metadata": {
+      "ocr": false
+    }
+  }
+]
