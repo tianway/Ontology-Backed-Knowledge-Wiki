@@ -163,6 +163,9 @@ describe("OntologyPanel 场景驱动本体生成与审核", () => {
     const client = {
       getActiveOntology,
       listOntologyCandidates,
+      listImportedSources: vi.fn().mockResolvedValue([
+        { source_id: "src-test", title: "测试资料" },
+      ]),
       generateOntology,
       updateOntologyCandidate,
       approveOntologyCandidate,
@@ -192,6 +195,7 @@ describe("OntologyPanel 场景驱动本体生成与审核", () => {
     });
     expect(generateOntology).toHaveBeenCalledWith(
       "公安政务服务窗口办理居住证申请",
+      ["src-test"],
       "居住证办理场景本体",
     );
     await waitFor(() => {
@@ -279,6 +283,7 @@ describe("OntologyPanel 场景驱动本体生成与审核", () => {
     const client = {
       getActiveOntology,
       listOntologyCandidates,
+      listImportedSources: vi.fn().mockResolvedValue([]),
       generateOntology: vi.fn(),
       createOntologyUpdateDraft: vi.fn(),
       updateOntologyCandidate: vi.fn(),
@@ -333,6 +338,7 @@ describe("OntologyPanel 场景驱动本体生成与审核", () => {
         items: [revision, original],
         active_ontology_id: revision.ontology_id,
       }),
+      listImportedSources: vi.fn().mockResolvedValue([]),
       generateOntology: vi.fn(),
       createOntologyUpdateDraft: vi.fn(),
       updateOntologyCandidate: vi.fn(),
@@ -403,6 +409,7 @@ describe("OntologyPanel 场景驱动本体生成与审核", () => {
     const client = {
       getActiveOntology,
       listOntologyCandidates,
+      listImportedSources: vi.fn().mockResolvedValue([]),
       generateOntology: vi.fn(),
       updateOntologyCandidate,
       approveOntologyCandidate,
@@ -478,6 +485,7 @@ describe("OntologyPanel 场景驱动本体生成与审核", () => {
     const client = {
       getActiveOntology,
       listOntologyCandidates,
+      listImportedSources: vi.fn().mockResolvedValue([]),
       generateOntology: vi.fn(),
       updateOntologyCandidate: vi.fn(),
       approveOntologyCandidate,

@@ -439,10 +439,24 @@ def create_app(
             raise ValidationFailure(
                 "字段 'name' 如果提供，必须为字符串。", stage="validation", field="name"
             )
+        source_ids = payload.get("source_ids")
+        if source_ids is None:
+            source_ids = [
+                source.get("source_id")
+                for source in app.state.source_service.list_sources()
+                if isinstance(source, dict) and isinstance(source.get("source_id"), str)
+            ]
+        if not isinstance(source_ids, list) or not all(isinstance(value, str) for value in source_ids):
+            raise ValidationFailure(
+                "字段 'source_ids' 必须为字符串数组。",
+                stage="validation",
+                field="source_ids",
+            )
         try:
             return generate_candidate(
                 resolved_settings,
                 scenario=scenario,
+                source_ids=source_ids,
                 name=name,
                 llm_client=_resolve_ontology_llm(),
             )
@@ -1010,6 +1024,23 @@ def create_app(
         service: SourceService = app.state.source_service
         jobs = service.list_jobs(limit=limit)
         return {"items": [_job_payload(job) for job in jobs]}
+
+    @app.get("/api/imports/sources")
+    def get_imported_sources() -> dict[str, Any]:
+        service: SourceService = app.state.source_service
+        return {
+            "items": [
+                {
+                    "source_id": source.get("source_id"),
+                    "title": source.get("title"),
+                    "imported_at": source.get("imported_at"),
+                    "parse_status": source.get("parse_status"),
+                    "chunk_count": source.get("chunk_count", 0),
+                }
+                for source in service.list_sources()
+                if isinstance(source, dict)
+            ]
+        }
 
     @app.post("/api/imports/{job_id}/retry")
     def post_import_retry(job_id: str) -> dict[str, Any]:

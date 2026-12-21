@@ -8,6 +8,7 @@ import type {
   EvidenceItem,
   EvidenceMetadata,
   ImportJobRecord,
+  ImportedSource,
   IndexMetadata,
   OntologyActiveResponse,
   OntologyCandidate,
@@ -1067,6 +1068,9 @@ export function normalizeOntologyDocument(raw: unknown): OntologyDocument {
       .filter((entry): entry is string => Boolean(entry)),
     entity_types: asArray(obj.entity_types).map(normalizeOntologyEntityType),
     relations: asArray(obj.relations).map(normalizeOntologyRelation),
+    source_ids: asArray(obj.source_ids)
+      .map((entry) => asString(entry))
+      .filter((entry): entry is string => Boolean(entry)),
     created_at: asString(obj.created_at),
     updated_at: asString(obj.updated_at),
     approved_at: asString(obj.approved_at),
@@ -1525,6 +1529,20 @@ export class WikiApiClient {
     return normalizeOntologyCandidateList(raw);
   }
 
+  async listImportedSources(): Promise<ImportedSource[]> {
+    const raw = asObject(await this.requestJson("/imports/sources"));
+    return asArray(raw.items)
+      .map((entry) => asObject(entry))
+      .map((entry) => ({
+        source_id: asString(entry.source_id) ?? "",
+        title: asString(entry.title) ?? asString(entry.source_id) ?? "未命名资料",
+        imported_at: asString(entry.imported_at),
+        parse_status: asString(entry.parse_status),
+        chunk_count: typeof entry.chunk_count === "number" ? entry.chunk_count : 0,
+      }))
+      .filter((source) => source.source_id);
+  }
+
   async createOntologyUpdateDraft(ontologyId?: string): Promise<OntologyCandidate> {
     const id = ontologyId?.trim();
     const path = id
@@ -1534,7 +1552,7 @@ export class WikiApiClient {
     return normalizeOntologyCandidate(raw);
   }
 
-  async generateOntology(scenario: string, name?: string): Promise<OntologyCandidate> {
+  async generateOntology(scenario: string, sourceIds: string[], name?: string): Promise<OntologyCandidate> {
     const trimmed = scenario.trim();
     if (!trimmed) {
       throw new ApiClientError("请输入业务场景描述后再生成候选本体。", {
@@ -1544,7 +1562,15 @@ export class WikiApiClient {
         field: "scenario",
       });
     }
-    const payload: Record<string, unknown> = { scenario: trimmed };
+    if (sourceIds.length === 0) {
+      throw new ApiClientError("请选择至少一份已导入资料。", {
+        status: 400,
+        stage: "validation",
+        code: "MISSING_SOURCE_IDS",
+        field: "source_ids",
+      });
+    }
+    const payload: Record<string, unknown> = { scenario: trimmed, source_ids: sourceIds };
     if (name?.trim()) payload.name = name.trim();
     const raw = await this.requestJson("/ontology/generate", {
       method: "POST",

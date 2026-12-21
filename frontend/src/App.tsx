@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultApiClient, type WikiApiClient } from "./api";
 import { ImportPanel, isConfirmedIndexedJob, isStaleIndexingWarning } from "./components/ImportPanel";
-import { EvaluationReportPanel } from "./components/EvaluationReportPanel";
 import { OntologyPanel } from "./components/OntologyPanel";
 import { QuestionPanel } from "./components/QuestionPanel";
 import { StatusBar } from "./components/StatusBar";
@@ -9,7 +8,7 @@ import { SyncPanel } from "./components/SyncPanel";
 import { WikiPanel } from "./components/WikiPanel";
 import type { ImportJobRecord, QuerySubmission, SystemStatus, UploadMetadata } from "./types";
 
-type TabId = "ask" | "wiki" | "ontology" | "import" | "sync" | "evaluation";
+type TabId = "ask" | "wiki" | "ontology" | "import" | "sync";
 
 interface AppProps {
   apiClient?: WikiApiClient;
@@ -198,14 +197,6 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
           同步与索引
           {status?.sync.status === "failed" && <span className="tab-dot-error" aria-hidden="true" />}
         </button>
-        <button
-          type="button"
-          className={`tab-btn ${activeTab === "evaluation" ? "tab-btn-active" : ""}`}
-          onClick={() => setActiveTab("evaluation")}
-          aria-pressed={activeTab === "evaluation"}
-        >
-          评测报告
-        </button>
       </nav>
 
       <main className="main-content">
@@ -258,7 +249,6 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
           />
         )}
 
-        {activeTab === "evaluation" && <EvaluationReportPanel />}
       </main>
     </div>
   );

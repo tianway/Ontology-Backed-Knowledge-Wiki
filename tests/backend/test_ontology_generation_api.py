@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import Any
 
 from fastapi.testclient import TestClient
+import pytest
 
 from okw_backend_test_helpers import make_settings
 from backend import ONTOLOGY_VERSION
@@ -19,8 +20,10 @@ from backend.api import create_app
 from backend.ontology import ENTITY_TYPES, RELATION_SPECS
 from backend.ontology_generation import (
     OntologyDocument,
+    build_ontology_generation_messages,
     validate_ontology_candidate,
 )
+from backend.sources import SourceStore
 
 
 class FakeOntologyLLM:
@@ -126,8 +129,68 @@ def sample_generation_payload() -> dict[str, Any]:
 
 def _make_client(tmp_path: Path, llm: Any | None = None, **settings_overrides: Any):
     settings = make_settings(tmp_path, **settings_overrides)
+    source_store = SourceStore(settings)
+    source_id = "src_test_ontology_material"
+    source_store.extracted_path(source_id).parent.mkdir(parents=True, exist_ok=True)
+    source_store.extracted_path(source_id).write_text(
+        "申请人提交申请材料，受理机关审核材料完整性并通知补正。",
+        encoding="utf-8",
+    )
+    source_store.meta_path(source_id).write_text(
+        json.dumps({
+            "source_id": source_id,
+            "title": "政务服务办理规范",
+            "format": "txt",
+            "origin": "local",
+            "local_file": f"sources/{source_id}/original.txt",
+            "extracted_text": f"sources/{source_id}/extracted.txt",
+            "sha256": "test-sha256",
+            "imported_at": "2026-12-21T00:00:00Z",
+            "parse_status": "failed",
+            "ocr_status": "not_needed",
+            "errors": [],
+            "chunk_count": 0,
+            "provision_count": 0,
+            "page_count": 0,
+        }, ensure_ascii=False),
+        encoding="utf-8",
+    )
+    source_store.save_manifest({
+        "schema_version": 1,
+        "sources": {
+            source_id: {
+                "source_id": source_id,
+                "title": "政务服务办理规范",
+                "parse_status": "failed",
+                "chunk_count": 0,
+            }
+        },
+        "jobs": [],
+    })
     app = create_app(settings, ontology_llm_client=llm)
     return settings, app, TestClient(app)
+
+
+def test_generation_prompt_uses_imported_material_as_primary_input():
+    messages = build_ontology_generation_messages(
+        "窗口办理申请",
+        source_materials=[
+            {
+                "source_id": "src-a",
+                "title": "办理规范",
+                "text": "受理机关审核申请材料。",
+            }
+        ],
+    )
+    assert "导入的业务资料为主要依据" in messages[0]["content"]
+    assert "办理规范" in messages[1]["content"]
+    assert "受理机关审核申请材料" in messages[1]["content"]
+    assert "辅助业务场景描述：窗口办理申请" in messages[1]["content"]
+
+
+def test_generation_prompt_requires_imported_material():
+    with pytest.raises(Exception, match="必须选择至少一份已导入资料"):
+        build_ontology_generation_messages("窗口办理申请")
 
 
 def test_generate_and_edit_leave_active_unchanged_then_approval_activates(tmp_path):
@@ -170,6 +233,7 @@ def test_generate_and_edit_leave_active_unchanged_then_approval_activates(tmp_pa
         ]
         assert generated["generated_by"]["model"] == "fake-ontology-model"
         assert generated["generated_by"]["prompt_version"] == "ontology-gen-v1"
+        assert generated["source_ids"] == ["src_test_ontology_material"]
         assert llm.calls, "generation should call the configured LLM client"
         assert scenario in llm.calls[0][-1]["content"]
         assert "Applicant" in llm.calls[0][-1]["content"]
@@ -205,6 +269,7 @@ def test_generate_and_edit_leave_active_unchanged_then_approval_activates(tmp_pa
                 "core_entity_types": generated["core_entity_types"],
                 "entity_types": edited_entities,
                 "relations": generated["relations"],
+                    "source_ids": generated["source_ids"],
             },
         )
         assert edit_response.status_code == 200, edit_response.text

@@ -358,6 +358,11 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
         </div>
       </div>
 
+      <div className="answer-summary">
+        <h3>完整回答</h3>
+        <p>{answer.summary || "未返回回答内容。"}</p>
+      </div>
+
       {answer.error && (
         <div className="alert alert-error" role="alert">
           <strong>回答错误：</strong>{answer.error}
@@ -416,11 +421,6 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
           ))}
         </div>
       )}
-
-      <div className="answer-summary">
-        <h3>摘要</h3>
-        <p>{answer.summary || "未返回摘要内容。"}</p>
-      </div>
 
       {answer.case_analysis && (
         <div className="case-analysis-block" data-testid="case-analysis">

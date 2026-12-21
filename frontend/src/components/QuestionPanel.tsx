@@ -8,23 +8,18 @@ import { CompareOverview } from "./CompareOverview";
 export interface ExampleQuestion {
   tag: string;
   question: string;
-  focus: string;
 }
 
 export const EXAMPLE_QUESTIONS: readonly ExampleQuestion[] = [
   {
-    tag: "版本对比",
+    tag: "跨文件综合",
     question:
-      "我在改培训课件，旧版写的是“违法行为过了两年没发现就不再处罚”。新版要跟现行法对照着讲，这一页该怎么改才准确？",
-    focus:
-      "本地 40 题评测快照中，Wiki 与向量基线均能对照旧版两年期限和现行法的五年例外作答；向量基线有一条引用位置不准确。",
+      "有人申请公开一整本行政执法案卷，机关准备统一答复“内部资料”。如果案卷里既有执法过程中形成的材料，也有可能可以公开的部分，能否整本都拒绝？如果内容可以区分处理，答复时应如何处理，诉讼中又要提交什么证据？",
   },
   {
     tag: "跨文件综合",
     question:
-      "有人申请公开一整本行政执法案卷，机关准备统一答复“内部资料”。如果案卷里既有执法过程中形成的材料，也有可能可以公开的部分，能否整本都拒绝？如果内容可以区分处理，答复时应如何处理，诉讼中又要提交什么证据？",
-    focus:
-      "本次复测中，Wiki 覆盖可区分处理和诉讼举证；向量基线返回证据不足，未找到可区分处理规则。",
+      "有人递了申请，要公开我们办过的一整本执法案卷。同事说在答复里写一句“属于内部资料”就行了。这样答复行不行？万一对方起诉，我们得拿什么出来说明？",
   },
 ] as const;
 
@@ -126,14 +121,11 @@ export function QuestionPanel({ onSubmit, backendReachable }: QuestionPanelProps
                   >
                     对比提问
                   </button>
-                  <span className="example-question-focus">
-                    本次实测差异：{example.focus}
-                  </span>
                 </div>
               ))}
             </div>
             <p className="example-questions-hint" data-testid="example-questions-hint">
-              点击“对比提问”会用同一道题并排运行 Wiki 与向量基线。卡片显示最近一次本地复测差异，结果会随活动索引与模型变化，请以当前对比总览和两侧证据为准。
+              点击“对比提问”会用同一道题并排运行 Wiki 与向量基线。
             </p>
           </div>
 

@@ -479,12 +479,32 @@ class WikiCompiler:
     # --- 加载 --------------------------------------------------------------
     def _load_sources(self) -> tuple[dict[str, dict[str, Any]], dict[str, list[dict]], dict[str, list[dict]], dict[str, str], dict[str, list[dict]]]:
         manifest = self.store.load_manifest()
+        active_ontology_path = self.settings.ontologies_path / "active.json"
+        source_scope: set[str] | None = None
+        if active_ontology_path.exists():
+            try:
+                active_ontology = json.loads(active_ontology_path.read_text(encoding="utf-8"))
+            except (OSError, json.JSONDecodeError) as exc:
+                raise CompileFailure(
+                    f"无法读取活动本体资料关联：{exc}", stage="ontology"
+                ) from exc
+            if "source_ids" in active_ontology:
+                raw_source_ids = active_ontology["source_ids"]
+                if not isinstance(raw_source_ids, list) or not all(
+                    isinstance(source_id, str) for source_id in raw_source_ids
+                ):
+                    raise CompileFailure(
+                        "活动本体的 source_ids 必须是字符串数组。", stage="ontology"
+                    )
+                source_scope = set(raw_source_ids)
         metas: dict[str, dict[str, Any]] = {}
         provisions: dict[str, list[dict]] = {}
         chunks: dict[str, list[dict]] = {}
         texts: dict[str, str] = {}
         skipped: dict[str, list[dict]] = {}
         for source_id, raw_meta in manifest.get("sources", {}).items():
+            if source_scope is not None and source_id not in source_scope:
+                continue
             meta = self.store.load_source_meta(source_id) or raw_meta
             if meta.get("parse_status") not in {"ok", "partial"}:
                 skipped[source_id] = [meta]

@@ -1607,10 +1607,11 @@ describe("场景本体 API 与数据规范化", () => {
       );
     const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
 
-    await client.generateOntology("  场景  ", "  候选本体  ");
+    await client.generateOntology("  场景  ", ["src-a"], "  候选本体  ");
     expect(mockFetch.mock.calls[0][0]).toBe("/api/ontology/generate");
     expect(JSON.parse(mockFetch.mock.calls[0][1].body as string)).toEqual({
       scenario: "场景",
+      source_ids: ["src-a"],
       name: "候选本体",
     });
 
@@ -1640,7 +1641,7 @@ describe("场景本体 API 与数据规范化", () => {
     expect(mockFetch.mock.calls[3][1].method).toBe("POST");
     expect(JSON.parse(mockFetch.mock.calls[3][1].body as string)).toEqual({ apply: true });
 
-    await expect(client.generateOntology("   ")).rejects.toMatchObject({
+    await expect(client.generateOntology("   ", [])).rejects.toMatchObject({
       code: "MISSING_SCENARIO",
       field: "scenario",
     });

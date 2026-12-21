@@ -242,6 +242,7 @@ class OntologyDocument(BaseModel):
     core_entity_types: list[str] = Field(default_factory=list)
     entity_types: list[OntologyEntityType] = Field(default_factory=list)
     relations: list[OntologyRelation] = Field(default_factory=list)
+    source_ids: list[str] = Field(default_factory=list)
     created_at: str = Field(default_factory=utcnow_iso)
     updated_at: str = Field(default_factory=utcnow_iso)
     approved_at: str | None = None
@@ -520,15 +521,19 @@ def core_ontology_payload() -> dict[str, Any]:
 
 
 def build_ontology_generation_messages(
-    scenario: str, *, name_hint: str | None = None
+    scenario: str,
+    *,
+    name_hint: str | None = None,
+    source_materials: list[dict[str, str]] | None = None,
 ) -> list[dict[str, str]]:
     core_types = ", ".join(ENTITY_TYPES)
     core_relations = "; ".join(
         f"{name}({spec[0]}->{spec[1]})" for name, spec in RELATION_SPECS.items()
     )
     system = (
-        "你是一个场景驱动的本体建模助手。"
-        "根据用户提供的业务场景，生成一个结构化候选本体（实体类型、属性与关系），"
+        "你是一个资料驱动的本体建模助手。"
+        "以用户导入的业务资料为主要依据提取实体类型、属性与关系，业务场景描述只用于辅助理解资料用途。"
+        "不得从场景描述臆造资料中没有依据的实体、属性或关系。"
         "供人工审核后再决定是否生效。"
         "只返回一个 JSON 对象，不要包含 Markdown 代码围栏或解释。"
         "实体类型 name 使用 PascalCase 英文标识符（例如 Applicant、Application），label 使用中文；"
@@ -548,7 +553,21 @@ def build_ontology_generation_messages(
         '"relations": [{"name": "SUBMITS_APPLICATION", "label": "提交申请", '
         '"subject_type": "Applicant", "object_type": "Application", "description": "..."}]}'
     )
-    user_parts = [f"业务场景：{scenario.strip()}"]
+    materials = source_materials or []
+    if not materials:
+        raise ValidationFailure(
+            "生成场景本体前，必须选择至少一份已导入资料。",
+            stage="validation",
+            field="source_ids",
+        )
+    user_parts = ["以下导入资料是本次建模的主要依据："]
+    for material in materials:
+        user_parts.extend([
+            f"\n资料：{material.get('title', '未命名资料')}",
+            f"来源编号：{material.get('source_id', '')}",
+            f"正文：\n{material.get('text', '')}",
+        ])
+    user_parts.append(f"\n辅助业务场景描述：{scenario.strip()}")
     if name_hint and name_hint.strip():
         user_parts.append(f"期望本体名称（可选）：{name_hint.strip()}")
     user_parts.append(f"可复用的核心实体类型：{core_types}")
@@ -756,6 +775,7 @@ def generate_candidate(
     settings: Settings,
     *,
     scenario: str,
+    source_ids: list[str] | None = None,
     name: str | None = None,
     llm_client: Any | None = None,
 ) -> dict[str, Any]:
@@ -768,7 +788,43 @@ def generate_candidate(
             "字段 'name' 如果提供，必须为字符串。", stage="validation", field="name"
         )
     client = llm_client if llm_client is not None else OpenAICompatibleChatClient(settings)
-    messages = build_ontology_generation_messages(scenario, name_hint=name)
+    source_ids = source_ids or []
+    if not source_ids:
+        from .sources import SourceStore
+
+        source_ids = [
+            source.get("source_id")
+            for source in SourceStore(settings).list_sources()
+            if isinstance(source.get("source_id"), str)
+        ]
+    if not isinstance(source_ids, list) or not source_ids or not all(
+        isinstance(source_id, str) and source_id.strip() for source_id in source_ids
+    ):
+        raise ValidationFailure(
+            "请选择至少一份已导入资料。", stage="validation", field="source_ids"
+        )
+    from .sources import SourceStore
+
+    source_store = SourceStore(settings)
+    manifest_sources = source_store.load_manifest().get("sources", {})
+    source_materials: list[dict[str, str]] = []
+    for source_id in dict.fromkeys(source_ids):
+        metadata = manifest_sources.get(source_id)
+        text = source_store.load_source_text(source_id)
+        if not isinstance(metadata, dict) or not isinstance(text, str) or not text.strip():
+            raise ValidationFailure(
+                f"所选资料 {source_id!r} 不存在或没有可用于建模的正文。",
+                stage="validation",
+                field="source_ids",
+            )
+        source_materials.append({
+            "source_id": source_id,
+            "title": str(metadata.get("title") or source_id),
+            "text": text,
+        })
+    messages = build_ontology_generation_messages(
+        scenario, name_hint=name, source_materials=source_materials
+    )
     raw_text = client.chat(messages, json_mode=True)
     parsed = parse_json_response(raw_text)
     info = getattr(client, "info", {}) or {}
@@ -781,6 +837,7 @@ def generate_candidate(
     with store.lock:
         active = store.get_active()
         active_id = active.ontology_id if active is not None else None
+        doc = doc.model_copy(update={"source_ids": list(dict.fromkeys(source_ids))})
         store.save_candidate(doc)
     return _candidate_payload(doc, active_id=active_id)
 
@@ -855,6 +912,32 @@ def update_candidate(
                     stage="validation",
                     field="relations",
                 ) from exc
+        if "source_ids" in patch:
+            raw_source_ids = patch["source_ids"]
+            if not isinstance(raw_source_ids, list) or not all(
+                isinstance(source_id, str) and source_id.strip()
+                for source_id in raw_source_ids
+            ):
+                raise ValidationFailure(
+                    "字段 'source_ids' 必须为非空字符串数组。",
+                    stage="validation",
+                    field="source_ids",
+                )
+            from .sources import SourceStore
+
+            available_ids = {
+                source.get("source_id")
+                for source in SourceStore(settings).list_sources()
+                if isinstance(source.get("source_id"), str)
+            }
+            normalized_ids = list(dict.fromkeys(source_id.strip() for source_id in raw_source_ids))
+            if not normalized_ids or any(source_id not in available_ids for source_id in normalized_ids):
+                raise ValidationFailure(
+                    "所选资料必须来自当前已导入资料。",
+                    stage="validation",
+                    field="source_ids",
+                )
+            updates["source_ids"] = normalized_ids
         updates["updated_at"] = utcnow_iso()
         updated = doc.model_copy(update=updates)
         if updated.status != "pending":

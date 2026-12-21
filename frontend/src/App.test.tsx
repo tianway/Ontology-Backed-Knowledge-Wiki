@@ -70,6 +70,7 @@ function makeMockClient(overrides: Partial<WikiApiClient> = {}): WikiApiClient {
       items: [],
       active_ontology_id: null,
     }),
+    listImportedSources: vi.fn().mockResolvedValue([]),
     ...overrides,
   } as unknown as WikiApiClient;
 
@@ -678,27 +679,17 @@ describe("本体驱动知识 Wiki 界面", () => {
     );
 
     const allExamples = EXAMPLE_QUESTIONS.map((example) => example.question).join("\n");
-    expect(allExamples).toMatch(/处罚/);
+    expect(allExamples).toMatch(/行政执法案卷/);
     expect(allExamples).toMatch(/公开/);
-    // 已实测验证的版本对比题放在首位，旧的“查封、扣押”示例题不得回归
-    expect(EXAMPLE_QUESTIONS[0].tag).toBe("版本对比");
-    expect(EXAMPLE_QUESTIONS[0].question).toContain("违法行为过了两年没发现");
-    expect(EXAMPLE_QUESTIONS[0].focus).toMatch(/Wiki 与向量基线均能对照旧版两年期限和现行法的五年例外/);
-    expect(EXAMPLE_QUESTIONS[1].question).toMatch(/内容可以区分处理.*诉讼中又要提交什么证据/);
-    expect(EXAMPLE_QUESTIONS[1].focus).toMatch(/Wiki 覆盖可区分处理和诉讼举证/);
+    // 跨文件案卷题放在首位，评测快照中 Wiki 与向量基线差异明显的实测题放在第二位
+    expect(EXAMPLE_QUESTIONS[0].question).toMatch(/内容可以区分处理.*诉讼中又要提交什么证据/);
+    expect(EXAMPLE_QUESTIONS[1].question).toMatch(/属于内部资料/);
     expect(allExamples).not.toMatch(/查封|扣押/);
-    // 每题都给出可核对的观察方向，并提示可切到对比模式
-    for (const example of EXAMPLE_QUESTIONS) {
-      expect(example.tag.length).toBeGreaterThan(0);
-      expect(example.focus.length).toBeGreaterThan(0);
-    }
-    expect(within(group).getByText("跨文件综合")).toBeInTheDocument();
-    expect(within(group).getByText("版本对比")).toBeInTheDocument();
+    expect(EXAMPLE_QUESTIONS.every((example) => example.tag.length > 0)).toBe(true);
+    expect(within(group).getAllByText("跨文件综合")).toHaveLength(2);
+    expect(screen.queryByRole("button", { name: "评测报告" })).not.toBeInTheDocument();
     expect(within(group).getByTestId("example-questions-hint")).toHaveTextContent(
       /同一道题并排运行 Wiki 与向量基线/,
-    );
-    expect(within(group).getByTestId("example-questions-hint")).toHaveTextContent(
-      /最近一次本地复测差异.*结果会随活动索引与模型变化/,
     );
 
     for (const [index, example] of EXAMPLE_QUESTIONS.entries()) {
@@ -2005,7 +1996,7 @@ describe("本体驱动知识 Wiki 界面", () => {
     await user.click(ontologyTab);
     expect(ontologyTab).toHaveAttribute("aria-pressed", "true");
     expect(
-      screen.getByRole("heading", { name: "场景驱动本体生成" }),
+      screen.getByRole("heading", { name: "基于导入资料生成场景本体" }),
     ).toBeInTheDocument();
     expect(await screen.findByTestId("ontology-no-active")).toHaveTextContent(
       "尚无已批准的场景本体生效",

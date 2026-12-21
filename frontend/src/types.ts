@@ -401,11 +401,20 @@ export interface OntologyDocument {
   core_entity_types: string[];
   entity_types: OntologyEntityTypeDefinition[];
   relations: OntologyRelationDefinition[];
+  source_ids?: string[];
   created_at?: string | null;
   updated_at?: string | null;
   approved_at?: string | null;
   approved_by?: string | null;
   generated_by?: Record<string, unknown> | null;
+}
+
+export interface ImportedSource {
+  source_id: string;
+  title: string;
+  imported_at?: string | null;
+  parse_status?: string | null;
+  chunk_count?: number;
 }
 
 export interface OntologyCandidate extends OntologyDocument {
@@ -450,4 +459,5 @@ export interface OntologyCandidateUpdateInput {
   core_entity_types?: string[];
   entity_types?: OntologyEntityTypeDefinition[];
   relations?: OntologyRelationDefinition[];
+  source_ids?: string[];
 }

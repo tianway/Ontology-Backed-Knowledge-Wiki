@@ -4,6 +4,7 @@ import type {
   OntologyActiveResponse,
   OntologyCandidate,
   OntologyEntityTypeDefinition,
+  ImportedSource,
   OntologyPropertyDefinition,
   OntologyRelationDefinition,
   OntologyValidationIssue,
@@ -193,6 +194,8 @@ function groupOntologyVersions(candidates: OntologyCandidate[]): OntologyVersion
 export function OntologyPanel({ apiClient, onActiveOntologyChanged }: OntologyPanelProps) {
   const [activeInfo, setActiveInfo] = useState<OntologyActiveResponse | null>(null);
   const [candidates, setCandidates] = useState<OntologyCandidate[]>([]);
+  const [importedSources, setImportedSources] = useState<ImportedSource[]>([]);
+  const [selectedSourceIds, setSelectedSourceIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
 
@@ -216,12 +219,14 @@ export function OntologyPanel({ apiClient, onActiveOntologyChanged }: OntologyPa
       setLoading(true);
       setLoadError(null);
       try {
-        const [activeRes, listRes] = await Promise.all([
+        const [activeRes, listRes, sources] = await Promise.all([
           apiClient.getActiveOntology(),
           apiClient.listOntologyCandidates(),
+          apiClient.listImportedSources(),
         ]);
         setActiveInfo(activeRes);
         setCandidates(listRes.items);
+        setImportedSources(sources);
         const wanted = selectId ?? selectedIdRef.current;
         if (wanted) {
           const found = listRes.items.find((item) => item.ontology_id === wanted);
@@ -229,12 +234,16 @@ export function OntologyPanel({ apiClient, onActiveOntologyChanged }: OntologyPa
             selectedIdRef.current = found.ontology_id;
             setSelectedId(found.ontology_id);
             setDraft(found);
+            setSelectedSourceIds(found.source_ids ?? []);
             setDirty(false);
           } else if (selectId) {
             selectedIdRef.current = null;
             setSelectedId(null);
             setDraft(null);
+            setSelectedSourceIds([]);
           }
+        } else if (sources.length > 0) {
+          setSelectedSourceIds(sources.map((source) => source.source_id));
         }
       } catch (err) {
         setLoadError(describeError(err, "加载场景本体状态失败。"));
@@ -253,6 +262,7 @@ export function OntologyPanel({ apiClient, onActiveOntologyChanged }: OntologyPa
     selectedIdRef.current = candidate.ontology_id;
     setSelectedId(candidate.ontology_id);
     setDraft(candidate);
+    setSelectedSourceIds(candidate.source_ids ?? []);
     setDirty(false);
     setActionError(null);
     setNotice(null);
@@ -266,12 +276,16 @@ export function OntologyPanel({ apiClient, onActiveOntologyChanged }: OntologyPa
       setGenerateError("请输入业务场景描述后再生成候选本体。");
       return;
     }
+    if (selectedSourceIds.length === 0) {
+      setGenerateError("请选择至少一份已导入资料作为本体生成依据。");
+      return;
+    }
     setGenerating(true);
     setGenerateError(null);
     setActionError(null);
     setNotice(null);
     try {
-      const candidate = await apiClient.generateOntology(scenario, nameInput);
+      const candidate = await apiClient.generateOntology(scenario, selectedSourceIds, nameInput);
       setCandidates((prev) => [
         candidate,
         ...prev.filter((item) => item.ontology_id !== candidate.ontology_id),
@@ -445,6 +459,7 @@ export function OntologyPanel({ apiClient, onActiveOntologyChanged }: OntologyPa
         core_entity_types: draft.core_entity_types,
         entity_types: draft.entity_types,
         relations: draft.relations,
+        source_ids: selectedSourceIds,
       });
       setDraft(updated);
       setCandidates((prev) =>
@@ -658,14 +673,32 @@ export function OntologyPanel({ apiClient, onActiveOntologyChanged }: OntologyPa
 
       <section className="card">
         <div className="section-heading">
-          <h2>场景驱动本体生成</h2>
+          <h2>基于导入资料生成场景本体</h2>
           <p className="muted-note">
-            输入业务场景，系统生成可阅读、可编辑的候选本体（实体类型、属性与关系）；只有显式批准且结构校验通过的候选才会生效。
+            导入资料作为主要依据，业务场景描述用于辅助理解。生成结果可审核和编辑，批准后才会生效。
           </p>
         </div>
         <form className="ontology-generate-form" onSubmit={handleGenerate}>
+          <fieldset className="source-selection" disabled={generating}>
+            <legend>选择生成依据资料</legend>
+            {importedSources.length === 0 ? (
+              <p className="muted-note">尚无已导入资料，请先在“导入资料”中添加文件。</p>
+            ) : importedSources.map((source) => (
+              <label className="checkbox-field" key={source.source_id}>
+                <input
+                  type="checkbox"
+                  checked={selectedSourceIds.includes(source.source_id)}
+                  onChange={(event) => setSelectedSourceIds((current) => event.target.checked
+                    ? [...current, source.source_id]
+                    : current.filter((sourceId) => sourceId !== source.source_id))}
+                />
+                <span>{source.title}</span>
+                <code>{source.source_id}</code>
+              </label>
+            ))}
+          </fieldset>
           <label className="field">
-            <span className="field-label">业务场景描述</span>
+            <span className="field-label">业务场景简要描述（辅助）</span>
             <textarea
               id="ontology-scenario-input"
               value={scenarioInput}
@@ -863,6 +896,26 @@ export function OntologyPanel({ apiClient, onActiveOntologyChanged }: OntologyPa
               </div>
 
               <div className="ontology-editor-form">
+                <fieldset className="source-selection" disabled={inputsDisabled}>
+                  <legend>关联资料</legend>
+                  {importedSources.map((source) => (
+                    <label className="checkbox-field" key={source.source_id}>
+                      <input
+                        type="checkbox"
+                        checked={selectedSourceIds.includes(source.source_id)}
+                        onChange={(event) => {
+                          setSelectedSourceIds((current) => event.target.checked
+                            ? [...current, source.source_id]
+                            : current.filter((sourceId) => sourceId !== source.source_id));
+                          setDirty(true);
+                        }}
+                      />
+                      <span>{source.title}</span>
+                      <code>{source.source_id}</code>
+                    </label>
+                  ))}
+                  {importedSources.length === 0 && <p className="muted-note">暂无已导入资料。</p>}
+                </fieldset>
                 <div className="ontology-grid-2">
                   <label className="field">
                     <span className="field-label">本体名称</span>
