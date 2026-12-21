@@ -101,6 +101,8 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     if (activeTab === "import") {
       void refreshImports();
       void refreshStatus();
+    } else if (activeTab === "sync") {
+      void refreshStatus();
     }
   }, [activeTab, refreshImports, refreshStatus]);
 

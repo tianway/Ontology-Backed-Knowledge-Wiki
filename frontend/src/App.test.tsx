@@ -1773,6 +1773,60 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     assertNoLegacyEnglish();
   });
 
+  it("切换页签返回同步页时重新拉取状态并保留同步运行历史", async () => {
+    const statusWithHistory: SystemStatus = {
+      service_status: "ok",
+      reachable: true,
+      active_index: {
+        index_version: "idx-hist-1",
+        wiki_revision: "hist-rev-77",
+      },
+      sync: {
+        status: "succeeded",
+        target_revision: "hist-rev-77",
+        active_revision: "hist-rev-77",
+      },
+      sync_history: [
+        {
+          run_id: "run-hist-77",
+          target_revision: "hist-rev-77",
+          active_revision: "hist-rev-77",
+          status: "succeeded",
+          started_at: "2026-12-20T08:00:00Z",
+          finished_at: "2026-12-20T08:01:00Z",
+        },
+      ],
+      config_warnings: [],
+    };
+    const getStatus = vi.fn().mockResolvedValue(statusWithHistory);
+    const client = makeMockClient({ getStatus });
+    const user = userEvent.setup();
+    render(<App apiClient={client} />);
+
+    const nav = screen.getByRole("navigation", { name: "工作区视图" });
+    const syncTab = within(nav).getByRole("button", { name: /同步与索引/ });
+    const askTab = within(nav).getByRole("button", { name: "问答与证据" });
+
+    const historySection = () =>
+      screen.getByRole("heading", { name: "同步运行历史" }).closest("section")!;
+
+    await user.click(syncTab);
+    await waitFor(() => {
+      expect(within(historySection()).getByText("hist-rev-77")).toBeInTheDocument();
+    });
+
+    const callsBeforeSwitch = getStatus.mock.calls.length;
+    await user.click(askTab);
+    await user.click(syncTab);
+    await waitFor(() => {
+      expect(getStatus.mock.calls.length).toBeGreaterThan(callsBeforeSwitch);
+      expect(within(historySection()).getByText("hist-rev-77")).toBeInTheDocument();
+    });
+    expect(
+      within(historySection()).queryByText("后端尚未报告任何同步运行记录。"),
+    ).not.toBeInTheDocument();
+  });
+
   it("edits a wiki page from the App wiki tab, saves and syncs it, and refreshes active index status", async () => {
     const makeStatus = (indexVersion: string, wikiRevision: string): SystemStatus => ({
       service_status: "ok",

@@ -5,7 +5,7 @@
 ## 健康状态与活动索引
 
 - GET /health和GET /api/health：健康检查接口。
-- GET /api/status：返回service_status、active_index、sync和config_warnings。
+- GET /api/status：返回service_status、active_index、sync、同步history和config_warnings。
 - GET /api/sync/status：返回sync、active_index和同步history。
 
 活动索引元数据包含index_version、wiki_revision、source_ids、图/向量存储引擎、嵌入配置和数量。当前本机活动索引idx-20261219-082148-64bacbb基于revision 64bacbb9557148cb15570e07d7128a34b4d412d0（短64bacbb，master HEAD）构建并已发布，包含91个source_id、108个Wiki页面、5,016个source chunks和4,414条provisions，使用real-ladybug 0.15.3、LanceDB 0.42.1和SiliconFlow BAAI/bge-m3 1024维嵌入。代码、目录、Wiki与评测题已提交到 master（数据提交 64bacbb）；其后仅文档与评测结果提交不改变索引内容，当前状态以 python -m backend.cli status 为准。SiliconFlow API已恢复可调用：BAAI/bge-m3真实单条Embedding调用返回1024维，已由OKW_EMBEDDING_PROVIDER=siliconflow配置并用于重建活动索引；BAAI/bge-reranker-v2-m3已通过真实POST rerank调用并启用OKW_RERANK_ENABLED=true、OKW_RERANK_PROVIDER=siliconflow，真实Wiki请求trace显示provider/model、candidate_count=16、returned_count=8、status=ok。Rerank仅用于Wiki hybrid阶段，纯raw source Vector RAG baseline保持不rerank，失败模式为fail_closed。SiliconFlow密钥保存在被.gitignore忽略的本机.env，不得在文档或接口中暴露。91份来源metadata的parse_status均为ok且没有index_status字段；jobs的index_status是任务历史状态（91 pending、1 failed），当前发布状态以active_index.source_ids/version为准，不能依据index_status判断。交通元数据官方效力核验已完成（道路交通安全法2021修正、第157号令、第146号令更正均有官方来源且跨文件一致，GB 19522-2024保持effective，醉驾意见保留unknown）。

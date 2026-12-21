@@ -315,6 +315,7 @@ def create_app(
             "service_status": "ok",
             "active_index": active,
             "sync": sync,
+            "history": st.get("history") or [],
             "config_warnings": resolved_settings.config_warnings(),
         }
 

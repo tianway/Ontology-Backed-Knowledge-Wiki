@@ -21,7 +21,7 @@ Work packages 1-6 and 8 live in this package:
 
 HTTP contract summary (canonical shapes documented in ``docs/API_CONTRACT.md``):
 
-* ``GET  /api/status`` -- active index + sync state + config warnings.
+* ``GET  /api/status`` -- active index + sync state + sync history + config warnings.
 * ``POST /api/query`` (alias ``/api/ask``) -- Wiki-as-SSOT / vector baseline.
 * ``POST /api/import/upload`` -- multipart local file upload + import.
 * ``GET  /api/imports``, ``POST /api/imports/{job_id}/retry``.

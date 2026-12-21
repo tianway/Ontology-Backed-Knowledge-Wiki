@@ -613,6 +613,43 @@ def test_api_errors_when_no_active_index(tmp_path):
     assert status.json()["active_index"] == {}
 
 
+def test_api_status_includes_sync_history_after_sync_run(tmp_path):
+    root = tmp_path / "repo"
+    root.mkdir()
+    env = prepare_synced_repo(root)
+    settings = env["settings"]
+    initial_sha = env["commit"]
+
+    run_git(root, "checkout", "-b", "feature/history")
+    edit_concept_claim(root)
+    run_git(root, "add", "data/wiki/concepts/licensing-application.md")
+    run_git(root, "commit", "-m", "history claim edit")
+    run_git(root, "checkout", "main")
+    run_git(root, "merge", "--no-ff", "feature/history", "-m", "merge history edit")
+    next_sha = run_git(root, "rev-parse", "HEAD").strip()
+    assert next_sha != initial_sha
+
+    app = create_app(settings, llm_client=ScriptedLLM())
+    client = TestClient(app)
+
+    run_response = client.post("/api/sync/run", json={"revision": next_sha})
+    assert run_response.status_code == 200, run_response.text
+    run_body = run_response.json()
+    assert run_body["sync"]["status"] == "succeeded"
+    assert run_body["history"]
+    latest_run = run_body["history"][-1]
+    assert latest_run["target_revision"] == next_sha
+
+    status = client.get("/api/status")
+    assert status.status_code == 200
+    status_body = status.json()
+    assert isinstance(status_body["history"], list)
+    assert status_body["history"]
+    assert status_body["history"] == client.get("/api/sync/status").json()["history"]
+    assert status_body["history"][-1]["run_id"] == latest_run["run_id"]
+    assert status_body["history"][-1]["target_revision"] == next_sha
+
+
 def test_git_fallback_on_copy_error_preserves_old_version_and_records_mode(
     tmp_path, monkeypatch
 ):

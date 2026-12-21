@@ -885,6 +885,37 @@ describe("WikiApiClient & normalization", () => {
     expect(updated.sync_history[0].run_id).toBe("sync-2");
   });
 
+  it("从 /api/status 响应解析 history 为 sync_history", async () => {
+    const mockFetch = vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          service_status: "ok",
+          active_index: { index_version: "idx-9", wiki_revision: "rev-9" },
+          sync: { status: "succeeded", target_revision: "rev-9", active_revision: "rev-9" },
+          history: [
+            {
+              run_id: "run-9",
+              status: "succeeded",
+              target_revision: "rev-9",
+              active_revision: "rev-9",
+              started_at: "2026-12-20T08:00:00Z",
+              finished_at: "2026-12-20T08:01:00Z",
+            },
+          ],
+          config_warnings: [],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } },
+      ),
+    );
+
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+    const status = await client.getStatus();
+    expect(status.sync_history).toHaveLength(1);
+    expect(status.sync_history[0].run_id).toBe("run-9");
+    expect(status.sync_history[0].target_revision).toBe("rev-9");
+    expect(status.sync_history[0].status).toBe("succeeded");
+  });
+
   it("normalizes active_index.source_ids from /api/status and /api/sync/status with deduplication", async () => {
     const mockFetch = vi
       .fn()
