@@ -1,26 +1,26 @@
-"""Markdown Wiki contract: YAML frontmatter parsing, rendering and validation.
+"""Markdown Wiki 契约：YAML frontmatter 解析、渲染与校验。
 
-Pages live under ``data/wiki/``:
+页面位于 ``data/wiki/`` 下：
 
-* ``sources/<source_id>.md`` -- one page per imported source document, with
-  provisions structured inside the regulation source page.
-* ``concepts/<slug>.md`` -- cross-source concept pages.
-* ``procedures/<slug>.md`` -- cross-source procedure pages.
-* ``scenarios/<slug>.md`` -- optional fictional scenario pages.
+* ``sources/<source_id>.md`` —— 每个已导入来源文档一个页面，条款结构化地
+  保留在该法规来源页面内。
+* ``concepts/<slug>.md`` —— 跨来源概念页面。
+* ``procedures/<slug>.md`` —— 跨来源流程页面。
+* ``scenarios/<slug>.md`` —— 可选的虚构场景页面。
 
-Every page has YAML frontmatter with ``id``, ``type``, ``title`` and
-``ontology_version`` plus type-specific fields.  Claims MUST carry evidence
-with a ``source_id`` and a location in the original text.  Wikilinks use
-``[[relative/path|label]]`` and must resolve to an existing page.
+每个页面都有包含 ``id``、``type``、``title`` 和 ``ontology_version`` 以及
+类型专属字段的 YAML frontmatter。断言必须携带证据，包含 ``source_id`` 和
+原始文本中的位置。Wikilink 使用 ``[[relative/path|label]]``，且必须解析到
+已存在的页面。
 
-Generated sections in compiled pages are delimited by::
+编译页面中的生成章节由以下标记界定::
 
     <!-- okw:generated:start:NAME -->
     ...
     <!-- okw:generated:end:NAME -->
 
-Human edits outside generated sections (for example a ``## Notes`` section)
-are preserved by the compiler on later recompiles.
+生成章节之外的人工编辑（例如 ``## 备注`` 章节）会在后续重新编译时由
+编译器保留。
 """
 
 from __future__ import annotations
@@ -94,13 +94,13 @@ class WikiIssue:
             data["line"] = self.line
         return data
 
-    def __str__(self) -> str:  # pragma: no cover - convenience
+    def __str__(self) -> str:  # pragma: no cover - 便捷方法
         return f"{self.file}:{self.line or ''} [{self.field or ''}] {self.message}"
 
 
 @dataclass
 class ParsedPage:
-    path: str  # posix relative path under wiki/
+    path: str  # wiki/ 下的 POSIX 相对路径
     frontmatter: dict[str, Any]
     body: str
     body_start_line: int
@@ -136,13 +136,13 @@ class FrontmatterParseError(ValueError):
 
 
 def parse_markdown_text(text: str, path: str = "<page>") -> ParsedPage:
-    """Split YAML frontmatter and Markdown body with line tracking."""
+    """拆分 YAML frontmatter 与 Markdown 正文，并记录行号。"""
     if text.startswith("\ufeff"):
         text = text.lstrip("\ufeff")
     lines = text.splitlines()
     if not lines or lines[0].strip() != "---":
         raise FrontmatterParseError(
-            "missing YAML frontmatter: page must start with a '---' delimiter line", line=1
+            "缺少 YAML frontmatter：页面必须以 '---' 分隔行开头", line=1
         )
     end_index: int | None = None
     for idx in range(1, len(lines)):
@@ -150,27 +150,27 @@ def parse_markdown_text(text: str, path: str = "<page>") -> ParsedPage:
             end_index = idx
             break
     if end_index is None:
-        raise FrontmatterParseError("unterminated YAML frontmatter: missing closing '---' line", line=1)
+        raise FrontmatterParseError("YAML frontmatter 未结束：缺少闭合的 '---' 行", line=1)
     fm_text = "\n".join(lines[1:end_index])
     key_lines: dict[str, int] = {}
     for offset, line in enumerate(lines[1:end_index]):
         match = _FRONTMATTER_KEY_RE.match(line)
         if match and match.group(1) not in key_lines:
-            key_lines[match.group(1)] = offset + 2  # file lines are 1-based, +1 for opening ---
+            key_lines[match.group(1)] = offset + 2  # 文件行号从 1 开始，+1 用于开头的 ---
     try:
         loaded = yaml.safe_load(fm_text) if fm_text.strip() else {}
     except yaml.YAMLError as exc:
         mark = getattr(exc, "problem_mark", None)
         line = (mark.line + 2) if mark is not None else 2
         problem = getattr(exc, "problem", None) or str(exc)
-        raise FrontmatterParseError(f"invalid YAML frontmatter: {problem}", line=line) from exc
+        raise FrontmatterParseError(f"无效的 YAML frontmatter：{problem}", line=line) from exc
     if loaded is None:
         loaded = {}
     if not isinstance(loaded, dict):
-        raise FrontmatterParseError("YAML frontmatter must be a mapping/object", line=2)
+        raise FrontmatterParseError("YAML frontmatter 必须是映射/对象", line=2)
     body = "\n".join(lines[end_index + 1 :])
-    body_start_line = end_index + 2  # 1-based file line of the first line after closing ---
-    # Strip a single leading blank line after the closing delimiter.
+    body_start_line = end_index + 2  # 闭合 --- 之后第一行在文件中的行号（从 1 开始）
+    # 去掉闭合分隔符后的单个前导空行。
     if body.startswith("\n"):
         body = body[1:]
         body_start_line += 1
@@ -187,7 +187,7 @@ def parse_markdown_text(text: str, path: str = "<page>") -> ParsedPage:
 
 
 def render_markdown_page(frontmatter: dict[str, Any], body: str) -> str:
-    """Render frontmatter + body into deterministic Markdown."""
+    """将 frontmatter 与正文渲染为确定性的 Markdown。"""
     clean = _yaml_safe(frontmatter)
     dumped = yaml.safe_dump(
         clean,
@@ -215,7 +215,7 @@ def _yaml_safe(value: Any) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# Wikilinks and generated sections
+# Wikilink 与生成块
 # ---------------------------------------------------------------------------
 
 
@@ -228,7 +228,7 @@ class WikiLink:
 
 
 def extract_wikilinks(body: str, *, body_start_line: int = 1) -> list[WikiLink]:
-    """Extract ``[[target#anchor|label]]`` links, skipping fenced code blocks."""
+    """提取 ``[[target#anchor|label]]`` 链接，跳过围栏代码块。"""
     links: list[WikiLink] = []
     in_fence = False
     for idx, line in enumerate((body or "").splitlines()):
@@ -268,10 +268,10 @@ def resolve_wikilink(
     *,
     current_path: str | None = None,
 ) -> str | None:
-    """Resolve a wikilink target to a page path (``sources/src_x.md``).
+    """将 wikilink 目标解析为页面路径（``sources/src_x.md``）。
 
-    Supports root-relative targets (``concepts/foo``), same-directory targets,
-    and unique matches by page id, file stem or title.
+    支持根相对目标（``concepts/foo``）、同目录目标，
+    以及按页面 id、文件名主干或标题匹配到的唯一页面。
     """
     norm = target.strip().replace("\\", "/")
     if norm.startswith("./"):
@@ -289,7 +289,7 @@ def resolve_wikilink(
         candidate = f"{parent}/{norm}.md" if parent else f"{norm}.md"
         if candidate in pages:
             return candidate
-    # Match by frontmatter id, stem or title.
+    # 按 frontmatter id、文件名主干或标题匹配。
     matches: list[str] = []
     for path, page in pages.items():
         fm = page.get("frontmatter", {}) if isinstance(page, dict) else {}
@@ -318,7 +318,7 @@ def generated_block_markers(name: str) -> tuple[str, str]:
 
 
 def replace_generated_block(body: str, name: str, content: str) -> str:
-    """Insert or replace a generated block, preserving all other text."""
+    """插入或替换生成块，保留其他所有文本。"""
     start, end = generated_block_markers(name)
     block = f"{start}\n{content.strip()}\n{end}"
     pattern = re.compile(
@@ -338,7 +338,7 @@ _GENERATED_BLOCK_RE = re.compile(
 
 
 def extract_generated_blocks(body: str) -> dict[str, str]:
-    """Return ``name -> raw block text`` for all generated blocks in a body."""
+    """返回正文中所有生成块的 ``name -> 原始块文本`` 映射。"""
     blocks: dict[str, str] = {}
     for match in _GENERATED_BLOCK_RE.finditer(body or ""):
         blocks[match.group(1)] = match.group(0)
@@ -346,15 +346,55 @@ def extract_generated_blocks(body: str) -> dict[str, str]:
 
 
 def strip_generated_blocks(body: str) -> str:
-    """Remove all generated blocks, leaving human-owned text only."""
+    """移除所有生成块，只留下人工维护的文本。"""
     return _GENERATED_BLOCK_RE.sub("", body or "")
 
 
-def compute_generated_hash(frontmatter: dict[str, Any], body: str) -> str:
-    """Hash of generated frontmatter plus generated blocks only.
+def split_generated_spans(body: str) -> list[tuple[str, bool]]:
+    """将正文拆分为 ``(文本, 是否人工编写)`` 片段。
 
-    Human text outside generated blocks (for example ``## Notes``) is
-    deliberately excluded so that it can be detected and preserved separately.
+    编译器拥有的 ``okw:generated`` 块（含标记）为生成片段（``False``）；
+    块之外的文本为人工维护片段（``True``）。片段按原文顺序返回。
+    """
+    text = body or ""
+    spans: list[tuple[str, bool]] = []
+    pos = 0
+    for match in _GENERATED_BLOCK_RE.finditer(text):
+        if match.start() > pos:
+            spans.append((text[pos : match.start()], True))
+        spans.append((match.group(0), False))
+        pos = match.end()
+    if pos < len(text):
+        spans.append((text[pos:], True))
+    return spans
+
+
+_HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
+_MARKDOWN_HEADING_RE = re.compile(r"^#{1,6}\s+")
+
+
+def has_substantive_authored_text(text: str) -> bool:
+    """判断文本是否含标题/注释之外的实质文字。
+
+    仅含 Markdown 标题或 HTML 注释（例如编译器模板留下的 ``## 备注`` 占位）
+    的文本不算实质人工内容，避免把纯模板骨架误标为人工编写。
+    """
+    cleaned = _HTML_COMMENT_RE.sub("", text or "")
+    for raw in cleaned.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if _MARKDOWN_HEADING_RE.match(line):
+            continue
+        return True
+    return False
+
+
+def compute_generated_hash(frontmatter: dict[str, Any], body: str) -> str:
+    """仅由生成 frontmatter 与生成块计算出的哈希。
+
+    生成块之外的人类文本（例如 ``## 备注``）会被有意排除，
+    以便单独检测并保留这些文本。
     """
     clean = {k: v for k, v in frontmatter.items() if k not in {"generated_hash", "human_hash", "content_hash"}}
     blocks = extract_generated_blocks(body)
@@ -367,14 +407,14 @@ def compute_generated_hash(frontmatter: dict[str, Any], body: str) -> str:
 
 
 def compute_human_hash(body: str) -> str:
-    """Hash of the human-owned text outside generated blocks."""
+    """生成块之外的人工维护文本的哈希。"""
     outside = strip_generated_blocks(body)
     outside = re.sub(r"\n{3,}", "\n\n", outside).strip()
     return sha256_text(outside)
 
 
 # ---------------------------------------------------------------------------
-# Page record helpers
+# 页面记录辅助函数
 # ---------------------------------------------------------------------------
 
 
@@ -411,7 +451,7 @@ def _json_safe(value: Any) -> Any:
 
 
 def build_page_record(parsed: ParsedPage) -> dict[str, Any]:
-    """Convert a parsed Markdown page into the record consumed by projections/QA."""
+    """将解析后的 Markdown 页面转换为供投影/QA 使用的记录。"""
     fm = parsed.frontmatter
     page_type = str(fm.get("type", "")).lower()
     page_id = wikilink_target(parsed.path)
@@ -438,7 +478,7 @@ def build_page_record(parsed: ParsedPage) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------
-# Validation
+# 校验
 # ---------------------------------------------------------------------------
 
 
@@ -456,7 +496,7 @@ def _validation_errors(exc: PydanticValidationError) -> list[tuple[str, str]]:
     errors: list[tuple[str, str]] = []
     for err in exc.errors():
         loc = ".".join(str(part) for part in err.get("loc", ()))
-        msg = err.get("msg", "invalid value")
+        msg = err.get("msg", "无效值")
         errors.append((loc, msg))
     return errors
 
@@ -474,7 +514,7 @@ def _valid_status_raw(raw: Any) -> bool:
     text = str(raw).strip().lower()
     if text in _CANONICAL_VALIDITY:
         return True
-    # Accept localized synonyms that normalize to a canonical value.
+    # 接受可规范化为标准值的本地化同义词。
     normalized = normalize_validity_status(raw)
     if normalized == "unknown" and text not in {"unknown", "unclear", "未知", "待确认", ""}:
         return False
@@ -490,7 +530,7 @@ def validate_wiki(
     ontology_version: str = ONTOLOGY_VERSION,
     extra_known_source_ids: Iterable[str] | None = None,
 ) -> ValidationResult:
-    """Validate all Markdown pages in a Wiki directory (and optional in-memory pages)."""
+    """校验 Wiki 目录中的所有 Markdown 页面（以及可选的内存页面）。"""
     issues: list[WikiIssue] = []
     raw_pages: dict[str, str] = {}
     if wiki_dir is not None:
@@ -503,7 +543,7 @@ def validate_wiki(
                 try:
                     raw_pages[rel] = path.read_text(encoding="utf-8")
                 except OSError as exc:
-                    _issue(issues, rel, None, f"cannot read page: {exc}")
+                    _issue(issues, rel, None, f"无法读取页面：{exc}")
     for rel, text in (pages_text or {}).items():
         raw_pages[rel.replace("\\", "/")] = text
 
@@ -514,7 +554,7 @@ def validate_wiki(
         except FrontmatterParseError as exc:
             _issue(issues, rel, "frontmatter", str(exc), exc.line)
 
-    # Source ids available for claim evidence validation.
+    # 可用于断言证据校验的来源 id。
     known_source_ids: set[str] = set(extra_known_source_ids or [])
     if sources_manifest:
         sources_section = sources_manifest.get("sources") if isinstance(sources_manifest, dict) else None
@@ -532,7 +572,7 @@ def validate_wiki(
             if sid:
                 known_source_ids.add(str(sid))
 
-    # Load extracted source texts if available (for excerpt verification).
+    # 若可获取已提取的来源文本则加载（用于摘录校验）。
     texts: dict[str, str] = dict(source_texts or {})
     if wiki_dir is not None and not texts:
         sources_dir = Path(wiki_dir).parent / "sources"
@@ -550,12 +590,12 @@ def validate_wiki(
     entity_ids: dict[str, str] = {}
     records: dict[str, dict[str, Any]] = {}
 
-    # First pass: structural checks + collect ids/records.
+    # 第一遍：结构检查 + 收集 id/记录。
     for rel, page in parsed_pages.items():
         fm = page.frontmatter
         page_type = str(fm.get("type", "")).strip().lower()
         if not fm.get("id"):
-            _issue(issues, rel, "id", "missing required field 'id'", _field_line(page, "id"))
+            _issue(issues, rel, "id", "缺少必填字段 'id'", _field_line(page, "id"))
         else:
             fm_id = str(fm.get("id"))
             if fm_id in frontmatter_ids and frontmatter_ids[fm_id] != rel:
@@ -563,7 +603,7 @@ def validate_wiki(
                     issues,
                     rel,
                     "id",
-                    f"duplicate page id {fm_id!r} (also used by {frontmatter_ids[fm_id]})",
+                    f"重复的页面 id {fm_id!r}（同时被 {frontmatter_ids[fm_id]} 使用）",
                     _field_line(page, "id"),
                 )
             frontmatter_ids[fm_id] = rel
@@ -572,7 +612,7 @@ def validate_wiki(
                     issues,
                     rel,
                     "id",
-                    f"id {fm_id!r} does not match stable id pattern for type '{page_type}'",
+                    f"id {fm_id!r} 不符合类型 '{page_type}' 的稳定 id 格式",
                     _field_line(page, "id"),
                 )
         if page_type not in PAGE_TYPES:
@@ -580,17 +620,17 @@ def validate_wiki(
                 issues,
                 rel,
                 "type",
-                f"invalid or missing page type {fm.get('type')!r}; expected one of {', '.join(PAGE_TYPES)}",
+                f"页面类型 {fm.get('type')!r} 无效或缺失；应为以下之一：{', '.join(PAGE_TYPES)}",
                 _field_line(page, "type"),
             )
         if not fm.get("title") or not str(fm.get("title")).strip():
-            _issue(issues, rel, "title", "missing required field 'title'", _field_line(page, "title"))
+            _issue(issues, rel, "title", "缺少必填字段 'title'", _field_line(page, "title"))
         if not fm.get("ontology_version"):
             _issue(
                 issues,
                 rel,
                 "ontology_version",
-                "missing required field 'ontology_version'",
+                "缺少必填字段 'ontology_version'",
                 _field_line(page, "ontology_version"),
             )
         elif not isinstance(fm.get("ontology_version"), str):
@@ -598,15 +638,15 @@ def validate_wiki(
                 issues,
                 rel,
                 "ontology_version",
-                "ontology_version must be a string",
+                "ontology_version 必须是字符串",
                 _field_line(page, "ontology_version"),
             )
         page_id = wikilink_target(rel)
         if page_id in page_ids:
-            _issue(issues, rel, None, f"duplicate page path/id {page_id!r}")
+            _issue(issues, rel, None, f"重复的页面路径/id {page_id!r}")
         page_ids[page_id] = rel
         records[rel] = build_page_record(page)
-        # Collect entity ids for relation reference checks.
+        # 收集实体 id，用于关系引用检查。
         if fm.get("id"):
             entity_ids[str(fm.get("id"))] = rel
         for prov in fm.get("provisions") or []:
@@ -616,7 +656,7 @@ def validate_wiki(
             if isinstance(claim, dict) and claim.get("id"):
                 entity_ids[str(claim["id"])] = rel
 
-    # Second pass: type-specific validation.
+    # 第二遍：按页面类型校验。
     for rel, page in parsed_pages.items():
         fm = page.frontmatter
         page_type = str(fm.get("type", "")).strip().lower()
@@ -632,7 +672,7 @@ def validate_wiki(
         elif page_type == "scenario":
             _validate_scenario_page(page, rel, issues, known_source_ids, texts, entity_ids)
 
-    # Third pass: wikilinks + relations (need full page map).
+    # 第三遍：wikilink + 关系（需要完整页面映射）。
     for rel, page in parsed_pages.items():
         _validate_wikilinks(page, rel, records, issues)
         _validate_relations(page, rel, issues, entity_ids)
@@ -651,7 +691,7 @@ def _validate_common(page: ParsedPage, rel: str, issues: list[WikiIssue]) -> Non
                 except ValueError as exc:
                     _issue(issues, rel, key, str(exc), _field_line(page, key))
             elif not isinstance(fm[key], (str, int, float)):
-                _issue(issues, rel, key, f"{key} must be a string", _field_line(page, key))
+                _issue(issues, rel, key, f"{key} 必须是字符串", _field_line(page, key))
     start = parsed_dates.get("effective_from")
     end = parsed_dates.get("effective_to")
     if start is not None and end is not None and end <= start:
@@ -659,7 +699,7 @@ def _validate_common(page: ParsedPage, rel: str, issues: list[WikiIssue]) -> Non
             issues,
             rel,
             "effective_to",
-            "effective_to must be strictly later than effective_from",
+            "effective_to 必须严格晚于 effective_from",
             _field_line(page, "effective_to"),
         )
     if "validity_status" in fm and not _valid_status_raw(fm.get("validity_status")):
@@ -667,7 +707,7 @@ def _validate_common(page: ParsedPage, rel: str, issues: list[WikiIssue]) -> Non
             issues,
             rel,
             "validity_status",
-            f"invalid validity_status {fm.get('validity_status')!r}",
+            f"无效的 validity_status {fm.get('validity_status')!r}",
             _field_line(page, "validity_status"),
         )
     if "validity" in fm and fm.get("validity") is not None:
@@ -685,7 +725,7 @@ def _validate_common(page: ParsedPage, rel: str, issues: list[WikiIssue]) -> Non
                 issues,
                 rel,
                 "jurisdiction",
-                f"invalid jurisdiction {raw_j!r}; expected one of {', '.join(sorted(allowed))}",
+                f"无效的 jurisdiction {raw_j!r}；应为以下之一：{', '.join(sorted(allowed))}",
                 _field_line(page, "jurisdiction"),
             )
 
@@ -700,55 +740,55 @@ def _validate_claims(
     fm = page.frontmatter
     claims = fm.get("claims")
     if claims is None:
-        _issue(issues, rel, "claims", "missing required field 'claims'", _field_line(page, "claims"))
+        _issue(issues, rel, "claims", "缺少必填字段 'claims'", _field_line(page, "claims"))
         return
     if not isinstance(claims, list):
-        _issue(issues, rel, "claims", "'claims' must be a list", _field_line(page, "claims"))
+        _issue(issues, rel, "claims", "'claims' 必须是列表", _field_line(page, "claims"))
         return
     seen_claim_ids: set[str] = set()
     for idx, raw_claim in enumerate(claims):
         prefix = f"claims[{idx}]"
         if not isinstance(raw_claim, dict):
-            _issue(issues, rel, prefix, "claim entry must be a mapping", _field_line(page, "claims"))
+            _issue(issues, rel, prefix, "断言条目必须是映射", _field_line(page, "claims"))
             continue
         if not raw_claim.get("id"):
-            _issue(issues, rel, f"{prefix}.id", "missing required field 'id' (stable claim id)", _field_line(page, "claims"))
+            _issue(issues, rel, f"{prefix}.id", "缺少必填字段 'id'（稳定断言 id）", _field_line(page, "claims"))
         elif str(raw_claim["id"]) in seen_claim_ids:
-            _issue(issues, rel, f"{prefix}.id", f"duplicate claim id {raw_claim['id']!r}", _field_line(page, "claims"))
+            _issue(issues, rel, f"{prefix}.id", f"重复的断言 id {raw_claim['id']!r}", _field_line(page, "claims"))
         else:
             seen_claim_ids.add(str(raw_claim["id"]))
         if not str(raw_claim.get("id", "")).startswith("clm_"):
-            _issue(issues, rel, f"{prefix}.id", "claim id must use the stable 'clm_' prefix", _field_line(page, "claims"))
+            _issue(issues, rel, f"{prefix}.id", "断言 id 必须使用稳定的 'clm_' 前缀", _field_line(page, "claims"))
         raw_evidence = raw_claim.get("evidence")
         if not isinstance(raw_evidence, list) or not raw_evidence:
             _issue(
                 issues,
                 rel,
                 f"{prefix}.evidence",
-                "claim must reference at least one source and location in 'evidence'",
+                "断言必须在 'evidence' 中至少引用一个来源和位置",
                 _field_line(page, "claims"),
             )
         else:
             for ev_idx, ev in enumerate(raw_evidence):
                 ev_prefix = f"{prefix}.evidence[{ev_idx}]"
                 if not isinstance(ev, dict):
-                    _issue(issues, rel, ev_prefix, "evidence entry must be a mapping", _field_line(page, "claims"))
+                    _issue(issues, rel, ev_prefix, "证据条目必须是映射", _field_line(page, "claims"))
                     continue
                 sid = ev.get("source_id")
                 if not sid or not str(sid).strip():
-                    _issue(issues, rel, f"{ev_prefix}.source_id", "evidence must reference a source_id", _field_line(page, "claims"))
+                    _issue(issues, rel, f"{ev_prefix}.source_id", "证据必须引用 source_id", _field_line(page, "claims"))
                 elif str(sid) not in known_source_ids:
                     _issue(
                         issues,
                         rel,
                         f"{ev_prefix}.source_id",
-                        f"evidence references unknown source_id {sid!r}",
+                        f"证据引用了未知的 source_id {sid!r}",
                         _field_line(page, "claims"),
                     )
                 location = ev.get("location")
                 provision_number = ev.get("provision_number")
                 if location is not None and not isinstance(location, (dict, str)):
-                    _issue(issues, rel, f"{ev_prefix}.location", "location must be a mapping or string", _field_line(page, "claims"))
+                    _issue(issues, rel, f"{ev_prefix}.location", "location 必须是映射或字符串", _field_line(page, "claims"))
                     location = {}
                 try:
                     evidence_model = EvidenceRef.model_validate(
@@ -778,7 +818,7 @@ def _validate_claims(
                                 issues,
                                 rel,
                                 f"{ev_prefix}.excerpt",
-                                "excerpt was not found in the referenced source text",
+                                "在所引用的来源文本中未找到 excerpt",
                                 _field_line(page, "claims"),
                             )
                     if raw_text and raw_text.strip():
@@ -786,7 +826,7 @@ def _validate_claims(
                         for suffix, message in _validate_evidence_grounding(
                             evidence_model, raw_text, source_index
                         ):
-                            if missing_globally and message == "excerpt was not found in the referenced source text":
+                            if missing_globally and message == "在所引用的来源文本中未找到 excerpt":
                                 continue
                             _issue(
                                 issues,
@@ -795,7 +835,7 @@ def _validate_claims(
                                 message,
                                 _field_line(page, "claims"),
                             )
-        # Validate full Claim model (location + evidence + fields).
+        # 校验完整的 Claim 模型（location + evidence + 字段）。
         try:
             Claim.model_validate(
                 {
@@ -808,12 +848,12 @@ def _validate_claims(
         except PydanticValidationError as exc:
             for loc, msg in _validation_errors(exc):
                 if loc in {"id", "text"} or loc.startswith("evidence"):
-                    continue  # evidence errors are reported above with field context
+                    continue  # 证据错误已在上面结合字段上下文报告
                 _issue(issues, rel, f"{prefix}.{loc}" if loc else prefix, msg, _field_line(page, "claims"))
 
 
 # ---------------------------------------------------------------------------
-# Source-text grounding helpers for evidence validation
+# 证据校验用的来源文本依据辅助函数
 # ---------------------------------------------------------------------------
 
 _CN_DIGITS = {
@@ -890,7 +930,7 @@ def _cn_numeral_to_int(raw: str) -> int | None:
 
 
 def _canonical_provision_number(value: Any) -> str | None:
-    """Canonical key so 第一条 / 第1条 / Article 1 / 第九百九十九条 compare equal."""
+    """规范化条款编号键，使 第一条 / 第1条 / Article 1 / 第九百九十九条 相互等价。"""
     if value is None:
         return None
     text = unicodedata.normalize("NFKC", str(value)).strip()
@@ -922,11 +962,10 @@ def _normalize_for_match(text: Any) -> str:
 
 
 def _excerpt_starts_in_paragraph(excerpt_norm: str, paragraph_norm: str) -> bool:
-    """True when the excerpt begins inside the referenced paragraph.
+    """当摘录从所引用段落内部开始时返回 True。
 
-    A multi-paragraph excerpt is allowed when the referenced paragraph is its
-    first paragraph (the excerpt starts at a suffix of that paragraph), but an
-    excerpt that begins in a later paragraph must not match an earlier one.
+    当所引用段落是摘录的第一段时（即摘录从该段落的某个后缀开始），
+    允许多段落摘录；但从后续段落开始的摘录不得匹配更早的段落。
     """
     if not excerpt_norm or not paragraph_norm:
         return False
@@ -1015,7 +1054,7 @@ def _validate_evidence_grounding(
     raw_text: str,
     index: _WikiSourceIndex,
 ) -> list[tuple[str, str]]:
-    """Return (field suffix, message) pairs for evidence/raw-source contradictions."""
+    """返回证据与原始来源文本之间矛盾对应的（字段后缀，消息）列表。"""
     problems: list[tuple[str, str]] = []
     location = evidence_model.location
     evidence_provision_raw = evidence_model.provision_number
@@ -1027,7 +1066,7 @@ def _validate_evidence_grounding(
         evidence_provision_key = _canonical_provision_number(evidence_provision_raw)
         if evidence_provision_key is None:
             problems.append(
-                ("provision_number", f"unrecognized provision_number {evidence_provision_raw!r}")
+                ("provision_number", f"无法识别的 provision_number {evidence_provision_raw!r}")
             )
 
     location_provision_key: str | None = None
@@ -1037,7 +1076,7 @@ def _validate_evidence_grounding(
             problems.append(
                 (
                     "location.provision_number",
-                    f"unrecognized location.provision_number {location_provision_raw!r}",
+                    f"无法识别的 location.provision_number {location_provision_raw!r}",
                 )
             )
 
@@ -1049,8 +1088,8 @@ def _validate_evidence_grounding(
         problems.append(
             (
                 "location.provision_number",
-                f"location.provision_number {location_provision_raw!r} conflicts with "
-                f"provision_number {evidence_provision_raw!r}",
+                f"location.provision_number {location_provision_raw!r} 与 "
+                f"provision_number {evidence_provision_raw!r} 冲突",
             )
         )
     effective_key = evidence_provision_key or location_provision_key
@@ -1063,7 +1102,7 @@ def _validate_evidence_grounding(
                 (
                     "provision_number",
                     f"provision_number {evidence_provision_raw or location_provision_raw!r} "
-                    "does not exist in the referenced source text",
+                    "在所引用的来源文本中不存在",
                 )
             )
 
@@ -1075,8 +1114,8 @@ def _validate_evidence_grounding(
             problems.append(
                 (
                     "location.paragraph",
-                    f"location.paragraph {paragraph_idx} is out of range for the referenced "
-                    f"source text ({len(index.paragraphs)} paragraphs)",
+                    f"location.paragraph {paragraph_idx} 超出所引用的 "
+                    f"来源文本范围（共 {len(index.paragraphs)} 段）",
                 )
             )
             paragraph_idx = None
@@ -1085,13 +1124,13 @@ def _validate_evidence_grounding(
                 problems.append(
                     (
                         "location.paragraph",
-                        f"location.paragraph {paragraph_idx} does not belong to provision "
+                        f"location.paragraph {paragraph_idx} 不属于条款 "
                         f"{evidence_provision_raw or location_provision_raw!r}",
                     )
                 )
 
     if excerpt_norm and index.text:
-        # If a provision is stated, the excerpt must occur inside that provision.
+        # 若给出了条款，摘录必须出现在该条款内部。
         if effective_key and spans:
             if not any(
                 excerpt_norm in index.normalized_span(span_start, span_end)
@@ -1101,14 +1140,13 @@ def _validate_evidence_grounding(
                     problems.append(
                         (
                             "excerpt",
-                            f"excerpt was not found within provision "
-                            f"{evidence_provision_raw or location_provision_raw!r}; "
-                            "it belongs to a different part of the source text",
+                            f"在条款 {evidence_provision_raw or location_provision_raw!r} "
+                            "中未找到该 excerpt；它属于来源文本的另一部分",
                         )
                     )
                 else:
                     problems.append(
-                        ("excerpt", "excerpt was not found in the referenced source text")
+                        ("excerpt", "在所引用的来源文本中未找到 excerpt")
                     )
             if paragraph_idx is not None:
                 paragraph_norm = index.paragraphs[paragraph_idx - 1][2]
@@ -1116,8 +1154,7 @@ def _validate_evidence_grounding(
                     problems.append(
                         (
                             "location.paragraph",
-                            f"excerpt does not start at location.paragraph {paragraph_idx} "
-                            "in the referenced source text",
+                            f"excerpt 在所引用的来源文本中并非从 location.paragraph {paragraph_idx} 开始",
                         )
                     )
         elif paragraph_idx is not None:
@@ -1126,8 +1163,7 @@ def _validate_evidence_grounding(
                 problems.append(
                     (
                         "excerpt",
-                        f"excerpt was not found at location.paragraph {paragraph_idx} "
-                        "in the referenced source text",
+                        f"在所引用的来源文本中，location.paragraph {paragraph_idx} 处未找到 excerpt",
                     )
                 )
 
@@ -1138,15 +1174,15 @@ def _validate_evidence_grounding(
         ce = int(char_end) if char_end is not None else None
         if cs is not None and (cs < 0 or cs > len(raw_text)):
             problems.append(
-                ("location.char_start", f"location.char_start {cs} is out of range for the source text")
+                ("location.char_start", f"location.char_start {cs} 超出源文本范围")
             )
         if ce is not None and (ce < 0 or ce > len(raw_text)):
             problems.append(
-                ("location.char_end", f"location.char_end {ce} is out of range for the source text")
+                ("location.char_end", f"location.char_end {ce} 超出源文本范围")
             )
         if cs is not None and ce is not None and ce < cs:
             problems.append(
-                ("location.char_end", "location.char_end must not precede location.char_start")
+                ("location.char_end", "location.char_end 不得早于 location.char_start")
             )
         elif cs is not None and ce is not None and ce <= len(raw_text):
             span_norm = _normalize_for_match(raw_text[cs:ce])
@@ -1154,7 +1190,7 @@ def _validate_evidence_grounding(
                 problems.append(
                     (
                         "excerpt",
-                        "excerpt was not found at the referenced character range",
+                        "在所引用的字符范围内未找到 excerpt",
                     )
                 )
             if effective_key and spans:
@@ -1162,8 +1198,7 @@ def _validate_evidence_grounding(
                     problems.append(
                         (
                             "location.char_start",
-                            "location character range does not belong to provision "
-                            f"{evidence_provision_raw or location_provision_raw!r}",
+                            f"location 字符范围不属于条款 {evidence_provision_raw or location_provision_raw!r}",
                         )
                     )
             if paragraph_idx is not None:
@@ -1172,7 +1207,7 @@ def _validate_evidence_grounding(
                     problems.append(
                         (
                             "location.paragraph",
-                            "location.paragraph does not overlap the referenced character range",
+                            "location.paragraph 与所引用的字符范围不重叠",
                         )
                     )
         elif paragraph_idx is not None and cs is not None and ce is None:
@@ -1181,7 +1216,7 @@ def _validate_evidence_grounding(
                 problems.append(
                     (
                         "location.char_start",
-                        "location.char_start does not belong to location.paragraph",
+                        "location.char_start 不属于 location.paragraph",
                     )
                 )
     return problems
@@ -1210,13 +1245,13 @@ def _validate_source_page(
         "document_type",
     ):
         if key not in fm:
-            _issue(issues, rel, key, f"missing required field '{key}' on source page", _field_line(page, key))
+            _issue(issues, rel, key, f"来源页面缺少必填字段 '{key}'", _field_line(page, key))
     if fm.get("source_id") and fm.get("id") and str(fm.get("source_id")) != str(fm.get("id")):
         _issue(
             issues,
             rel,
             "source_id",
-            f"source_id {fm.get('source_id')!r} must match page id {fm.get('id')!r}",
+            f"source_id {fm.get('source_id')!r} 必须与页面 id {fm.get('id')!r} 一致",
             _field_line(page, "source_id"),
         )
     for key, allowed in (("parse_status", _PARSE_STATUSES), ("ocr_status", _OCR_STATUSES)):
@@ -1225,19 +1260,19 @@ def _validate_source_page(
                 issues,
                 rel,
                 key,
-                f"invalid {key} {fm.get(key)!r}; expected one of {', '.join(sorted(allowed))}",
+                f"无效的 {key} {fm.get(key)!r}；应为以下之一：{', '.join(sorted(allowed))}",
                 _field_line(page, key),
             )
     if "sha256" in fm and fm.get("sha256") is not None:
         value = str(fm.get("sha256"))
         if not re.match(r"^[0-9a-fA-F]{64}$", value):
-            _issue(issues, rel, "sha256", "sha256 must be a 64-character hex digest", _field_line(page, "sha256"))
-    # Provisions structured inside the regulation source page.
+            _issue(issues, rel, "sha256", "sha256 必须是 64 位十六进制摘要", _field_line(page, "sha256"))
+    # 结构化保存在法规来源页面内的条款。
     provisions = fm.get("provisions", [])
     if provisions is None:
         provisions = []
     if not isinstance(provisions, list):
-        _issue(issues, rel, "provisions", "'provisions' must be a list", _field_line(page, "provisions"))
+        _issue(issues, rel, "provisions", "'provisions' 必须是列表", _field_line(page, "provisions"))
     else:
         seen_numbers: set[str] = set()
         seen_ids: set[str] = set()
@@ -1245,16 +1280,16 @@ def _validate_source_page(
         for idx, raw in enumerate(provisions):
             prefix = f"provisions[{idx}]"
             if not isinstance(raw, dict):
-                _issue(issues, rel, prefix, "provision entry must be a mapping", _field_line(page, "provisions"))
+                _issue(issues, rel, prefix, "条款条目必须是映射", _field_line(page, "provisions"))
                 continue
             number = str(raw.get("number") or "").strip()
             if number and number.lower() in seen_numbers:
-                _issue(issues, rel, f"{prefix}.number", f"duplicate provision number {number!r}", _field_line(page, "provisions"))
+                _issue(issues, rel, f"{prefix}.number", f"重复的条款编号 {number!r}", _field_line(page, "provisions"))
             if number:
                 seen_numbers.add(number.lower())
             pid = raw.get("id")
             if pid and str(pid) in seen_ids:
-                _issue(issues, rel, f"{prefix}.id", f"duplicate provision id {pid!r}", _field_line(page, "provisions"))
+                _issue(issues, rel, f"{prefix}.id", f"重复的条款 id {pid!r}", _field_line(page, "provisions"))
             if pid:
                 seen_ids.add(str(pid))
             payload = {
@@ -1274,7 +1309,7 @@ def _validate_source_page(
                     _issue(issues, rel, f"{prefix}.{loc}" if loc else prefix, msg, _field_line(page, "provisions"))
             else:
                 if not prov_model.id.startswith("prov_"):
-                    _issue(issues, rel, f"{prefix}.id", "provision id must use the stable 'prov_' prefix", _field_line(page, "provisions"))
+                    _issue(issues, rel, f"{prefix}.id", "条款 id 必须使用稳定的 'prov_' 前缀", _field_line(page, "provisions"))
     _validate_claims(page, rel, issues, known_source_ids, texts)
 
 
@@ -1287,10 +1322,10 @@ def _validate_source_list(
     fm = page.frontmatter
     source_ids = fm.get("source_ids")
     if source_ids is None:
-        _issue(issues, rel, "source_ids", "missing required field 'source_ids'", _field_line(page, "source_ids"))
+        _issue(issues, rel, "source_ids", "缺少必填字段 'source_ids'", _field_line(page, "source_ids"))
         return
     if not isinstance(source_ids, list) or not source_ids:
-        _issue(issues, rel, "source_ids", "source_ids must be a non-empty list", _field_line(page, "source_ids"))
+        _issue(issues, rel, "source_ids", "source_ids 必须是非空列表", _field_line(page, "source_ids"))
         return
     for idx, sid in enumerate(source_ids):
         if str(sid) not in known_source_ids:
@@ -1298,7 +1333,7 @@ def _validate_source_list(
                 issues,
                 rel,
                 f"source_ids[{idx}]",
-                f"unknown source_id {sid!r}",
+                f"未知的 source_id {sid!r}",
                 _field_line(page, "source_ids"),
             )
 
@@ -1312,9 +1347,9 @@ def _validate_concept_page(
 ) -> None:
     fm = page.frontmatter
     if not str(fm.get("summary") or "").strip():
-        _issue(issues, rel, "summary", "concept page requires a non-empty 'summary'", _field_line(page, "summary"))
+        _issue(issues, rel, "summary", "概念页面需要非空的 'summary'", _field_line(page, "summary"))
     if "aliases" in fm and not isinstance(fm.get("aliases"), list):
-        _issue(issues, rel, "aliases", "aliases must be a list", _field_line(page, "aliases"))
+        _issue(issues, rel, "aliases", "aliases 必须是列表", _field_line(page, "aliases"))
     _validate_source_list(page, rel, issues, known_source_ids)
     _validate_claims(page, rel, issues, known_source_ids, texts)
 
@@ -1328,12 +1363,12 @@ def _validate_procedure_page(
 ) -> None:
     fm = page.frontmatter
     if not str(fm.get("summary") or "").strip():
-        _issue(issues, rel, "summary", "procedure page requires a non-empty 'summary'", _field_line(page, "summary"))
+        _issue(issues, rel, "summary", "流程页面需要非空的 'summary'", _field_line(page, "summary"))
     for key in ("steps", "requirements"):
         if key not in fm:
-            _issue(issues, rel, key, f"missing required field '{key}' on procedure page", _field_line(page, key))
+            _issue(issues, rel, key, f"流程页面缺少必填字段 '{key}'", _field_line(page, key))
         elif not isinstance(fm.get(key), list) or not all(isinstance(item, str) for item in fm.get(key) or []):
-            _issue(issues, rel, key, f"'{key}' must be a list of strings", _field_line(page, key))
+            _issue(issues, rel, key, f"'{key}' 必须是字符串列表", _field_line(page, key))
     _validate_source_list(page, rel, issues, known_source_ids)
     _validate_claims(page, rel, issues, known_source_ids, texts)
 
@@ -1348,9 +1383,9 @@ def _validate_scenario_page(
 ) -> None:
     fm = page.frontmatter
     if not str(fm.get("description") or "").strip() and not fm.get("facts"):
-        _issue(issues, rel, "description", "scenario page requires 'description' or 'facts'", _field_line(page, "description"))
+        _issue(issues, rel, "description", "场景页面需要 'description' 或 'facts'", _field_line(page, "description"))
     if "facts" in fm and not isinstance(fm.get("facts"), list):
-        _issue(issues, rel, "facts", "facts must be a list", _field_line(page, "facts"))
+        _issue(issues, rel, "facts", "facts 必须是列表", _field_line(page, "facts"))
     _validate_claims(page, rel, issues, known_source_ids, texts)
 
 
@@ -1366,19 +1401,19 @@ def _validate_wikilinks(
                 issues,
                 rel,
                 "wikilink",
-                f"broken Wikilink [[{link.target}]]: no matching Wiki page",
+                f"损坏的 Wikilink [[{link.target}]]：没有匹配的 Wiki 页面",
                 link.line,
             )
     for idx, target in enumerate(page.frontmatter.get("wikilinks") or []):
         if not isinstance(target, str) or not target.strip():
-            _issue(issues, rel, f"wikilinks[{idx}]", "wikilinks entries must be non-empty strings", _field_line(page, "wikilinks"))
+            _issue(issues, rel, f"wikilinks[{idx}]", "wikilinks 条目必须是非空字符串", _field_line(page, "wikilinks"))
             continue
         if resolve_wikilink(target, records, current_path=rel) is None:
             _issue(
                 issues,
                 rel,
                 f"wikilinks[{idx}]",
-                f"broken Wikilink {target!r}: no matching Wiki page",
+                f"损坏的 Wikilink {target!r}：没有匹配的 Wiki 页面",
                 _field_line(page, "wikilinks"),
             )
 
@@ -1393,12 +1428,12 @@ def _validate_relations(
     if relations is None:
         return
     if not isinstance(relations, list):
-        _issue(issues, rel, "relations", "'relations' must be a list", _field_line(page, "relations"))
+        _issue(issues, rel, "relations", "'relations' 必须是列表", _field_line(page, "relations"))
         return
     for idx, raw in enumerate(relations):
         prefix = f"relations[{idx}]"
         if not isinstance(raw, dict):
-            _issue(issues, rel, prefix, "relation entry must be a mapping", _field_line(page, "relations"))
+            _issue(issues, rel, prefix, "关系条目必须是映射", _field_line(page, "relations"))
             continue
         subject_type = raw.get("subject_type")
         object_type = raw.get("object_type")
@@ -1408,7 +1443,7 @@ def _validate_relations(
                 issues,
                 rel,
                 prefix,
-                "relation requires subject_type, relation and object_type",
+                "关系需要 subject_type、relation 和 object_type",
                 _field_line(page, "relations"),
             )
             continue
@@ -1417,7 +1452,7 @@ def _validate_relations(
                 issues,
                 rel,
                 prefix,
-                f"relation types must be ontology types ({', '.join(ENTITY_TYPES)})",
+                f"关系类型必须是本体类型（{', '.join(ENTITY_TYPES)}）",
                 _field_line(page, "relations"),
             )
             continue
@@ -1433,19 +1468,19 @@ def _validate_relations(
         for side in ("subject_id", "object_id"):
             value = raw.get(side)
             if not value:
-                _issue(issues, rel, f"{prefix}.{side}", f"missing required '{side}'", _field_line(page, "relations"))
+                _issue(issues, rel, f"{prefix}.{side}", f"缺少必填的 '{side}'", _field_line(page, "relations"))
             elif str(value) not in entity_ids:
                 _issue(
                     issues,
                     rel,
                     f"{prefix}.{side}",
-                    f"relation references unknown entity id {value!r}",
+                    f"关系引用了未知的实体 id {value!r}",
                     _field_line(page, "relations"),
                 )
 
 
 # ---------------------------------------------------------------------------
-# Loading
+# 加载
 # ---------------------------------------------------------------------------
 
 
@@ -1456,7 +1491,7 @@ def load_wiki_pages(
     source_texts: dict[str, str] | None = None,
     validate: bool = True,
 ) -> dict[str, dict[str, Any]]:
-    """Load and (by default) validate all pages; returns ``path -> page record``."""
+    """加载并（默认）校验所有页面；返回 ``路径 -> 页面记录``。"""
     root = Path(wiki_dir)
     if validate:
         result = validate_wiki(root, sources_manifest=sources_manifest, source_texts=source_texts)

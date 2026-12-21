@@ -1,31 +1,25 @@
-"""Safe in-place editing and targeted commit/sync for Wiki Markdown pages.
+"""安全地原地编辑 Wiki Markdown 页面，并执行定向提交/同步。
 
-The Wiki tree under ``data/wiki/`` is the Git source of truth.  Edits made
-through the API:
+``data/wiki/`` 下的 Wiki 目录树是 Git 中的事实来源。通过 API 进行的编辑：
 
-* target only a page that exists in the active published snapshot (resolved
-  by the caller against ``LocalBackend``); arbitrary filesystem paths and
-  traversal identifiers are rejected;
-* replace only the Markdown *body* of the existing page.  The original YAML
-  frontmatter block is preserved byte-for-byte, so page metadata and the
-  ``claims`` / ``provisions`` frontmatter remain intact;
-* keep compiler-owned ``<!-- okw:generated:* -->`` blocks verbatim.  Only
-  human-owned text outside generated blocks (for example ``## Notes``) may be
-  edited, matching the compiler's merge contract;
-* are validated with :func:`backend.wiki.validate_wiki` (the same validator
-  used by the compiler and projections) before anything is written;
-* are written atomically under a file lock so concurrent edits cannot produce
-  a torn page.
+* 只作用于活动已发布快照中存在的页面（由调用方针对 ``LocalBackend`` 解析）；
+  任意文件系统路径和目录穿越标识符都会被拒绝；
+* 只替换现有页面的 Markdown *正文*。原始 YAML frontmatter 块逐字节保留，
+  因此页面元数据以及 ``claims`` / ``provisions`` frontmatter 保持不变；
+* 原样保留编译器拥有的 ``<!-- okw:generated:* -->`` 块。只有生成块之外
+  由人工维护的文本（例如 ``## 备注``）可以编辑，与编译器的合并约定一致；
+* 在写入任何内容之前，先使用 :func:`backend.wiki.validate_wiki`（与编译器
+  和投影使用相同的校验器）进行校验；
+* 在文件锁下原子写入，因此并发编辑不会产生撕裂的页面。
 
-Saving, committing and publishing are separate observable steps: a plain
-save leaves the change in the working tree; ``sync=True`` (or a later
-:func:`publish_saved_wiki_page` call) commits only the edited page path to a
-dedicated *edit branch*.  Wiki edits are never committed directly to the main
-branch: when the working tree is on the main branch (or a detached HEAD) the
-API automatically creates and switches to a ``wiki-edit/...`` branch.  The
-edit branch must be reviewed and merged into the trusted main branch through a
-Git pull request; only a revision that is already merged into the main branch
-can be published to the active index via :class:`backend.sync.SyncManager`.
+保存、提交和发布是三个独立的可观察步骤：普通保存只把修改留在工作区；
+``sync=True``（或之后调用 :func:`publish_saved_wiki_page`）会提交被编辑的
+页面路径。检测到 Git 远端时，Wiki 编辑绝不直接提交到主分支：当工作区位于
+主分支（或游离 HEAD）时，API 会自动创建并切换到 ``wiki-edit/...`` 分支；
+编辑分支必须通过 Git Pull Request 审查并合并到可信主分支。未检测到 Git
+远端时，位于主分支的编辑会直接提交到主分支，并在 ``auto_sync`` 开启时同步
+发布活动索引。只有已经合并到主分支的修订版本，才能通过
+:class:`backend.sync.SyncManager` 发布到活动索引。
 """
 
 from __future__ import annotations
@@ -116,12 +110,12 @@ def _configured_secret_values(settings: Settings) -> list[str]:
         value = raw() if callable(raw) else raw
         if isinstance(value, str) and len(value.strip()) >= 4:
             values.append(value.strip())
-    # Longest first so substrings are redacted deterministically.
+    # 按长度降序处理，使子串脱敏结果确定。
     return sorted(set(values), key=len, reverse=True)
 
 
 def redact_secrets(text: str, settings: Settings) -> str:
-    """Remove configured credentials and URL passwords from ``text``."""
+    """从 ``text`` 中移除已配置的凭据和 URL 密码。"""
     if not isinstance(text, str) or not text:
         return text
     cleaned = text
@@ -134,17 +128,16 @@ def redact_secrets(text: str, settings: Settings) -> str:
 def sanitize_commit_message(
     raw: Any, *, settings: Settings, default: str
 ) -> str:
-    """Normalize a user supplied commit message for safe ``git commit -m``.
+    """规范化用户提供的提交消息，使其可安全用于 ``git commit -m``。
 
-    Newlines and control characters are collapsed to single spaces, the text
-    is length-capped, and configured secrets are redacted so they never reach
-    Git history or API responses.
+    换行符和控制字符会折叠为单个空格，文本长度会被限制，
+    已配置的密钥会被脱敏，从而不会进入 Git 历史或 API 响应。
     """
     if raw is None:
         message = default
     elif not isinstance(raw, str):
         raise ValidationFailure(
-            "Field 'commit_message' must be a string.",
+            "字段 'commit_message' 必须是字符串。",
             stage="validation",
             field="commit_message",
         )
@@ -163,10 +156,10 @@ def sanitize_commit_message(
 def parse_generated_blocks_strict(
     body: str,
 ) -> tuple[list[tuple[str, str]], list[str]]:
-    """Parse ``okw:generated`` blocks, returning ordered (name, text) pairs.
+    """解析 ``okw:generated`` 块，返回有序的 (name, text) 对。
 
-    Any unpaired, nested, mismatched or duplicated marker is reported as an
-    issue so malformed generated markers can be rejected.
+    任何不成对、嵌套、不匹配或重复的标记都会作为问题报告，
+    以便拒绝格式错误的生成标记。
     """
     text = body or ""
     blocks: list[tuple[str, str]] = []
@@ -178,25 +171,25 @@ def parse_generated_blocks_strict(
         if kind == "start":
             if stack:
                 issues.append(
-                    f"nested or unclosed generated block {stack[-1][0]!r} before {name!r}"
+                    f"生成块 {stack[-1][0]!r} 在 {name!r} 之前嵌套或未闭合"
                 )
             stack.append((name, match.start()))
         else:
             if not stack:
-                issues.append(f"unexpected generated end marker for {name!r}")
+                issues.append(f"意外的生成块结束标记：{name!r}")
                 continue
             start_name, start_pos = stack.pop()
             if start_name != name:
                 issues.append(
-                    f"mismatched generated block markers: start {start_name!r}, end {name!r}"
+                    f"生成块标记不匹配：开始 {start_name!r}，结束 {name!r}"
                 )
                 continue
             if name in seen:
-                issues.append(f"duplicate generated block {name!r}")
+                issues.append(f"重复的生成块 {name!r}")
             seen.add(name)
             blocks.append((name, text[start_pos : match.end()]))
     for name, _pos in stack:
-        issues.append(f"unterminated generated block {name!r}")
+        issues.append(f"未终止的生成块 {name!r}")
     return blocks, issues
 
 
@@ -208,33 +201,33 @@ def _validate_body_input(
 ) -> str:
     if not isinstance(body, str):
         raise ValidationFailure(
-            "Field 'body' must be a string containing the Markdown page body.",
+            "字段 'body' 必须是包含 Markdown 页面正文的字符串。",
             stage="validation",
             field="body",
         )
     text = _normalize_newlines(body)
     if "\x00" in text:
         raise ValidationFailure(
-            "Field 'body' must not contain NUL bytes.",
+            "字段 'body' 不能包含 NUL 字节。",
             stage="validation",
             field="body",
         )
     if len(text.encode("utf-8")) > MAX_EDIT_BODY_BYTES:
         raise ValidationFailure(
-            f"Field 'body' exceeds the maximum size of {MAX_EDIT_BODY_BYTES} bytes.",
+            f"字段 'body' 超过最大大小 {MAX_EDIT_BODY_BYTES} 字节。",
             stage="validation",
             field="body",
             details={"max_body_bytes": MAX_EDIT_BODY_BYTES},
         )
     if not text.strip():
         raise ValidationFailure(
-            "Field 'body' must not be empty.",
+            "字段 'body' 不能为空。",
             stage="validation",
             field="body",
         )
 
-    # Frontmatter is read-only through this API.  Reject bodies that try to
-    # smuggle a complete YAML frontmatter block into the page body.
+    # frontmatter 通过此 API 只读。拒绝试图将完整 YAML frontmatter 块
+    # 夹带进页面正文的请求。
     raw_lines = text.split("\n")
     first_non_empty = next(
         (line for line in raw_lines if line.strip() != ""), ""
@@ -243,8 +236,8 @@ def _validate_body_input(
         later = any(line.strip() == "---" for line in raw_lines[raw_lines.index(first_non_empty) + 1 :])
         if later:
             raise ValidationFailure(
-                "Field 'body' must contain only the Markdown body, not YAML "
-                "frontmatter; the existing page frontmatter is preserved as-is.",
+                "字段 'body' 只能包含 Markdown 正文，不能包含 YAML"
+                "frontmatter；现有页面的 frontmatter 会原样保留。",
                 stage="validation",
                 field="body",
                 file=rel_path,
@@ -253,7 +246,7 @@ def _validate_body_input(
     clean_body = text.strip("\n")
     if not clean_body.strip():
         raise ValidationFailure(
-            "Field 'body' must not be empty.",
+            "字段 'body' 不能为空。",
             stage="validation",
             field="body",
         )
@@ -261,15 +254,15 @@ def _validate_body_input(
     old_blocks, old_issues = parse_generated_blocks_strict(existing_body)
     if old_issues:
         raise ValidationFailure(
-            "Existing page contains malformed generated block markers and "
-            "cannot be edited safely: " + "; ".join(old_issues),
+            "现有页面包含格式错误的生成块标记，"
+            "无法安全编辑：" + "; ".join(old_issues),
             stage="validation",
             file=rel_path,
         )
     new_blocks, new_issues = parse_generated_blocks_strict(clean_body)
     if new_issues:
         raise ValidationFailure(
-            "Malformed okw:generated block markers in body: "
+            "正文中的 okw:generated 块标记格式错误："
             + "; ".join(new_issues),
             stage="validation",
             field="body",
@@ -280,9 +273,9 @@ def _validate_body_input(
         old_names = [name for name, _ in old_blocks]
         new_names = [name for name, _ in new_blocks]
         raise ValidationFailure(
-            "Compiler-generated okw:generated blocks are read-only through the "
-            "edit API; only text outside generated blocks (for example "
-            "## Notes) may be changed.",
+            "编译器生成的 okw:generated 块通过编辑 API 只读；"
+            "只能修改生成块之外的文本（例如 "
+            "## 备注）。",
             stage="validation",
             field="body",
             file=rel_path,
@@ -303,7 +296,7 @@ def _raw_frontmatter_block(rel_path: str, existing_text: str) -> str:
             break
     if end_index is None:
         raise ValidationFailure(
-            "Existing page has no closing frontmatter delimiter.",
+            "现有页面缺少闭合的 frontmatter 分隔符。",
             stage="validation",
             file=rel_path,
         )
@@ -314,7 +307,7 @@ def _safe_wiki_relative_path(path_value: Any) -> str:
     text = str(path_value or "").replace("\\", "/")
     if not text or "\x00" in text:
         raise ValidationFailure(
-            "Wiki page path from the active snapshot is invalid.",
+            "来自活动快照的 Wiki 页面路径无效。",
             stage="wiki",
         )
     pure = PurePosixPath(text)
@@ -325,7 +318,7 @@ def _safe_wiki_relative_path(path_value: Any) -> str:
         or any(part.startswith(("_", ".")) for part in pure.parts)
     ):
         raise ValidationFailure(
-            f"Refusing unsafe Wiki page path {path_value!r}.",
+            f"拒绝不安全的 Wiki 页面路径 {path_value!r}。",
             stage="wiki",
         )
     return pure.as_posix()
@@ -334,7 +327,7 @@ def _safe_wiki_relative_path(path_value: Any) -> str:
 def _resolve_target_path(
     settings: Settings, rel_path: str, *, page_id: str
 ) -> tuple[Path, str]:
-    """Return (absolute target inside wiki dir, repo-relative updated path)."""
+    """返回（wiki 目录内的绝对目标路径，仓库相对更新路径）。"""
     rel = _safe_wiki_relative_path(rel_path)
     wiki_root = settings.wiki_path.resolve()
     target = (wiki_root / Path(*PurePosixPath(rel).parts)).resolve()
@@ -342,14 +335,14 @@ def _resolve_target_path(
         target.relative_to(wiki_root)
     except ValueError as exc:
         raise ValidationFailure(
-            f"Wiki page path {rel_path!r} escapes the Wiki directory.",
+            f"Wiki 页面路径 {rel_path!r} 超出 Wiki 目录。",
             stage="wiki",
             field="page_id",
         ) from exc
     if not target.is_file():
         raise NotFoundError(
-            f"Wiki page {page_id!r} exists in the active index but its "
-            f"working-tree Markdown file {rel!r} was not found.",
+            f"Wiki 页面 {page_id!r} 存在于活动索引中，但"
+            f"在工作区中未找到其 Markdown 文件 {rel!r}。",
             stage="wiki",
             field="page_id",
         )
@@ -363,7 +356,7 @@ def _resolve_target_path(
     except (BackendError, ValueError):
         if is_git_repo(settings):
             raise ValidationFailure(
-                f"Wiki page file {rel!r} is outside the Git repository.",
+                f"Wiki 页面文件 {rel!r} 位于 Git 仓库之外。",
                 stage="wiki",
                 field="page_id",
             )
@@ -430,6 +423,18 @@ def _current_branch(settings: Settings) -> str | None:
     return branch or None
 
 
+def _has_git_remote(settings: Settings) -> bool:
+    """返回仓库是否配置了任意 Git 远端。"""
+    try:
+        repo = git_repo_root(settings)
+    except BackendError:
+        return False
+    proc = run_git(repo, "remote")
+    if proc.returncode != 0:
+        return False
+    return bool((proc.stdout or b"").decode("utf-8", errors="replace").strip())
+
+
 def _head_revision(settings: Settings) -> str | None:
     try:
         if is_git_repo(settings):
@@ -466,16 +471,19 @@ def _branch_exists(repo: Path, branch: str) -> bool:
 def _ensure_edit_branch(
     settings: Settings, *, page_rel: str, warnings: list[str]
 ) -> str:
-    """Return a non-main edit branch, creating and switching to one if needed.
+    """返回可提交的编辑分支；必要时创建并切换到该分支。
 
-    Wiki edits are never committed directly to the main branch: human Wiki
-    edits must go through a Git pull request and only the merged revision may
-    be published.
+    配置了 Git 远端时，Wiki 编辑绝不直接提交到主分支：人工 Wiki 编辑必须
+    经过 Git Pull Request，只有合并后的修订版本才能发布。未检测到 Git 远端
+    时，位于主分支的编辑允许直接提交到主分支，发布校验仍然只接受已合并到
+    主分支的修订版本。
     """
     main_branch = resolve_main_branch(settings)
     current = _current_branch(settings)
     if current and current != main_branch:
         return current
+    if current == main_branch and not _has_git_remote(settings):
+        return main_branch
     repo = git_repo_root(settings)
     stamp = datetime.now(timezone.utc).strftime("%Y%m%d-%H%M%S")
     base = f"{WIKI_EDIT_BRANCH_PREFIX}/{_branch_slug(page_rel)}-{stamp}"
@@ -488,7 +496,7 @@ def _ensure_edit_branch(
     if proc.returncode != 0:
         stderr = (proc.stderr or b"").decode("utf-8", errors="replace")
         raise SyncFailure(
-            f"Cannot create Wiki edit branch {name!r}: {stderr}", stage="git"
+            f"无法创建 Wiki 编辑分支 {name!r}：{stderr}", stage="git"
         )
     warnings.append(
         f"当前位于主分支 {main_branch!r}；已自动创建并切换到编辑分支 {name!r}。"
@@ -499,6 +507,7 @@ def _ensure_edit_branch(
 
 def _commit_to_edit_branch_locked(
     settings: Settings,
+    manager: SyncManager,
     *,
     page_id: str,
     page_rel: str,
@@ -512,11 +521,11 @@ def _commit_to_edit_branch_locked(
     saved_context: dict[str, Any],
     allow_existing_dirty_page: bool = False,
 ) -> dict[str, Any]:
-    """Commit only the edited page path to an edit branch (never the main branch).
+    """仅将被编辑的页面路径提交到当前分支（编辑分支或主分支）。
 
-    Publishing is intentionally not performed here: the edit branch must be
-    reviewed and merged into the main branch via a pull request first, and
-    only the merged revision may be synced into the active index.
+    配置了 Git 远端时，编辑分支必须先在 Pull Request 中审查并合并到主分支，
+    之后才能将合并后的修订版本同步到活动索引。未检测到 Git 远端且位于主
+    分支时，提交直接落在主分支，并在 ``auto_sync`` 开启时同步发布活动索引。
     """
     outcome: dict[str, Any] = {
         "commit": None,
@@ -528,8 +537,8 @@ def _commit_to_edit_branch_locked(
     }
     if not is_git_repo(settings):
         warnings.append(
-            "Not a Git repository: the page was saved locally but cannot be "
-            "committed or published."
+            "不是 Git 仓库：页面已保存到本地，但无法"
+            "提交或发布。"
         )
         return outcome
 
@@ -542,8 +551,8 @@ def _commit_to_edit_branch_locked(
         conflicts = _paths_intersect([page_rel], preexisting_dirty)
         if conflicts:
             warning = (
-                "Auto-commit/auto-sync skipped because pre-existing uncommitted "
-                "edits touch the edited page: " + ", ".join(conflicts)
+                "由于已存在的未提交编辑涉及被编辑的页面，"
+                "已跳过自动提交/自动同步：" + ", ".join(conflicts)
             )
             warnings.append(warning)
             outcome["commit"] = {
@@ -558,7 +567,7 @@ def _commit_to_edit_branch_locked(
 
     if not settings.auto_commit:
         warnings.append(
-            "auto_commit disabled: the saved page was not committed or published."
+            "auto_commit 已禁用：已保存的页面未提交或发布。"
         )
         outcome["commit"] = {
             "committed": False,
@@ -573,8 +582,7 @@ def _commit_to_edit_branch_locked(
         main_branch = resolve_main_branch(settings)
     except BackendError as exc:
         raise SyncFailure(
-            "Cannot resolve the main branch; refusing to commit Wiki edits "
-            "without a branch/PR workflow: "
+            "无法解析主分支；没有分支/PR 流程时拒绝提交 Wiki 编辑："
             + redact_secrets(exc.message, settings),
             stage="git",
         ) from exc
@@ -636,11 +644,11 @@ def _commit_to_edit_branch_locked(
         if reason == "preexisting_dirty_paths":
             conflicts = commit_result.get("conflicts") or []
             warnings.append(
-                "Auto-commit skipped because pre-existing edits touch the edited "
-                "page: " + ", ".join(str(c) for c in conflicts)
+                "由于已存在的编辑涉及被编辑的页面，"
+                "已跳过自动提交：" + ", ".join(str(c) for c in conflicts)
             )
             return outcome
-        warnings.append("No Git changes were recorded for the edited page.")
+        warnings.append("被编辑的页面没有记录任何 Git 变更。")
         return outcome
 
     revision = str(commit_result.get("revision") or "")
@@ -653,12 +661,56 @@ def _commit_to_edit_branch_locked(
     }
     outcome["status"] = "committed"
     outcome["branch"] = branch
-    outcome["pull_request_required"] = True
-    warnings.append(
-        f"修改已提交到编辑分支 {branch!r}（revision {revision}），尚未发布。"
-        f"请通过 Pull Request 将该分支合并到主分支 {main_branch!r}，"
-        "合并后再从主分支同步/发布（POST /api/sync/run 或 CLI sync --revision HEAD）。"
-    )
+    if branch == main_branch:
+        warnings.append(
+            f"未检测到 Git 远端：修改已直接提交到主分支 {main_branch!r}"
+            f"（revision {revision}）。"
+        )
+        if not settings.auto_sync:
+            warnings.append("auto_sync 已禁用：页面已提交到主分支但未发布。")
+            return outcome
+        try:
+            sync_result = manager.sync(revision=revision)
+        except BackendError as exc:
+            warnings.append(
+                "同步失败；已保留之前的活动索引："
+                + redact_secrets(exc.message, settings)
+            )
+            raise _attach_save_details(
+                exc,
+                {
+                    **saved_context,
+                    "commit": outcome["commit"],
+                    "warnings": list(warnings),
+                },
+            ) from exc
+        sync_dict = dict(sync_result.sync or {})
+        outcome["sync"] = sync_dict
+        active = dict(sync_result.active_index or {})
+        if (
+            sync_dict.get("status") == "succeeded"
+            and active.get("wiki_revision") == revision
+        ):
+            outcome["published"] = True
+            outcome["status"] = "published"
+        else:
+            warnings.append(
+                "同步完成，但活动索引未切换到新的主分支修订版本。"
+            )
+        return outcome
+    if _has_git_remote(settings):
+        outcome["pull_request_required"] = True
+        warnings.append(
+            f"修改已提交到编辑分支 {branch!r}（revision {revision}），尚未发布。"
+            f"请通过 Pull Request 将该分支合并到主分支 {main_branch!r}，"
+            "合并后再从主分支同步/发布（POST /api/sync/run 或 CLI sync --revision HEAD）。"
+        )
+    else:
+        warnings.append(
+            f"当前位于非主分支 {branch!r}（revision {revision}），尚未发布。"
+            f"请先将该分支合并到主分支 {main_branch!r}，合并后再从主分支同步/发布"
+            "（POST /api/sync/run 或 CLI sync --revision HEAD）。"
+        )
     return outcome
 
 
@@ -669,7 +721,7 @@ def commit_paths_safe(
     *,
     preexisting_dirty: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Thin wrapper around the existing targeted commit helper."""
+    """现有定向提交辅助函数的薄封装。"""
     from .sync import commit_paths
 
     return commit_paths(
@@ -724,9 +776,9 @@ def _base_response(
             "generated_page": bool(frontmatter.get("generated")),
             "protected_blocks": protected_blocks,
             "rule": (
-                "Only Markdown body text outside okw:generated blocks (for "
-                "example ## Notes) is editable; frontmatter, claims and "
-                "generated blocks are preserved verbatim."
+                "只有 okw:generated 块之外的 Markdown 正文文本（例如 "
+                "## 备注）可编辑；frontmatter、断言和"
+                "生成块均原样保留。"
             ),
         },
         "commit": None,
@@ -750,12 +802,12 @@ def edit_wiki_page(
     frontmatter_input: Any = None,
     expected_sha256: str | None = None,
 ) -> dict[str, Any]:
-    """Apply a body edit to one active-snapshot Wiki page (HTTP-agnostic)."""
+    """对活动快照中的单个 Wiki 页面应用正文编辑（与 HTTP 无关）。"""
     rel = _safe_wiki_relative_path(rel_path)
     if wikilink_target(rel) != canonical_page_id:
         raise ValidationFailure(
-            f"Active snapshot page id {canonical_page_id!r} does not match its "
-            f"recorded path {rel!r}.",
+            f"活动快照页面 id {canonical_page_id!r} 与其"
+            f"记录的路径 {rel!r} 不匹配。",
             stage="wiki",
             field="page_id",
         )
@@ -764,7 +816,7 @@ def edit_wiki_page(
             r"[0-9a-fA-F]{64}", expected_sha256.strip()
         ):
             raise ValidationFailure(
-                "Field 'expected_sha256' must be a 64-character hex digest.",
+                "字段 'expected_sha256' 必须是 64 位十六进制摘要。",
                 stage="validation",
                 field="expected_sha256",
             )
@@ -778,7 +830,7 @@ def edit_wiki_page(
             existing_text = _normalize_newlines(target.read_text(encoding="utf-8"))
         except (OSError, UnicodeError) as exc:
             raise BackendError(
-                f"Cannot read Wiki page file {rel!r}: {exc}",
+                f"无法读取 Wiki 页面文件 {rel!r}：{exc}",
                 stage="wiki",
                 file=rel,
             ) from exc
@@ -786,8 +838,8 @@ def edit_wiki_page(
             parsed_existing = parse_markdown_text(existing_text, rel)
         except FrontmatterParseError as exc:
             raise ValidationFailure(
-                f"Existing working-tree Wiki page {rel!r} has invalid YAML "
-                f"frontmatter and cannot be edited safely: {exc}",
+                f"现有工作区中的 Wiki 页面 {rel!r} 的 YAML "
+                f"frontmatter 无效，无法安全编辑：{exc}",
                 stage="validation",
                 file=rel,
             ) from exc
@@ -795,8 +847,8 @@ def edit_wiki_page(
         existing_sha = _sha256_text(existing_text)
         if expected_sha256 is not None and expected_sha256 != existing_sha:
             conflict = ValidationFailure(
-                "The Wiki page changed since it was read (expected_sha256 "
-                "does not match the current working-tree content).",
+                "自读取以来 Wiki 页面已发生变化（expected_sha256 "
+                "与当前工作区内容不匹配）。",
                 stage="wiki",
                 field="expected_sha256",
                 file=rel,
@@ -812,15 +864,15 @@ def edit_wiki_page(
         if frontmatter_input is not None:
             if not isinstance(frontmatter_input, dict):
                 raise ValidationFailure(
-                    "Field 'frontmatter' must be a JSON object if provided.",
+                    "字段 'frontmatter' 如果提供，必须是 JSON 对象。",
                     stage="validation",
                     field="frontmatter",
                 )
             if _fingerprint(frontmatter_input) != _fingerprint(parsed_existing.frontmatter):
                 raise ValidationFailure(
-                    "Frontmatter is read-only through the edit API; metadata, "
-                    "claims and provisions can only be changed by the compiler "
-                    "or by editing the Markdown file directly.",
+                    "通过编辑 API，frontmatter 为只读；元数据、"
+                    "断言和条款只能由编译器修改，"
+                    "或直接编辑 Markdown 文件。",
                     stage="validation",
                     field="frontmatter",
                     file=rel,
@@ -839,18 +891,18 @@ def edit_wiki_page(
         new_text = f"{fm_block}\n\n{clean_body}\n"
         try:
             parsed_new = parse_markdown_text(new_text, rel)
-        except FrontmatterParseError as exc:  # pragma: no cover - defensive
+        except FrontmatterParseError as exc:  # pragma: no cover - 防御性检查
             raise ValidationFailure(
-                f"Edited page would have invalid frontmatter: {exc}",
+                f"编辑后的页面将具有无效的 frontmatter：{exc}",
                 stage="validation",
                 field="body",
                 file=rel,
             ) from exc
         if _fingerprint(parsed_new.frontmatter) != _fingerprint(
             parsed_existing.frontmatter
-        ):  # pragma: no cover - defensive
+        ):  # pragma: no cover - 防御性检查
             raise ValidationFailure(
-                "Edited page would change preserved frontmatter; aborting.",
+                "编辑后的页面会改变应保留的 frontmatter；已中止。",
                 stage="validation",
                 field="body",
                 file=rel,
@@ -885,14 +937,14 @@ def edit_wiki_page(
         if changed:
             atomic_write_text(target, new_text)
         else:
-            warnings.append("No changes were made to the Wiki page.")
+            warnings.append("Wiki 页面未发生任何变化。")
 
         if not sync_requested:
             if changed:
                 warnings.append(
-                    "Saved to the working tree but not committed or published. "
-                    "Commit and sync (or call POST /api/wiki/page/sync) to "
-                    "update the active index."
+                    "已保存到工作区，但尚未提交或发布。"
+                    "请提交并同步（或调用 POST /api/wiki/page/sync）以"
+                    "更新活动索引。"
                 )
             response["warnings"] = warnings
             return response
@@ -911,13 +963,14 @@ def edit_wiki_page(
         try:
             outcome = _commit_to_edit_branch_locked(
                 settings,
+                manager,
                 page_id=canonical_page_id,
                 page_rel=updated_path,
                 page_rel_path=rel,
                 updated_path=updated_path,
                 content_sha256=content_sha,
                 commit_message=commit_message,
-                default_commit_message=f"Update wiki page {canonical_page_id}",
+                default_commit_message=f"更新 Wiki 页面 {canonical_page_id}",
                 preexisting_dirty=dirty_before,
                 warnings=warnings,
                 saved_context=saved_context,
@@ -975,12 +1028,12 @@ def publish_saved_wiki_page(
     rel_path: str,
     commit_message: Any = None,
 ) -> dict[str, Any]:
-    """Validate, commit and sync an already-saved working-tree page edit."""
+    """校验、提交并同步已保存到工作区的页面编辑。"""
     rel = _safe_wiki_relative_path(rel_path)
     if wikilink_target(rel) != canonical_page_id:
         raise ValidationFailure(
-            f"Active snapshot page id {canonical_page_id!r} does not match its "
-            f"recorded path {rel!r}.",
+            f"活动快照页面 id {canonical_page_id!r} 与其"
+            f"记录的路径 {rel!r} 不匹配。",
             stage="wiki",
             field="page_id",
         )
@@ -990,15 +1043,15 @@ def publish_saved_wiki_page(
         )
         if not is_git_repo(settings):
             raise SyncFailure(
-                "Not a Git repository: saved Wiki page edits cannot be "
-                "committed or published.",
+                "不是 Git 仓库：已保存的 Wiki 页面编辑无法"
+                "提交或发布。",
                 stage="git",
             )
         try:
             existing_text = _normalize_newlines(target.read_text(encoding="utf-8"))
         except (OSError, UnicodeError) as exc:
             raise BackendError(
-                f"Cannot read Wiki page file {rel!r}: {exc}",
+                f"无法读取 Wiki 页面文件 {rel!r}：{exc}",
                 stage="wiki",
                 file=rel,
             ) from exc
@@ -1006,13 +1059,13 @@ def publish_saved_wiki_page(
             parsed = parse_markdown_text(existing_text, rel)
         except FrontmatterParseError as exc:
             raise ValidationFailure(
-                f"Wiki page {rel!r} has invalid YAML frontmatter: {exc}",
+                f"Wiki 页面 {rel!r} 的 YAML frontmatter 无效：{exc}",
                 stage="validation",
                 file=rel,
             ) from exc
         if not parsed.body.strip():
             raise ValidationFailure(
-                "Wiki page body must not be empty.",
+                "Wiki 页面正文不能为空。",
                 stage="validation",
                 field="body",
                 file=rel,
@@ -1022,7 +1075,7 @@ def publish_saved_wiki_page(
         )
         if body_issues:
             raise ValidationFailure(
-                "Malformed okw:generated block markers in page body: "
+                "页面正文中的 okw:generated 块标记格式错误："
                 + "; ".join(body_issues),
                 stage="validation",
                 field="body",
@@ -1037,9 +1090,9 @@ def publish_saved_wiki_page(
             if parsed_head is not None:
                 if _fingerprint(parsed_head.frontmatter) != _fingerprint(parsed.frontmatter):
                     raise ValidationFailure(
-                        "Frontmatter/claims differ from the committed page; "
-                        "frontmatter edits are not allowed through the page "
-                        "sync endpoint.",
+                        "frontmatter/断言与已提交页面不一致；"
+                        "不允许通过页面同步端点"
+                        "修改 frontmatter。",
                         stage="validation",
                         field="frontmatter",
                         file=rel,
@@ -1049,9 +1102,9 @@ def publish_saved_wiki_page(
                 )
                 if head_blocks != body_blocks:
                     raise ValidationFailure(
-                        "Compiler-generated okw:generated blocks differ from "
-                        "the committed page and cannot be changed through the "
-                        "edit API.",
+                        "编译器生成的 okw:generated 块与"
+                        "已提交页面不一致，无法通过"
+                        "编辑 API 修改。",
                         stage="validation",
                         field="body",
                         file=rel,
@@ -1090,19 +1143,19 @@ def publish_saved_wiki_page(
             branch = _current_branch(settings)
             if branch != main_branch:
                 raise WikiEditMergeRequiredError(
-                    f"Current branch {branch!r} is not the main branch "
-                    f"{main_branch!r}. Wiki edits must be merged into the main "
-                    "branch via pull request before publishing; after merging, "
-                    "publish the merged revision from the main branch "
-                    "(POST /api/wiki/page/sync, POST /api/sync/run or CLI "
-                    "sync --revision HEAD).",
+                    f"当前分支 {branch!r} 不是主分支 "
+                    f"{main_branch!r}。Wiki 编辑必须在发布前合并到主分支"
+                    "（配置了 Git 远端时通过 Pull Request）；合并后，"
+                    "请从主分支发布合并后的修订版本"
+                    "（POST /api/wiki/page/sync、POST /api/sync/run 或 CLI "
+                    "sync --revision HEAD）。",
                     stage="git",
                     details={"branch": branch, "main_branch": main_branch},
                 )
             head = _head_revision(settings)
             warnings.append(
-                "No uncommitted changes were found for this Wiki page; "
-                "publishing the merged revision from the main branch."
+                "未发现此 Wiki 页面的未提交变更；"
+                "将从主分支发布合并后的修订版本。"
             )
             response["changed"] = False
             response["commit"] = {
@@ -1115,7 +1168,7 @@ def publish_saved_wiki_page(
                 sync_result = manager.sync(revision=head)
             except BackendError as exc:
                 warnings.append(
-                    "Sync failed; the previous active index was preserved: "
+                    "同步失败；已保留之前的活动索引："
                     + redact_secrets(exc.message, settings)
                 )
                 raise _attach_save_details(
@@ -1141,8 +1194,8 @@ def publish_saved_wiki_page(
                 response["status"] = "published"
             else:
                 warnings.append(
-                    "Sync finished without switching the active index to the "
-                    "merged revision."
+                    "同步完成，但活动索引未切换到"
+                    "合并后的修订版本。"
                 )
             _refresh_active_fields(settings, manager, response)
             response["warnings"] = warnings
@@ -1158,13 +1211,14 @@ def publish_saved_wiki_page(
         try:
             outcome = _commit_to_edit_branch_locked(
                 settings,
+                manager,
                 page_id=canonical_page_id,
                 page_rel=updated_path,
                 page_rel_path=rel,
                 updated_path=updated_path,
                 content_sha256=content_sha,
                 commit_message=commit_message,
-                default_commit_message=f"Update wiki page {canonical_page_id}",
+                default_commit_message=f"更新 Wiki 页面 {canonical_page_id}",
                 preexisting_dirty=set(),
                 warnings=warnings,
                 saved_context=saved_context,

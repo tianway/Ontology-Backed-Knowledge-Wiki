@@ -3,14 +3,29 @@ import type { AnswerResponse, QueryMode, QuerySubmission, UserRole } from "../ty
 import { USER_ROLE_OPTIONS } from "../types";
 import { ApiClientError } from "../api";
 import { AnswerView } from "./AnswerView";
+import { CompareOverview } from "./CompareOverview";
 
-export const EXAMPLE_QUESTIONS = [
-  "窗口收到的许可申请少了材料，最晚什么时候要一次性通知补正？没按时通知的话，受理日怎么算？",
-  "路检吹气读数是 0.45 mg/L，换算后对应什么血液酒精含量？下一步要核对什么？",
-  "司机说驾照忘带了，未带证和无证驾驶在处理上有什么区别？各自什么情况下可以扣车？",
-  "当事人收到听证告知书几天后才来申请听证，该怎样核对申请期限和排期？",
-  "因事故取证扣了货车，车上的货物能不能一起扣？什么时候通知领车？",
-  "行政机关委托公司运维电子政务系统、需要处理政务数据，要先完成哪些审批和监督要求？",
+export interface ExampleQuestion {
+  tag: string;
+  question: string;
+  focus: string;
+}
+
+export const EXAMPLE_QUESTIONS: readonly ExampleQuestion[] = [
+  {
+    tag: "版本对比",
+    question:
+      "整理培训材料时翻出一张旧告知书，上面印着“3日内提出听证”；新样张改成了“5日”。现在该按哪版讲，新旧规定有什么不同？这个“5日”要不要注明怎么算？",
+    focus:
+      "本次复测中，Wiki 串起现行五日、旧版三日及版本变化；向量基线虽提到五日，结果仍为证据不足。",
+  },
+  {
+    tag: "跨文件综合",
+    question:
+      "有人申请公开一整本行政执法案卷，机关准备统一答复“内部资料”。如果案卷里既有执法过程中形成的材料，也有可能可以公开的部分，能否整本都拒绝？如果内容可以区分处理，答复时应如何处理，诉讼中又要提交什么证据？",
+    focus:
+      "本次复测中，Wiki 覆盖可区分处理和诉讼举证；向量基线返回证据不足，未找到可区分处理规则。",
+  },
 ] as const;
 
 interface QuestionPanelProps {
@@ -87,17 +102,39 @@ export function QuestionPanel({ onSubmit, backendReachable }: QuestionPanelProps
             </p>
             <div className="example-questions-list">
               {EXAMPLE_QUESTIONS.map((example) => (
-                <button
-                  key={example}
-                  type="button"
-                  className="example-question-btn"
-                  onClick={() => setQuestion(example)}
-                  disabled={submitting}
-                >
-                  {example}
-                </button>
+                <div key={example.question} className="example-question-card">
+                  <button
+                    type="button"
+                    className="example-question-btn"
+                    data-testid="example-question-btn"
+                    onClick={() => setQuestion(example.question)}
+                    disabled={submitting}
+                  >
+                    <span className="example-question-tag">{example.tag}</span>
+                    <span className="example-question-text">{example.question}</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="example-question-compare-btn"
+                    data-testid="example-compare-btn"
+                    onClick={() => {
+                      setQuestion(example.question);
+                      setMode("compare");
+                    }}
+                    disabled={submitting}
+                    title="填入题目并把检索模式切到「对比：Wiki 与向量基线」"
+                  >
+                    对比提问
+                  </button>
+                  <span className="example-question-focus">
+                    本次实测差异：{example.focus}
+                  </span>
+                </div>
               ))}
             </div>
+            <p className="example-questions-hint" data-testid="example-questions-hint">
+              点击“对比提问”会用同一道题并排运行 Wiki 与向量基线。卡片显示最近一次本地复测差异，结果会随活动索引与模型变化，请以当前对比总览和两侧证据为准。
+            </p>
           </div>
 
           <div className="query-controls">
@@ -157,24 +194,29 @@ export function QuestionPanel({ onSubmit, backendReachable }: QuestionPanelProps
       </section>
 
       {answer && (
-        <div className={answer.baseline_comparison ? "comparison-grid" : ""}>
-          <AnswerView
-            answer={answer}
-            title={
-              answer.baseline_comparison
-                ? answer.approach === "vector_rag" || answer.approach === "vector_baseline"
-                  ? "向量 RAG 基线回答"
-                  : "Wiki 单一事实来源回答"
-                : undefined
-            }
-          />
+        <>
           {answer.baseline_comparison && (
-            <AnswerView
-              answer={answer.baseline_comparison}
-              title="向量 RAG 基线回答"
-            />
+            <CompareOverview wiki={answer} baseline={answer.baseline_comparison} />
           )}
-        </div>
+          <div className={answer.baseline_comparison ? "comparison-grid" : ""}>
+            <AnswerView
+              answer={answer}
+              title={
+                answer.baseline_comparison
+                  ? answer.approach === "vector_rag" || answer.approach === "vector_baseline"
+                    ? "向量 RAG 基线回答"
+                    : "Wiki 单一事实来源回答"
+                  : undefined
+              }
+            />
+            {answer.baseline_comparison && (
+              <AnswerView
+                answer={answer.baseline_comparison}
+                title="向量 RAG 基线回答"
+              />
+            )}
+          </div>
+        </>
       )}
     </div>
   );

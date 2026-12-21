@@ -33,7 +33,7 @@ from qa.scoring import match_expected_evidence, score_answer
 
 
 # ---------------------------------------------------------------------------
-# 1. Validity determination and Wiki/baseline consistency
+# 1. 效力判定以及 Wiki/基线一致性
 # ---------------------------------------------------------------------------
 
 
@@ -63,7 +63,7 @@ def test_validity_complete_and_incomplete_intervals():
     assert complete.determine(date(2020, 6, 1), historical=True).determination == "in_force"
     assert complete.determine(date(2026, 12, 17), historical=False).determination == "not_in_force"
 
-    # Active status, incomplete start/end dates.
+    # 当前有效状态，起始/终止日期不完整。
     active_from_only = ValidityInfo(status="effective", effective_from=date(2020, 1, 1))
     assert active_from_only.determine(date(2026, 12, 17), historical=False).determination == "in_force"
     assert active_from_only.determine(date(2020, 6, 1), historical=True).determination == "in_force"
@@ -74,7 +74,7 @@ def test_validity_complete_and_incomplete_intervals():
     assert active_to_only.determine(date(2020, 6, 1), historical=True).determination == "unknown"
     assert active_to_only.determine(date(2028, 1, 1), historical=False).determination == "not_in_force"
 
-    # Inactive status, incomplete start/end dates.
+    # 非有效状态，起始/终止日期不完整。
     inactive_from_only = ValidityInfo(status="repealed", effective_from=date(2020, 1, 1))
     assert inactive_from_only.determine(date(2026, 12, 17), historical=False).determination == "not_in_force"
     assert inactive_from_only.determine(date(2021, 6, 1), historical=True).determination == "unknown"
@@ -207,7 +207,7 @@ def test_wiki_and_baseline_agree_historical_draft_is_insufficient():
 
 
 # ---------------------------------------------------------------------------
-# 2. No substantive claims / placeholders / unsourced wiki / graph facts
+# 2. 无实质性断言 / 占位内容 / 无来源 Wiki / 图事实
 # ---------------------------------------------------------------------------
 
 
@@ -310,7 +310,7 @@ def test_model_claim_citing_only_non_substantive_evidence_is_refused():
                 if match:
                     bad_id = match.group(1)
                     break
-        assert bad_id is not None, "expected a non-substantive wiki chunk in the prompt"
+        assert bad_id is not None, "提示词中应当存在一个非实质性的 wiki 分块"
         return {
             "summary": "TEST CERTAIN CONCLUSION",
             "claims": [
@@ -454,7 +454,7 @@ def test_git_merged_wiki_claim_enters_prompt_but_citations_keep_original_excerpt
 
 
 # ---------------------------------------------------------------------------
-# 3. Approved-question refusal and scoring corrections
+# 3. 已审核问题的拒绝与评分修正
 # ---------------------------------------------------------------------------
 
 
@@ -485,8 +485,8 @@ def test_approved_question_rejects_empty_evidence_and_placeholder_answers(overri
     ],
 )
 def test_validation_and_runner_refuse_approved_question_without_traceable_evidence(overrides):
-    # Bypass constructor validation with model_copy to exercise the
-    # validation gate that protects evaluation runs from bad approved data.
+    # 用 model_copy 绕过构造函数校验，以检验保护评测运行免受
+    # 错误已审核数据影响的校验关卡。
     update = dict(overrides)
     if "expected_evidence" in update:
         update["expected_evidence"] = [
@@ -597,12 +597,12 @@ def test_scoring_rejects_same_source_wrong_provision_and_location_with_same_text
         ],
     )
     assert result.scores.citation_location == pytest.approx(0.0)
-    # The claim cites substantive evidence, but it is the wrong provision;
-    # expected-evidence coverage is tracked separately in details.
+    # 该断言引用了实质性证据，但条款不对；
+    # 期望证据覆盖率在 details 中单独跟踪。
     assert result.scores.evidence_support == pytest.approx(1.0)
     assert result.details.get("claims_with_expected_evidence") == 0
     assert result.error_category == "retrieval_miss"
-    assert "Retrieved evidence covered 0 of 1" in (result.error_reason or "")
+    assert "检索到的证据覆盖了 1 条预期证据中的 0 条" in (result.error_reason or "")
     assert match_expected_evidence(question.expected_evidence[0], wrong) == 0.0
 
 
@@ -664,7 +664,7 @@ def test_scoring_correct_retrieval_but_wrong_citation_is_citation_error(wrong_kw
     assert result.scores.citation_location == pytest.approx(0.0)
     assert result.scores.evidence_support == pytest.approx(1.0)
     assert result.details.get("claims_with_expected_evidence") == 0
-    assert "Cited evidence covered 0 of 1" in (result.error_reason or "")
+    assert "引用的证据覆盖了 1 条预期证据中的 0 条" in (result.error_reason or "")
 
 
 def test_scoring_correct_answer_is_positive_control():

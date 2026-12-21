@@ -46,7 +46,7 @@ const CASE_SECTIONS: Array<{ key: keyof CaseAnalysis; label: string; highlight?:
   { key: "concrete_steps", label: "具体步骤" },
 ];
 
-function statusBadge(status: AnswerResponse["status"]): { label: string; className: string } {
+export function statusBadge(status: AnswerResponse["status"]): { label: string; className: string } {
   switch (status) {
     case "answered":
       return { label: "有证据支持", className: "chip chip-ok" };
@@ -113,7 +113,7 @@ function answerHasUnknownValidity(answer: AnswerResponse): boolean {
   );
 }
 
-function versionBadge(answer: AnswerResponse): { label: string; className: string } {
+export function versionBadge(answer: AnswerResponse): { label: string; className: string } {
   const noticeHistoricalDate =
     answer.validity_notice && answer.validity_notice.startsWith("historical_as_of_")
       ? answer.validity_notice.slice("historical_as_of_".length) || null
@@ -192,6 +192,7 @@ function ClaimCard({
   const [expanded, setExpanded] = useState(defaultExpanded);
   const hasEvidence = claim.evidence.length > 0;
   const isSupported = claim.supported && hasEvidence;
+  const isScenarioPremise = claim.section === "key_facts" && !hasEvidence && !claim.requires_verification;
   const confidence = claim.confidence?.toLowerCase() ?? null;
   const isConflict = confidence === "conflict";
   const lowerValidity = claim.validity_status?.toLowerCase() ?? null;
@@ -220,7 +221,7 @@ function ClaimCard({
 
   return (
     <div
-      className={`claim-card ${!isSupported || isConflict || isNotInForce ? "claim-unsupported" : ""} ${claim.requires_verification ? "claim-verify" : ""}`}
+      className={`claim-card ${(!isSupported && !isScenarioPremise) || isConflict || isNotInForce ? "claim-unsupported" : ""} ${claim.requires_verification ? "claim-verify" : ""}`}
       data-testid="answer-claim"
     >
       <div className="claim-header">
@@ -231,6 +232,8 @@ function ClaimCard({
             <span className="chip chip-danger">
               {hasEvidence ? `存在冲突（${claim.evidence.length}）` : "存在冲突（无证据）"}
             </span>
+          ) : isScenarioPremise ? (
+            <span className="chip chip-neutral">题设前提</span>
           ) : !isSupported ? (
             claim.requires_verification ? (
               <>
@@ -280,7 +283,7 @@ function ClaimCard({
         </p>
       )}
 
-      {!hasEvidence && !claim.requires_verification && (
+      {!hasEvidence && !claim.requires_verification && !isScenarioPremise && (
         <p className="claim-warning">
           该结论未附直接来源引用，在匹配到原文之前请视为未经核实。
         </p>
@@ -495,6 +498,12 @@ export function AnswerView({ answer, title }: AnswerViewProps) {
           {answer.retrieval.graph_hits} · 混合 {answer.retrieval.hybrid_hits} · 向量{" "}
           {answer.retrieval.vector_hits}
         </span>
+        {answer.retrieval.wiki_pages_used && answer.retrieval.wiki_pages_used.length > 0 && (
+          <span data-testid="wiki-pages-used">
+            <strong>命中的 Wiki 页面：</strong>
+            {answer.retrieval.wiki_pages_used.join("、")}
+          </span>
+        )}
         {typeof answer.retrieval.latency_ms === "number" && (
           <span>
             <strong>耗时：</strong>{Math.round(answer.retrieval.latency_ms)} 毫秒

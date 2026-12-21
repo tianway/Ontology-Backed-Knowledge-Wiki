@@ -1,9 +1,8 @@
-"""CLI batch import, discovery/download retry and Git hook integration tests.
+"""CLI 批量导入、发现/下载重试与 Git 钩子集成测试。
 
-The discovery chat client and HTTP transport used here are explicitly
-simulated offline test doubles: they exercise allowlist enforcement, download,
-import, compile, commit and sync plumbing without network access or inventing
-legal material (the source text is a synthetic test fixture).
+这里使用的发现聊天客户端与 HTTP 传输层都是显式模拟的离线测试替身：
+它们在没有网络访问、也不编造法律材料的前提下，演练白名单校验、下载、
+导入、编译、提交与同步的数据流转（来源文本是合成的测试夹具）。
 """
 
 from __future__ import annotations
@@ -54,7 +53,7 @@ def _repo_env(root: Path, **extra: str) -> dict[str, str]:
 
 
 def _commit_base_runtime(root: Path) -> None:
-    """Write committed allowlist + catalog for the primary fixture source."""
+    """为主测试夹具来源写入已提交的白名单与目录（catalog）。"""
     init_git_repo(root)
     allowlist = root / "config" / "source_allowlist.yaml"
     allowlist.parent.mkdir(parents=True, exist_ok=True)
@@ -93,13 +92,13 @@ def _run_cli(capsys, args: list[str], env: dict[str, str]):
 
 
 def _extract_hook_json(output: str) -> dict:
-    """Extract the sync JSON envelope printed by the Git hook, if present."""
+    """提取 Git 钩子打印的同步 JSON 信封（若存在）。"""
     decoder = json.JSONDecoder()
     position = 0
     while True:
         start = output.find("{", position)
         if start < 0:
-            raise AssertionError(f"No JSON hook output found in:\n{output}")
+            raise AssertionError(f"未找到 JSON 钩子输出：\n{output}")
         try:
             obj, _ = decoder.raw_decode(output, start)
         except json.JSONDecodeError:
@@ -121,7 +120,7 @@ def test_cli_discover_download_compile_and_retry_batch(tmp_path, monkeypatch, ca
     retry_body = {"value": SOURCE2_TEXT}
 
     class SimulatedChatClient:
-        """Offline deterministic discovery double (not a real model)."""
+        """离线确定性发现测试替身（不是真实模型）。"""
 
         calls: list[list[dict[str, str]]] = []
 
@@ -167,7 +166,7 @@ def test_cli_discover_download_compile_and_retry_batch(tmp_path, monkeypatch, ca
             )
 
     class SimulatedTransport:
-        """Offline HTTP transport double; returns fixture bytes, never network."""
+        """离线 HTTP 传输替身；返回夹具字节，从不访问网络。"""
 
         def __init__(self):
             self.calls: list[str] = []
@@ -215,17 +214,17 @@ def test_cli_discover_download_compile_and_retry_batch(tmp_path, monkeypatch, ca
     )
     assert code == 0, (payload, error)
     assert SimulatedChatClient.calls
-    assert "Allowed official domains" in SimulatedChatClient.calls[0][1]["content"]
-    assert transport.calls == []  # discovery alone fetched nothing
+    assert "允许的官方域名" in SimulatedChatClient.calls[0][1]["content"]
+    assert transport.calls == []  # 仅发现阶段没有抓取任何内容
     discovery = payload["discovery"]
     assert [c["url"] for c in discovery["candidates"]] == [source_url]
     reasons = [r["reason"] for r in discovery["rejected"]]
-    assert any("allowlist" in r.lower() for r in reasons)
-    assert any("duplicate" in r.lower() for r in reasons)
+    assert any("白名单" in r for r in reasons)
+    assert any("重复" in r for r in reasons)
     saved = json.loads(candidates_file.read_text(encoding="utf-8"))
     assert saved["candidates"][0]["url"] == source_url
 
-    # Batch download candidates -> import -> compile -> targeted commit -> sync.
+    # 批量下载候选 -> 导入 -> 编译 -> 定向提交 -> 同步。
     code, payload, error = _run_cli(
         capsys,
         [
@@ -248,7 +247,7 @@ def test_cli_discover_download_compile_and_retry_batch(tmp_path, monkeypatch, ca
     settings = make_settings(root, embedding_provider="local_hash", ocr_enabled=False)
     active1 = active_index_metadata(settings)
     assert active1["wiki_revision"] == head1
-    # Downloaded source snapshot and compiled Wiki pages are committed.
+    # 已下载的来源快照与已编译的 Wiki 页面均已提交。
     tracked = run_git(root, "ls-files").splitlines()
     assert any(p.startswith("data/sources/") for p in tracked)
     assert any(p.startswith("data/wiki/") for p in tracked)
@@ -257,8 +256,8 @@ def test_cli_discover_download_compile_and_retry_batch(tmp_path, monkeypatch, ca
     assert hits
     backend.close()
 
-    # Simulated download failure is recorded visibly; retry after transport
-    # recovery downloads, compiles, commits and publishes the new source.
+    # 模拟的下载失败会被明确记录；传输恢复后重试会下载、编译、
+    # 提交并发布新的来源。
     code, payload, error = _run_cli(
         capsys,
         ["download", "--repo-root", str(root), "--compile", retry_url],
@@ -343,7 +342,7 @@ def test_cli_import_file_dir_status_validate_doctor_rebuild(tmp_path, capsys):
     assert code == 0, (payload, error)
     assert payload["ok"] is True
 
-    # import-dir batch imports/compiles/commits/syncs a second fixture source.
+    # import-dir 批量导入/编译/提交/同步第二个夹具来源。
     batch_dir = tmp_path / "batch"
     batch_dir.mkdir()
     (batch_dir / "second-regulation.txt").write_bytes(SOURCE2_TEXT)
@@ -380,15 +379,15 @@ def test_cli_import_file_dir_status_validate_doctor_rebuild(tmp_path, capsys):
     assert payload["checks"]["git_repository"]["ok"] is True
     assert payload["checks"]["main_branch"]["detail"] == "main"
 
-    # Standalone compile leaves summary artifacts for human review; it must
-    # not be auto-committed by a later import pipeline (covered by safety rules).
+    # 单独执行 compile 会留下供人工审阅的汇总产物；它不得被后续
+    # 导入流水线自动提交（由安全规则覆盖）。
     code, payload, error = _run_cli(
         capsys, ["compile", "--repo-root", str(root), "--force"], env
     )
     assert code == 0, (payload, error)
     assert payload["ok"] is True
 
-    # Explicit CLI rebuild and incremental sync from the merged main revision.
+    # 从合并后的 main 修订版本显式执行 CLI 重建与增量同步。
     code, payload, error = _run_cli(
         capsys, ["rebuild", "--repo-root", str(root), "--revision", head2], env
     )
@@ -436,7 +435,7 @@ def test_cli_serve_builds_app_and_passes_host_port(tmp_path, monkeypatch, capsys
     assert payload["service"] == "backend.api"
     assert calls["kwargs"]["host"] == "127.0.0.1"
     assert calls["kwargs"]["port"] == 8123
-    assert calls["app"].title == "Ontology-Backed Knowledge Wiki Backend"
+    assert calls["app"].title == "Ontology-Backed Knowledge Wiki 后端"
 
 
 def test_cli_hook_install_and_execute_after_merge(tmp_path, capsys):
@@ -452,7 +451,7 @@ def test_cli_hook_install_and_execute_after_merge(tmp_path, capsys):
     hook_path.parent.mkdir(parents=True, exist_ok=True)
     hook_path.write_text("#!/bin/sh\necho custom-hook\n", encoding="utf-8")
 
-    # Existing non-OKW hook is not overwritten without --force.
+    # 已有的非 OKW 钩子在未指定 --force 时不会被覆盖。
     code, payload, error = _run_cli(
         capsys, ["hook-install", "--repo-root", str(root)], env
     )
@@ -472,9 +471,9 @@ def test_cli_hook_install_and_execute_after_merge(tmp_path, capsys):
     assert "backend.cli sync --revision HEAD" in script
     assert "--main-branch" not in script
 
-    # Merge an edited Wiki claim into main.  Git itself must invoke the
-    # installed post-merge hook automatically (no manual shell invocation, so
-    # this also works on Windows hosts where bare `sh` is not on PATH).
+    # 将编辑过的 Wiki 断言合并到 main。Git 自身必须自动调用已安装的
+    # post-merge 钩子（不手动调用 shell，这样在 PATH 中没有裸 `sh`
+    # 的 Windows 主机上也能正常工作）。
     run_git(root, "checkout", "-b", "feature/hook-edit")
     edit_concept_claim(root)
     run_git(root, "add", "data/wiki/concepts/licensing-application.md")
@@ -500,8 +499,8 @@ def test_cli_hook_install_and_execute_after_merge(tmp_path, capsys):
     assert merge.returncode == 0, hook_log
     merged_sha = run_git(root, "rev-parse", "HEAD").strip()
 
-    # Git captures the hook's JSON sync envelope; persist that hook log next
-    # to the test artifacts and verify it matches the recorded sync state.
+    # Git 会捕获钩子输出的 JSON 同步信封；将该钩子日志保存到
+    # 测试产物旁，并核对它与已记录的同步状态一致。
     hook_log_path = tmp_path / "hook-merge.log"
     hook_log_path.write_text(hook_log, encoding="utf-8")
     result = _extract_hook_json(hook_log)

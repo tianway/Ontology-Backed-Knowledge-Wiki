@@ -327,7 +327,7 @@ function describeWikiEditError(err: unknown, action: WikiEditAction): WikiEditEr
   if (err.code === "WIKI_EDIT_MERGE_REQUIRED") {
     return {
       ...empty,
-      message: `当前分支尚未合并到主分支，不能发布：${err.message}。请先通过 Pull Request 合并到主分支，再从主分支发布。`,
+      message: `当前分支尚未合并到主分支，不能发布：${err.message}。请先将当前分支合并到主分支（配置了远端时通过 Pull Request），再从主分支发布。`,
     };
   }
 
@@ -414,13 +414,17 @@ function syncStatusLabel(status?: string | null): string {
 function buildWikiEditStatusLines(result: WikiEditResponse): string[] {
   const lines: string[] = [];
   if (result.published) {
-    lines.push("已将已合并的主分支修订发布到活动索引。");
+    lines.push("已将主分支修订发布到活动索引。");
   } else if (result.commit?.committed) {
     const branch = result.branch ?? result.commit.branch ?? null;
     lines.push(
-      branch
-        ? `修改已提交到编辑分支 ${branch}，尚未发布。请通过 Pull Request 合并到主分支后再发布。`
-        : "修改已提交到 Git，但尚未发布到活动索引。",
+      result.pull_request_required
+        ? branch
+          ? `修改已提交到编辑分支 ${branch}，尚未发布。请通过 Pull Request 合并到主分支后再发布。`
+          : "修改已提交到编辑分支，尚未发布。请通过 Pull Request 合并到主分支后再发布。"
+        : branch
+          ? `修改已提交到 Git（分支：${branch}），尚未发布到活动索引。`
+          : "修改已提交到 Git，但尚未发布到活动索引。",
     );
   } else if (result.changed) {
     lines.push("已保存到工作区，尚未提交或发布到活动索引。");
@@ -627,7 +631,7 @@ function WikiEditView({
         </div>
 
         <p className="field-hint" data-testid="wiki-branch-pr-hint">
-          编辑会先提交到独立编辑分支（位于主分支时会自动创建并切换到 wiki-edit 分支），需通过 Pull Request 合并到主分支后才能发布。
+          未配置 Git 远端时，修改会直接提交到主分支并在开启自动同步时发布；配置了远端时，编辑会先提交到独立编辑分支（位于主分支时会自动创建并切换到 wiki-edit 分支），需通过 Pull Request 合并到主分支后才能发布。
         </p>
 
         {canPublish && (
@@ -652,7 +656,7 @@ function WikiEditView({
             disabled={disabled}
             data-testid="wiki-save-and-sync"
           >
-            {busy === "sync" ? "正在提交分支…" : "保存并提交分支"}
+            {busy === "sync" ? "正在提交…" : "保存并同步"}
           </button>
           {canPublish && (
             <button

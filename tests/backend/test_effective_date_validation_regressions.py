@@ -1,6 +1,6 @@
-"""Additional regressions for effective-date validation across entry points.
+"""各入口生效日期校验的补充回归测试。
 
-Synthetic fixtures only; no real legal material or corpus data is modified.
+仅使用合成夹具；不修改任何真实法律材料或语料数据。
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ class _ExplodingTransport:
 
     def request(self, url: str, *, timeout: float, headers: dict[str, str], max_bytes: int) -> HttpResponse:
         self.calls.append(url)
-        raise AssertionError("transport must not be called for a rejected date range")
+        raise AssertionError("对于被拒绝的日期范围，不得调用传输层")
 
 
 def _seed_legacy_bad_source(
@@ -404,5 +404,5 @@ def test_wiki_validation_rejects_top_level_inverted_dates_without_validity_block
     )
     result = validate_wiki(None, pages_text={"sources/src_bad.md": page})
     assert not result.ok
-    matching = [i for i in result.issues if i.field == "effective_to" and "later" in i.message]
+    matching = [i for i in result.issues if i.field == "effective_to" and "晚于" in i.message]
     assert matching

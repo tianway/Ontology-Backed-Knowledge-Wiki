@@ -66,10 +66,10 @@ def test_concept_question_prefers_compiled_concept_pages():
     assert first.excerpt
     assert answer.citations
     assert answer.index_metadata["wiki_revision"] == "rev-test-abc"
-    # Prompt included evidence fields and source link.
+    # 提示词包含证据字段和来源链接。
     user_prompt = llm.calls[0][-1]["content"]
-    assert "official_url: https://example.invalid/sources/src-new" in user_prompt
-    assert "excerpt:" in user_prompt
+    assert "official_url：https://example.invalid/sources/src-new" in user_prompt
+    assert "摘录：" in user_prompt
     assert "[E1]" in user_prompt
 
 
@@ -83,8 +83,7 @@ def test_relation_question_uses_controlled_graph_query():
     )
     assert answer.status == "answered"
     assert "graph" in answer.retrieval.channels_used
-    # Hybrid retrieval always supplements graph results so wrong graph seeds
-    # cannot crowd out relevant hybrid evidence.
+    # 混合检索会始终补充图结果，避免错误的图种子挤占相关的混合证据。
     assert "hybrid" in answer.retrieval.channels_used
     assert answer.retrieval.graph_hits >= 1
     assert any(ev.retrieval_channel == "graph" for ev in answer.citations)
@@ -104,8 +103,8 @@ def test_fictional_case_keeps_hybrid_supplement_after_concept_pages():
         today=date(2026, 12, 17),
     )
     assert "concept_pages" in answer.retrieval.channels_used
-    # Concept/procedure pages rarely cover every expected provision on their
-    # own; hybrid always supplements so case questions keep source-level hits.
+    # 概念/流程页面通常难以独立覆盖所有期望条款；混合检索会始终补充，
+    # 使案例问题保留来源层级的命中。
     assert "hybrid" in answer.retrieval.channels_used
     assert answer.retrieval.concept_hits >= 1
     assert answer.retrieval.hybrid_hits >= 1
@@ -124,7 +123,7 @@ def test_graph_miss_falls_back_to_hybrid_retrieval():
     assert "graph" in answer.retrieval.channels_attempted
     assert "hybrid" in answer.retrieval.channels_used
     assert answer.retrieval.hybrid_hits > 0
-    assert any("graph returned no matching facts" in str(item.get("reason")) for item in answer.retrieval.filtered_out)
+    assert any("图查询未返回匹配的事实" in str(item.get("reason")) for item in answer.retrieval.filtered_out)
     assert answer.status == "answered"
 
 

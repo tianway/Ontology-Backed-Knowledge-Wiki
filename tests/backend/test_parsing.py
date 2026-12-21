@@ -52,7 +52,7 @@ def test_txt_parse_retains_locations_and_provisions(workspace: Path):
     assert doc.provisions[1].text.startswith("Article 2")
     assert doc.provisions[1].location["provision_number"] == "Article 2"
 
-    # Stable chunk IDs on repeat parse.
+    # 重复解析时分块 ID 保持稳定。
     doc2 = parse_document(path, "src_aaaaaaaaaaaa")
     assert [c.chunk_id for c in doc.chunks] == [c.chunk_id for c in doc2.chunks]
 
@@ -93,7 +93,7 @@ def test_docx_parse_retains_headings_paragraphs_and_tables(workspace: Path):
     assert [p.number for p in doc.provisions] == ["Article 1", "Article 2"]
     assert any("Test DOCX Regulation" in str(c.location.get("heading", "")) for c in doc.chunks)
     assert "Form A" in doc.text and "15 working days" in doc.text
-    assert any("table row" in str(c.location.get("description", "")) for c in doc.chunks)
+    assert any("表格行" in str(c.location.get("description", "")) for c in doc.chunks)
     assert all(c.location.get("paragraph") is not None for c in doc.chunks)
     assert all(0 <= c.location["char_start"] < c.location["char_end"] for c in doc.chunks)
 
@@ -174,7 +174,7 @@ def test_long_text_splits_into_overlapping_chunks(workspace: Path):
     doc = parse_document(path, "src_123456789abc", settings=settings)
     assert len(doc.chunks) > 1
     assert all(len(c.text) <= 320 for c in doc.chunks)
-    # No content silently lost: last chunk contains the final sentence ending.
+    # 内容不会静默丢失：最后一个分块包含末尾句子的结尾。
     assert doc.chunks[-1].text.rstrip().endswith("authority.")
     ids = [c.chunk_id for c in doc.chunks]
     assert len(ids) == len(set(ids))

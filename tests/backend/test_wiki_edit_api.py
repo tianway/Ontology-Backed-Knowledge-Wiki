@@ -1,8 +1,7 @@
-"""Regression tests for Wiki page editing + targeted commit/sync APIs.
+"""Wiki 页面编辑与定向提交/同步 API 的回归测试。
 
-Every test uses a temporary Git repository, temporary LadybugDB/LanceDB
-indexes and synthetic fixture data; the real active index and Wiki tree are
-never touched.
+每个测试都使用临时 Git 仓库、临时 LadybugDB/LanceDB 索引和合成夹具数据；
+真实的活动索引与 Wiki 目录树绝不会被触碰。
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ from backend.wiki_edit import (
 
 CONCEPT_ID = "concepts/licensing-application"
 NOTE_MARKER = (
-    "<!-- Human notes go here; text outside okw:generated blocks is preserved on recompile. -->"
+    "<!-- 在此填写人工备注；okw:generated 块之外的文本会在重新编译时保留。 -->"
 )
 
 
@@ -82,6 +81,11 @@ def _page_file(env: dict, rel: str) -> Path:
 
 def _put(client: TestClient, payload: dict):
     return client.put("/api/wiki/page", json=payload)
+
+
+def _add_remote(root: Path) -> None:
+    """为临时仓库配置远端，以启用分支/PR 编辑流程。"""
+    run_git(root, "remote", "add", "origin", "https://example.invalid/okw.git")
 
 
 def test_put_saves_source_page_without_publishing_and_preserves_frontmatter(tmp_path):
@@ -129,12 +133,12 @@ def test_put_saves_source_page_without_publishing_and_preserves_frontmatter(tmp_
             "related",
         ]
         assert payload["editable_region"]["generated_page"] is True
-        assert any("not committed or published" in w for w in payload["warnings"])
+        assert any("尚未提交或发布" in w for w in payload["warnings"])
         assert payload["commit"] is None
         assert payload["sync"] is None
 
-        # File content: original frontmatter block untouched, human note in
-        # body, generated blocks preserved verbatim, claims intact.
+        # 文件内容：原始 frontmatter 块保持不变，人工备注位于正文中，
+        # 生成块按原样保留，断言完好无损。
         written_text = original_file.read_text(encoding="utf-8")
         assert written_text.split("---", 2)[1] == original_fm_block
         assert note in written_text
@@ -148,7 +152,7 @@ def test_put_saves_source_page_without_publishing_and_preserves_frontmatter(tmp_
             == hashlib.sha256(written_text.encode("utf-8")).hexdigest()
         )
 
-        # Not committed and active index/pointer untouched; active GET still old.
+        # 未提交，活动索引/指针未被触碰；活动 GET 仍返回旧内容。
         assert run_git(root, "rev-parse", "HEAD").strip() == env["commit"]
         assert settings.active_pointer_path.read_bytes() == original_pointer
         assert active_index_metadata(settings)["wiki_revision"] == env["commit"]
@@ -166,6 +170,7 @@ def test_put_sync_true_commits_to_edit_branch_and_requires_merge_before_publish(
     env, backend, app, client = _make_env(tmp_path, sync_enabled=True)
     settings = env["settings"]
     root = env["root"]
+    _add_remote(root)
     try:
         detail = _get_detail(client, CONCEPT_ID)
         original_claims = list(detail["claims"])
@@ -198,20 +203,20 @@ def test_put_sync_true_commits_to_edit_branch_and_requires_merge_before_publish(
         assert any("pull request" in w.lower() for w in payload["warnings"])
         assert run_git(root, "rev-parse", "HEAD").strip() == new_rev
         assert run_git(root, "rev-parse", "--abbrev-ref", "HEAD").strip() == branch
-        # Main branch is untouched; only the edit branch carries the commit.
+        # main 分支未被改动；只有编辑分支携带该提交。
         assert run_git(root, "rev-parse", "main").strip() == env["commit"]
         assert run_git(root, "log", "-1", "--format=%s").strip() == "Edit licensing concept notes"
         assert "data/wiki/concepts/licensing-application.md" not in run_git(
             root, "status", "--porcelain"
         )
 
-        # Active index is unchanged until the branch is merged into main.
+        # 在分支合并到 main 之前，活动索引保持不变。
         active = active_index_metadata(settings)
         assert active["wiki_revision"] == env["commit"]
         assert _get_detail(client, CONCEPT_ID)["wiki_revision"] == env["commit"]
         assert note not in _get_detail(client, CONCEPT_ID)["body"]
 
-        # Publishing from the unmerged branch is refused.
+        # 从未合并的分支发布会被拒绝。
         unmerged = client.post(
             "/api/wiki/page/sync",
             json={"page_id": CONCEPT_ID, "commit_message": "Publish unmerged"},
@@ -220,7 +225,7 @@ def test_put_sync_true_commits_to_edit_branch_and_requires_merge_before_publish(
         assert unmerged.json()["error_code"] == "WIKI_EDIT_MERGE_REQUIRED"
         assert active_index_metadata(settings)["wiki_revision"] == env["commit"]
 
-        # Merge the branch into main (the PR step), then publish from main.
+        # 将该分支合并到 main（即 PR 步骤），然后从 main 发布。
         run_git(root, "checkout", "main")
         run_git(root, "merge", "--no-ff", branch, "-m", "Merge wiki edit branch")
         merged_rev = run_git(root, "rev-parse", "HEAD").strip()
@@ -259,6 +264,7 @@ def test_save_then_explicit_page_sync_commits_to_branch_and_publishes_after_merg
     root = env["root"]
     sid = env["source_id"]
     page_id = f"sources/{sid}"
+    _add_remote(root)
     try:
         detail = _get_detail(client, page_id)
         note = "Saved first, committed to a branch later via dedicated sync endpoint."
@@ -271,7 +277,7 @@ def test_save_then_explicit_page_sync_commits_to_branch_and_publishes_after_merg
         assert saved.json()["published"] is False
         assert active_index_metadata(settings)["wiki_revision"] == env["commit"]
 
-        # Explicit page sync on main commits to a new edit branch, never to main.
+        # 在 main 上显式同步页面会提交到一个新的编辑分支，绝不会直接提交到 main。
         commit = client.post(
             "/api/wiki/page/sync",
             json={"page_id": page_id, "commit_message": "Commit saved source notes"},
@@ -290,7 +296,7 @@ def test_save_then_explicit_page_sync_commits_to_branch_and_publishes_after_merg
         assert active_index_metadata(settings)["wiki_revision"] == env["commit"]
         assert note not in _get_detail(client, page_id)["body"]
 
-        # Merge via the PR step, then publish from main.
+        # 通过 PR 步骤合并，然后从 main 发布。
         run_git(root, "checkout", "main")
         run_git(root, "merge", "--no-ff", branch1, "-m", "Merge source notes")
         merged1 = run_git(root, "rev-parse", "HEAD").strip()
@@ -307,7 +313,7 @@ def test_save_then_explicit_page_sync_commits_to_branch_and_publishes_after_merg
         assert active_index_metadata(settings)["wiki_revision"] == merged1
         assert note in _get_detail(client, page_id)["body"]
 
-        # Second save + path-style sync route commits to another edit branch.
+        # 第二次保存 + 路径风格的同步路由会提交到另一个编辑分支。
         detail2 = _get_detail(client, CONCEPT_ID)
         note2 = "Second human note committed via path-style sync route."
         saved2 = _put(
@@ -351,7 +357,7 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
         original_text = page_file.read_text(encoding="utf-8")
         original_pointer = settings.active_pointer_path.read_bytes()
 
-        # Unknown active page / non-wiki repo files -> 404.
+        # 未知的活动页面 / 非 Wiki 仓库文件 -> 404。
         for unknown in (
             "sources/src_doesnotexist",
             "data/manifests/import_manifest.md",
@@ -360,7 +366,7 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
             assert response.status_code == 404, (unknown, response.text)
             assert response.json()["error_code"] == "NOT_FOUND"
 
-        # Path traversal / absolute paths / blank ids -> 422 validation.
+        # 路径遍历 / 绝对路径 / 空白 ID -> 422 校验失败。
         for bad in (
             "",
             "   ",
@@ -379,7 +385,7 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
             assert error["error_code"] == "VALIDATION_FAILED"
             assert error["field"] == "page_id"
 
-        # Empty / non-string / frontmatter-smuggling bodies -> 422 body.
+        # 空正文 / 非字符串 / 夹带 frontmatter 的正文 -> 422 body 字段错误。
         for bad_body in (
             "",
             "   \n\t\n",
@@ -398,7 +404,7 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
         assert missing_body.status_code == 422
         assert missing_body.json()["field"] == "body"
 
-        # Frontmatter edits are rejected instead of silently ignored.
+        # 对 frontmatter 的编辑会被拒绝，而不是被静默忽略。
         tampered_fm = dict(detail["frontmatter"])
         tampered_fm["title"] = "Tampered title"
         response = _put(
@@ -412,10 +418,10 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
         assert response.status_code == 422
         assert response.json()["field"] == "frontmatter"
 
-        # Editing inside a compiler-generated block is rejected.
+        # 在编译器生成块内部进行编辑会被拒绝。
         tampered_block_body = detail["body"].replace(
-            "## Provisions",
-            "## Provisions\n\nManual injection into generated block.",
+            "## 条款",
+            "## 条款\n\nManual injection into generated block.",
             1,
         )
         response = _put(client, {"page_id": page_id, "body": tampered_block_body})
@@ -425,7 +431,7 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
         assert error["field"] == "body"
         assert "protected_blocks" in error["details"]
 
-        # Removing an end marker is malformed Markdown / generated markers.
+        # 删除结束标记会构成格式错误的 Markdown / 生成标记。
         missing_marker = detail["body"].replace(
             "<!-- okw:generated:end:related -->", "", 1
         )
@@ -433,16 +439,16 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
         assert response.status_code == 422, response.text
         assert response.json()["field"] == "body"
 
-        # Adding an unknown generated block is rejected too.
+        # 添加未知的生成块同样会被拒绝。
         injected_block = detail["body"].replace(
-            "## Notes",
-            "<!-- okw:generated:start:notes -->\nX\n<!-- okw:generated:end:notes -->\n\n## Notes",
+            "## 备注",
+            "<!-- okw:generated:start:notes -->\nX\n<!-- okw:generated:end:notes -->\n\n## 备注",
             1,
         )
         response = _put(client, {"page_id": page_id, "body": injected_block})
         assert response.status_code == 422, response.text
 
-        # Broken Wikilinks fail the same validate_wiki contract used by compile.
+        # 失效的 Wikilink 会违反与编译时相同的 validate_wiki 约定。
         broken_link = _body_with_note(detail, "See [[does/not/exist]] for details.")
         response = _put(client, {"page_id": page_id, "body": broken_link})
         assert response.status_code == 422, response.text
@@ -453,7 +459,7 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
             for issue in error["details"]["issues"]
         )
 
-        # expected_sha256 mismatch is a 409 conflict.
+        # expected_sha256 不匹配会返回 409 冲突。
         response = _put(
             client,
             {
@@ -465,7 +471,7 @@ def test_edit_rejects_unknown_traversal_empty_body_and_broken_markdown(tmp_path)
         assert response.status_code == 409, response.text
         assert response.json()["error_code"] == "WIKI_EDIT_CONFLICT"
 
-        # Nothing above modified the file, HEAD, or active pointer.
+        # 以上操作均未修改文件、HEAD 或活动指针。
         assert page_file.read_text(encoding="utf-8") == original_text
         assert run_git(root, "rev-parse", "HEAD").strip() == env["commit"]
         assert settings.active_pointer_path.read_bytes() == original_pointer
@@ -506,12 +512,12 @@ def test_compiler_preserves_human_notes_and_generated_blocks_after_edit(tmp_path
         page_file = _page_file(env, "concepts/licensing-application.md")
         assert note in page_file.read_text(encoding="utf-8")
 
-        # Incremental compile with unchanged inputs leaves the edited page as-is.
+        # 输入未变的增量编译会保持已编辑页面原样。
         result = WikiCompiler(settings).compile()
         assert f"{CONCEPT_ID}.md" in result.unchanged
         assert note in page_file.read_text(encoding="utf-8")
 
-        # A forced compile regenerates compiler-owned blocks but keeps human text.
+        # 强制编译会重新生成编译器拥有的块，但保留人工文本。
         forced = WikiCompiler(settings).compile(force=True)
         assert f"{CONCEPT_ID}.md" in forced.updated
         text = page_file.read_text(encoding="utf-8")
@@ -563,7 +569,7 @@ def test_concurrent_edits_are_serialized_and_never_corrupt_pages(tmp_path):
             assert response.json()["status"] == "saved"
             assert response.json()["changed"] is True
 
-        # Both pages contain complete, valid edits from one of their writers.
+        # 两个页面都包含来自各自某个写入者的完整、有效编辑。
         for page_id, rel, allowed_notes in (
             (source_page, f"sources/{sid}.md", {notes[0], notes[2]}),
             (CONCEPT_ID, "concepts/licensing-application.md", {notes[1], notes[3]}),
@@ -594,6 +600,7 @@ def test_sync_failure_keeps_old_active_index_queryable_and_retry_recovers(
     old_pointer = settings.active_pointer_path.read_bytes()
     old_detail = _get_detail(client, CONCEPT_ID)
     note = "Note whose sync fails once and then recovers."
+    _add_remote(root)
 
     from backend.projections import GraphStore
 
@@ -622,7 +629,7 @@ def test_sync_failure_keeps_old_active_index_queryable_and_retry_recovers(
         assert committed_rev != old_rev
         assert run_git(root, "rev-parse", "HEAD").strip() == committed_rev
 
-        # Merge the edit branch into main, then publish from main.
+        # 将编辑分支合并到 main，然后从 main 发布。
         run_git(root, "checkout", "main")
         run_git(root, "merge", "--no-ff", branch, "-m", "Merge failing-sync notes")
         merged_rev = run_git(root, "rev-parse", "HEAD").strip()
@@ -636,7 +643,7 @@ def test_sync_failure_keeps_old_active_index_queryable_and_retry_recovers(
         assert details["active_index"]["wiki_revision"] == old_rev
         assert any("simulated graph write failure" in str(w) for w in details["warnings"])
 
-        # Active pointer/index untouched, previous index still serves old content.
+        # 活动指针/索引未被触碰，旧索引仍提供旧内容。
         assert settings.active_pointer_path.read_bytes() == old_pointer
         active = active_index_metadata(settings)
         assert active["wiki_revision"] == old_rev
@@ -651,7 +658,7 @@ def test_sync_failure_keeps_old_active_index_queryable_and_retry_recovers(
     finally:
         monkeypatch.setattr(GraphStore, "replace_page", original_replace)
 
-    # The merged revision can be published by the normal sync route / retry.
+    # 合并后的修订版本可通过常规同步路由 / 重试发布。
     retry = client.post("/api/sync/run", json={"revision": merged_rev})
     assert retry.status_code == 200, retry.text
     assert retry.json()["sync"]["status"] == "succeeded"
@@ -676,6 +683,7 @@ def test_commit_message_sanitized_and_secrets_never_returned(tmp_path):
         },
     )
     root = env["root"]
+    _add_remote(root)
     try:
         detail = _get_detail(client, CONCEPT_ID)
         dirty_message = (
@@ -706,7 +714,7 @@ def test_commit_message_sanitized_and_secrets_never_returned(tmp_path):
         for secret in (secret_llm, secret_embed, secret_rerank):
             assert secret not in log_message
 
-        # Option-looking messages are passed as -m values, never as options.
+        # 形似选项的提交消息会作为 -m 的值传入，绝不会被当作选项。
         previous_head = payload["commit"]["revision"]
         detail2 = _get_detail(client, CONCEPT_ID)
         second = _put(
@@ -726,7 +734,7 @@ def test_commit_message_sanitized_and_secrets_never_returned(tmp_path):
         assert run_git(root, "rev-parse", "HEAD^").strip() == previous_head
         assert run_git(root, "log", "-1", "--format=%s").strip() == "-n --amend"
 
-        # Validation errors never echo body content containing a secret.
+        # 校验错误绝不会回显包含密钥的正文内容。
         secret_body = _body_with_note(detail2, f"broken [[x]] {secret_rerank}")
         bad = _put(client, {"page_id": CONCEPT_ID, "body": secret_body})
         assert bad.status_code == 422
@@ -734,7 +742,7 @@ def test_commit_message_sanitized_and_secrets_never_returned(tmp_path):
     finally:
         backend.close()
 
-    # Unit-level sanitizer checks.
+    # 单元级的清理函数检查。
     settings = env["settings"]
     long_message = "x" * 500
     sanitized = sanitize_commit_message(
@@ -754,7 +762,7 @@ def test_commit_message_sanitized_and_secrets_never_returned(tmp_path):
 
 
 def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
-    # auto_commit disabled: saved but never committed/published.
+    # auto_commit 禁用：仅保存，从不提交/发布。
     env, backend, app, client = _make_env(tmp_path / "a", sync_enabled=False)
     try:
         detail = _get_detail(client, CONCEPT_ID)
@@ -772,18 +780,19 @@ def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
         assert payload["published"] is False
         assert payload["commit"]["committed"] is False
         assert payload["commit"]["skipped_reason"] == "auto_commit_disabled"
-        assert any("auto_commit disabled" in w for w in payload["warnings"])
+        assert any("auto_commit 已禁用" in w for w in payload["warnings"])
         assert run_git(env["root"], "rev-parse", "HEAD").strip() == env["commit"]
     finally:
         backend.close()
 
-    # auto_sync disabled: still commits to an edit branch (never directly to
-    # main) and is not published until merged.
+    # auto_sync 禁用：仍会提交到编辑分支（绝不直接提交到
+    # main），并且在合并之前不会发布。
     env2, backend2, app2, client2 = _make_env(
         tmp_path / "b",
         sync_enabled=False,
         extra={"auto_commit": True, "auto_sync": False},
     )
+    _add_remote(env2["root"])
     try:
         detail = _get_detail(client2, CONCEPT_ID)
         response = _put(
@@ -809,9 +818,9 @@ def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
     finally:
         backend2.close()
 
-    # Feature branch: commit happens on the branch, publishing is refused
-    # until the branch is merged into main; after merge the normal sync route
-    # publishes.
+    # 特性分支：提交发生在该分支上，在分支合并到 main 之前
+    # 发布会被拒绝；合并后由常规同步路由
+    # 完成发布。
     env3, backend3, app3, client3 = _make_env(tmp_path / "c", sync_enabled=True)
     root3 = env3["root"]
     try:
@@ -832,15 +841,15 @@ def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
         assert payload["status"] == "committed"
         assert payload["published"] is False
         assert payload["branch"] == "feature/wiki-notes"
-        assert payload["pull_request_required"] is True
+        assert payload["pull_request_required"] is False
         feature_rev = payload["commit"]["revision"]
         assert feature_rev != env3["commit"]
-        assert any("pull request" in w.lower() for w in payload["warnings"])
+        assert any("合并到主分支" in w for w in payload["warnings"])
         assert active_index_metadata(env3["settings"])["wiki_revision"] == env3["commit"]
         assert run_git(root3, "rev-parse", "HEAD").strip() == feature_rev
         assert note3 not in _get_detail(client3, CONCEPT_ID)["body"]
 
-        # Clean feature branch is not merged: publishing is refused with 409.
+        # 干净的特性分支尚未合并：发布会以 409 被拒绝。
         refused = client3.post("/api/wiki/page/sync", json={"page_id": CONCEPT_ID})
         assert refused.status_code == 409, refused.text
         assert refused.json()["error_code"] == "WIKI_EDIT_MERGE_REQUIRED"
@@ -856,11 +865,12 @@ def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
     finally:
         backend3.close()
 
-    # Unrelated dirty files are never swept into the page commit; pre-existing
-    # edits on the edited page are protected; edits on main go to a branch.
+    # 无关的脏文件绝不会被卷入页面提交；被编辑页面上已有的
+    # 编辑会受到保护；在 main 上的编辑会转到分支。
     env4, backend4, app4, client4 = _make_env(tmp_path / "d", sync_enabled=True)
     root4 = env4["root"]
     settings4 = env4["settings"]
+    _add_remote(root4)
     try:
         user_notes = root4 / "user-notes.txt"
         user_notes.write_text("uncommitted user edit\n", encoding="utf-8")
@@ -887,7 +897,7 @@ def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
         assert user_notes.read_text(encoding="utf-8") == "uncommitted user edit\n"
         assert "user-notes.txt" in run_git(root4, "status", "--porcelain")
 
-        # Pre-existing edit on the edited page itself blocks auto-commit.
+        # 被编辑页面本身已有的修改会阻止自动提交。
         source_page_id = f"sources/{env4['source_id']}"
         source_detail = _get_detail(client4, source_page_id)
         source_file = _page_file(env4, f"sources/{env4['source_id']}.md")
@@ -918,13 +928,13 @@ def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
             == "preexisting_dirty_paths"
         )
         assert any(
-            "pre-existing uncommitted edits" in w
+            "已存在的未提交编辑" in w
             for w in dirty_payload["warnings"]
         )
         assert run_git(root4, "rev-parse", "HEAD").strip() == head_before
         assert active_index_metadata(settings4)["wiki_revision"] == active_before
 
-        # Explicit page sync commits only that page to the edit branch.
+        # 显式页面同步只会将该页面提交到编辑分支。
         explicit = client4.post(
             "/api/wiki/page/sync",
             json={"page_id": source_page_id, "commit_message": "Commit source notes"},
@@ -939,7 +949,7 @@ def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
         ).splitlines()
         assert committed_files == [f"data/wiki/sources/{env4['source_id']}.md"]
 
-        # Merge the edit branch and publish from main.
+        # 合并编辑分支并从 main 发布。
         run_git(root4, "checkout", "main")
         run_git(root4, "merge", "--no-ff", branch4, "-m", "Merge wiki edits")
         merged4 = run_git(root4, "rev-parse", "HEAD").strip()
@@ -954,3 +964,119 @@ def test_settings_switches_dirty_path_protection_and_branch_gate(tmp_path):
         backend4.close()
 
 
+
+
+def test_put_sync_true_without_remote_commits_directly_to_main_and_publishes(tmp_path):
+    env, backend, app, client = _make_env(tmp_path, sync_enabled=True)
+    settings = env["settings"]
+    root = env["root"]
+    try:
+        detail = _get_detail(client, CONCEPT_ID)
+        note = "No remote: commit directly to main and publish."
+        response = _put(
+            client,
+            {
+                "page_id": CONCEPT_ID,
+                "body": _body_with_note(detail, note),
+                "sync": True,
+                "commit_message": "Direct main note",
+            },
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["status"] == "published"
+        assert payload["published"] is True
+        assert payload["changed"] is True
+        assert payload["branch"] == "main"
+        assert payload["pull_request_required"] is False
+        assert payload["commit"]["committed"] is True
+        assert payload["commit"]["branch"] == "main"
+        revision = payload["commit"]["revision"]
+        assert revision != env["commit"]
+        assert payload["sync"]["status"] == "succeeded"
+        assert payload["sync"]["target_revision"] == revision
+        assert payload["wiki_revision"] == revision
+        assert payload["working_tree_revision"] == revision
+        assert any("未检测到 Git 远端" in w for w in payload["warnings"])
+        assert not any("pull request" in w.lower() for w in payload["warnings"])
+        assert run_git(root, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
+        assert run_git(root, "rev-parse", "HEAD").strip() == revision
+        assert run_git(root, "log", "-1", "--format=%s").strip() == "Direct main note"
+        assert run_git(root, "branch", "--list", "wiki-edit/*").strip() == ""
+        active = active_index_metadata(settings)
+        assert active["wiki_revision"] == revision
+        updated = _get_detail(client, CONCEPT_ID)
+        assert updated["wiki_revision"] == revision
+        assert note in updated["body"]
+    finally:
+        backend.close()
+
+
+def test_save_then_publish_without_remote_commits_directly_to_main(tmp_path):
+    env, backend, app, client = _make_env(tmp_path, sync_enabled=True)
+    settings = env["settings"]
+    try:
+        detail = _get_detail(client, CONCEPT_ID)
+        note = "No remote two-step: save then publish."
+        saved = _put(
+            client,
+            {"page_id": CONCEPT_ID, "body": _body_with_note(detail, note)},
+        )
+        assert saved.status_code == 200, saved.text
+        assert saved.json()["status"] == "saved"
+        assert saved.json()["published"] is False
+        assert active_index_metadata(settings)["wiki_revision"] == env["commit"]
+
+        published = client.post(
+            "/api/wiki/page/sync",
+            json={"page_id": CONCEPT_ID, "commit_message": "Publish direct main note"},
+        )
+        assert published.status_code == 200, published.text
+        payload = published.json()
+        assert payload["status"] == "published"
+        assert payload["published"] is True
+        assert payload["branch"] == "main"
+        assert payload["pull_request_required"] is False
+        assert payload["commit"]["committed"] is True
+        revision = payload["commit"]["revision"]
+        assert payload["wiki_revision"] == revision
+        assert payload["sync"]["status"] == "succeeded"
+        assert active_index_metadata(settings)["wiki_revision"] == revision
+        assert note in _get_detail(client, CONCEPT_ID)["body"]
+    finally:
+        backend.close()
+
+
+def test_auto_sync_disabled_without_remote_commits_to_main_without_publishing(tmp_path):
+    env, backend, app, client = _make_env(
+        tmp_path,
+        sync_enabled=False,
+        extra={"auto_commit": True, "auto_sync": False},
+    )
+    settings = env["settings"]
+    root = env["root"]
+    try:
+        detail = _get_detail(client, CONCEPT_ID)
+        response = _put(
+            client,
+            {
+                "page_id": CONCEPT_ID,
+                "body": _body_with_note(detail, "auto_sync disabled direct main note"),
+                "sync": True,
+            },
+        )
+        assert response.status_code == 200, response.text
+        payload = response.json()
+        assert payload["status"] == "committed"
+        assert payload["published"] is False
+        assert payload["branch"] == "main"
+        assert payload["pull_request_required"] is False
+        assert payload["commit"]["committed"] is True
+        assert any("auto_sync 已禁用" in w for w in payload["warnings"])
+        revision = payload["commit"]["revision"]
+        assert revision != env["commit"]
+        assert run_git(root, "rev-parse", "--abbrev-ref", "HEAD").strip() == "main"
+        assert run_git(root, "rev-parse", "HEAD").strip() == revision
+        assert active_index_metadata(settings)["wiki_revision"] == env["commit"]
+    finally:
+        backend.close()

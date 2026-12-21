@@ -24,6 +24,20 @@ export function EvidenceCard({ evidence, index }: EvidenceCardProps) {
   const officialUrl = safeExternalUrl(evidence.official_url);
   const determination = evidence.validity?.determination;
   const recordedStatus = evidence.validity?.status;
+  const metadata = evidence.metadata ?? {};
+  const isAuthoredWiki = Boolean(metadata.authored_wiki);
+  const wikiSection =
+    typeof metadata.wiki_section === "string" && metadata.wiki_section.trim()
+      ? metadata.wiki_section.trim()
+      : null;
+  const wikiContextText =
+    typeof metadata.wiki_context_text === "string" && metadata.wiki_context_text.trim()
+      ? metadata.wiki_context_text.trim()
+      : null;
+  // 仅人工编写的 Wiki 引用才把 Wiki 上下文正文作为引用内容展示；
+  // 编译器生成/派生的上下文不冒充引用正文。
+  const authoredWikiContent = isAuthoredWiki ? wikiContextText : null;
+  const displayContent = evidence.excerpt || authoredWikiContent;
 
   return (
     <article className="evidence-card" data-testid="evidence-card">
@@ -31,6 +45,11 @@ export function EvidenceCard({ evidence, index }: EvidenceCardProps) {
         <div className="evidence-title-row">
           <span className="evidence-index">[{index + 1}]</span>
           <strong className="evidence-title">{title}</strong>
+          {isAuthoredWiki && (
+            <span className="chip chip-warn" data-testid="authored-wiki-chip">
+              人工编写的 Wiki 内容
+            </span>
+          )}
           {evidence.provision_number && (
             <span className="chip chip-primary">{evidence.provision_number}</span>
           )}
@@ -71,6 +90,11 @@ export function EvidenceCard({ evidence, index }: EvidenceCardProps) {
             <strong>位置：</strong>{evidence.location_text}
           </span>
         )}
+        {wikiSection && (
+          <span>
+            <strong>Wiki 章节：</strong>{wikiSection}
+          </span>
+        )}
         {evidence.issuing_authority && (
           <span>
             <strong>发布机关：</strong>{evidence.issuing_authority}
@@ -107,8 +131,13 @@ export function EvidenceCard({ evidence, index }: EvidenceCardProps) {
         <p className="evidence-validity-note">效力说明：{evidence.validity.note}</p>
       )}
 
-      {evidence.excerpt ? (
-        <blockquote className="evidence-excerpt">{evidence.excerpt}</blockquote>
+      {displayContent ? (
+        <blockquote
+          className="evidence-excerpt"
+          data-testid={isAuthoredWiki && !evidence.excerpt ? "authored-wiki-content" : undefined}
+        >
+          {displayContent}
+        </blockquote>
       ) : (
         <p className="muted-note">该引用未返回原文摘录。</p>
       )}

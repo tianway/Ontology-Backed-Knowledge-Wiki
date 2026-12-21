@@ -1,4 +1,4 @@
-"""Ontology-backed knowledge wiki QA package (work packages 7, 10, 11)."""
+"""本体支撑的知识 Wiki 问答包（工作包 7、10、11）。"""
 
 from .models import (
     Answer,

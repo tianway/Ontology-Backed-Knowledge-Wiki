@@ -6,8 +6,19 @@ import type {
   ConflictPosition,
   ConflictRecord,
   EvidenceItem,
+  EvidenceMetadata,
   ImportJobRecord,
   IndexMetadata,
+  OntologyActiveResponse,
+  OntologyCandidate,
+  OntologyCandidateListResponse,
+  OntologyCandidateUpdateInput,
+  OntologyCoreInfo,
+  OntologyDocument,
+  OntologyEntityTypeDefinition,
+  OntologyPropertyDefinition,
+  OntologyRelationDefinition,
+  OntologyValidationResult,
   QuerySubmission,
   RetrievalTrace,
   SyncRunRecord,
@@ -85,7 +96,7 @@ export function validateEffectiveDateRange(
   const fromMs = Date.parse(from);
   const toMs = Date.parse(to);
   if (!Number.isNaN(fromMs) && !Number.isNaN(toMs) && toMs <= fromMs) {
-    return `Effective to date (${to}) is exclusive and must be after effective from date (${from}).`;
+    return `效力终止日期（${to}）为不含当日，必须晚于效力起始日期（${from}）。`;
   }
   return null;
 }
@@ -236,6 +247,21 @@ export function normalizeEvidence(raw: unknown): EvidenceItem {
         }
       : null;
 
+  const metaObj = asObject(obj.metadata);
+  const metadata: EvidenceMetadata = { ...metaObj };
+  if (metadata.authored_wiki === undefined && obj.authored_wiki !== undefined) {
+    metadata.authored_wiki = Boolean(obj.authored_wiki);
+  }
+  if (metadata.wiki_section === undefined) {
+    const section = asString(obj.wiki_section);
+    if (section) metadata.wiki_section = section;
+  }
+  if (metadata.wiki_context_text === undefined) {
+    const contextText = asString(obj.wiki_context_text);
+    if (contextText) metadata.wiki_context_text = contextText;
+  }
+  const hasMetadata = Object.keys(metadata).length > 0;
+
   return {
     evidence_id: asString(obj.evidence_id ?? obj.id),
     source_id: asString(obj.source_id),
@@ -248,10 +274,11 @@ export function normalizeEvidence(raw: unknown): EvidenceItem {
     location: locObj,
     wiki_page: asString(obj.wiki_page ?? obj.page_path),
     chunk_id: asString(obj.chunk_id),
-    issuing_authority: asString(obj.issuing_authority ?? asObject(obj.metadata).issuing_authority),
+    issuing_authority: asString(obj.issuing_authority ?? metaObj.issuing_authority),
     validity,
     retrieval_channel: asString(obj.retrieval_channel),
     score: asNumber(obj.score),
+    metadata: hasMetadata ? metadata : null,
   };
 }
 
@@ -288,7 +315,7 @@ function pickMostCautiousValidityStatus(evidence: EvidenceItem[]): string | null
 function normalizeClaim(raw: unknown, index: number, defaultSection?: string): AnswerClaim {
   if (typeof raw === "string") {
     const section = defaultSection ?? null;
-    const requiresVerification = section === "facts_to_verify" || section === "key_facts";
+    const requiresVerification = section === "facts_to_verify";
     return {
       claim_id: section ? `${section}-${index + 1}` : `claim-${index + 1}`,
       text: raw.trim(),
@@ -310,12 +337,13 @@ function normalizeClaim(raw: unknown, index: number, defaultSection?: string): A
   const rawConfidence = asString(obj.confidence);
   const lowerConfidence = rawConfidence?.toLowerCase() ?? null;
   const requiresVerification =
-    typeof obj.requires_verification === "boolean"
-      ? obj.requires_verification || section === "facts_to_verify" || kind === "fact_to_verify"
-      : section === "facts_to_verify" ||
-        kind === "fact_to_verify" ||
-        lowerConfidence === "partial" ||
-        (section === "key_facts" && evidence.length === 0);
+    section === "key_facts"
+      ? false
+      : typeof obj.requires_verification === "boolean"
+        ? obj.requires_verification || section === "facts_to_verify" || kind === "fact_to_verify"
+        : section === "facts_to_verify" ||
+          kind === "fact_to_verify" ||
+          lowerConfidence === "partial";
 
   let supported: boolean;
   if (evidence.length === 0) {
@@ -394,10 +422,7 @@ function normalizeCaseAnalysis(
       if (typeof item === "string") {
         const matched = findMatchingClaim(section, item);
         if (matched) {
-          const requiresVerification =
-            matched.requires_verification ||
-            section === "facts_to_verify" ||
-            (section === "key_facts" && matched.evidence.length === 0);
+          const requiresVerification = section === "facts_to_verify";
           return {
             ...matched,
             section,
@@ -561,7 +586,7 @@ function normalizeAnswerInternal(
 ): AnswerResponse {
   const outer = asObject(raw);
 
-  // Support wrapper compare payloads such as { wiki: {...}, vector_baseline: {...} }
+  // 兼容包装形式的对比载荷，例如 { wiki: {...}, vector_baseline: {...} }
   const wrappedPrimary = !hasAnswerFields(outer)
     ? (outer.wiki ?? outer.wiki_ssot ?? outer.primary)
     : undefined;
@@ -764,8 +789,7 @@ function normalizeAnswerInternal(
               ? "answered_with_caveats"
               : "answered";
 
-  // Never allow a green "answered" (Supported) badge when evidence is missing,
-  // conflicted, or caveats exist.
+  // 当证据缺失、存在冲突或存在注意事项时，绝不显示绿色的“已回答”（有证据支持）徽标。
   if (status === "answered") {
     if (errorMessage) {
       status = "error";
@@ -893,7 +917,7 @@ export function normalizeImportJob(raw: unknown): ImportJobRecord {
   return {
     job_id: asString(obj.job_id ?? obj.id ?? obj.source_id) ?? `job-${Date.now()}`,
     source_id: asString(obj.source_id),
-    filename: asString(obj.filename ?? obj.file_name ?? obj.name) ?? "unnamed-file",
+    filename: asString(obj.filename ?? obj.file_name ?? obj.name) ?? "未命名文件",
     sha256: asString(obj.sha256 ?? obj.checksum),
     duplicate: Boolean(obj.duplicate ?? obj.is_duplicate),
     status,
@@ -973,6 +997,135 @@ function normalizeWikiPageClaim(raw: unknown, index: number): WikiPageClaim {
     provision_id: asString(obj.provision_id),
     validity,
     evidence,
+  };
+}
+
+function normalizeOntologyProperty(raw: unknown): OntologyPropertyDefinition {
+  const obj = asObject(raw);
+  return {
+    name: asString(obj.name) ?? "",
+    label: asString(obj.label) ?? "",
+    data_type: asString(obj.data_type ?? obj.type) ?? "string",
+    description: asString(obj.description) ?? "",
+    required: Boolean(obj.required),
+    enum_values: asArray(obj.enum_values ?? obj.values)
+      .map((entry) => asString(entry))
+      .filter((entry): entry is string => Boolean(entry)),
+  };
+}
+
+function normalizeOntologyEntityType(raw: unknown): OntologyEntityTypeDefinition {
+  const obj = asObject(raw);
+  return {
+    name: asString(obj.name) ?? "",
+    label: asString(obj.label) ?? "",
+    description: asString(obj.description) ?? "",
+    properties: asArray(obj.properties).map(normalizeOntologyProperty),
+  };
+}
+
+function normalizeOntologyRelation(raw: unknown): OntologyRelationDefinition {
+  const obj = asObject(raw);
+  return {
+    name: asString(obj.name) ?? "",
+    label: asString(obj.label) ?? "",
+    subject_type: asString(obj.subject_type ?? obj.subject) ?? "",
+    object_type: asString(obj.object_type ?? obj.object) ?? "",
+    description: asString(obj.description) ?? "",
+  };
+}
+
+function normalizeOntologyValidation(raw: unknown): OntologyValidationResult {
+  const obj = asObject(raw);
+  const issues = asArray(obj.issues).map((entry) => {
+    if (typeof entry === "string") return { message: entry };
+    const item = asObject(entry);
+    return {
+      code: asString(item.code),
+      message: asString(item.message) ?? "结构校验问题",
+      path: asString(item.path),
+    };
+  });
+  return {
+    valid: typeof obj.valid === "boolean" ? obj.valid : issues.length === 0,
+    issues,
+  };
+}
+
+export function normalizeOntologyDocument(raw: unknown): OntologyDocument {
+  const obj = asObject(raw);
+  return {
+    ontology_id: asString(obj.ontology_id ?? obj.id) ?? "",
+    name: asString(obj.name) ?? "",
+    scenario: asString(obj.scenario) ?? "",
+    description: asString(obj.description) ?? "",
+    status: (asString(obj.status) ?? "pending").toLowerCase(),
+    version: asString(obj.version) ?? "0.1.0",
+    base_ontology_version: asString(obj.base_ontology_version) ?? "",
+    core_entity_types: asArray(obj.core_entity_types)
+      .map((entry) => asString(entry))
+      .filter((entry): entry is string => Boolean(entry)),
+    entity_types: asArray(obj.entity_types).map(normalizeOntologyEntityType),
+    relations: asArray(obj.relations).map(normalizeOntologyRelation),
+    created_at: asString(obj.created_at),
+    updated_at: asString(obj.updated_at),
+    approved_at: asString(obj.approved_at),
+    approved_by: asString(obj.approved_by),
+    generated_by: isPlainObject(obj.generated_by) ? obj.generated_by : null,
+  };
+}
+
+export function normalizeOntologyCandidate(raw: unknown): OntologyCandidate {
+  const obj = asObject(raw);
+  return {
+    ...normalizeOntologyDocument(obj),
+    validation: normalizeOntologyValidation(obj.validation),
+    is_active: Boolean(obj.is_active),
+    active_ontology_id: asString(obj.active_ontology_id),
+    deployment: isPlainObject(obj.deployment)
+      ? (obj.deployment as OntologyCandidate["deployment"])
+      : undefined,
+  };
+}
+
+function normalizeOntologyCore(raw: unknown): OntologyCoreInfo {
+  const obj = asObject(raw);
+  return {
+    core_ontology_version: asString(obj.core_ontology_version) ?? "",
+    core_entity_types: asArray(obj.core_entity_types)
+      .map((entry) => asString(entry))
+      .filter((entry): entry is string => Boolean(entry)),
+    core_relations: asArray(obj.core_relations).map((entry) => {
+      const rel = asObject(entry);
+      return {
+        name: asString(rel.name) ?? "",
+        subject_type: asString(rel.subject_type) ?? "",
+        object_type: asString(rel.object_type) ?? "",
+        description: asString(rel.description),
+      };
+    }),
+  };
+}
+
+export function normalizeOntologyActiveResponse(raw: unknown): OntologyActiveResponse {
+  const obj = asObject(raw);
+  const ontology = obj.ontology ? normalizeOntologyDocument(obj.ontology) : null;
+  return {
+    active: typeof obj.active === "boolean" ? obj.active : Boolean(ontology),
+    ontology,
+    active_ontology_id: asString(obj.active_ontology_id ?? ontology?.ontology_id),
+    ...normalizeOntologyCore(obj),
+  };
+}
+
+export function normalizeOntologyCandidateList(raw: unknown): OntologyCandidateListResponse {
+  const obj = asObject(raw);
+  const items = asArray(obj.items ?? obj.candidates)
+    .map(normalizeOntologyCandidate)
+    .filter((item) => Boolean(item.ontology_id));
+  return {
+    items,
+    active_ontology_id: asString(obj.active_ontology_id),
   };
 }
 
@@ -1180,7 +1333,7 @@ export class WikiApiClient {
       };
     } catch (primaryErr) {
       if (primaryErr instanceof ApiClientError && primaryErr.status === 404) {
-        // Fallback probe for backends exposing /sync/status and /health separately.
+        // 针对分别提供 /sync/status 与 /health 的后端进行兜底探测。
         try {
           const syncRaw = asObject(await this.requestJson("/sync/status"));
           const activeIndex = normalizeIndexMetadata(syncRaw.active_index ?? syncRaw.index_metadata);
@@ -1336,8 +1489,8 @@ export class WikiApiClient {
       });
       return normalizeWikiEditResponse(raw);
     } catch (err) {
-      // Older backends only expose the path-style sync route. A missing route
-      // surfaces as a generic 404 (not NOT_FOUND / NO_ACTIVE_INDEX).
+      // 旧版后端仅提供路径形式的同步路由。路由缺失时会表现为
+      // 通用 404（而不是 NOT_FOUND / NO_ACTIVE_INDEX）。
       if (
         err instanceof ApiClientError &&
         err.status === 404 &&
@@ -1360,6 +1513,84 @@ export class WikiApiClient {
       }
       throw err;
     }
+  }
+
+  async getActiveOntology(): Promise<OntologyActiveResponse> {
+    const raw = await this.requestJson("/ontology/active");
+    return normalizeOntologyActiveResponse(raw);
+  }
+
+  async listOntologyCandidates(): Promise<OntologyCandidateListResponse> {
+    const raw = await this.requestJson("/ontology/candidates");
+    return normalizeOntologyCandidateList(raw);
+  }
+
+  async createOntologyUpdateDraft(ontologyId?: string): Promise<OntologyCandidate> {
+    const id = ontologyId?.trim();
+    const path = id
+      ? `/ontology/candidates/${encodeURIComponent(id)}/revise`
+      : "/ontology/active/draft";
+    const raw = await this.requestJson(path, { method: "POST" });
+    return normalizeOntologyCandidate(raw);
+  }
+
+  async generateOntology(scenario: string, name?: string): Promise<OntologyCandidate> {
+    const trimmed = scenario.trim();
+    if (!trimmed) {
+      throw new ApiClientError("请输入业务场景描述后再生成候选本体。", {
+        status: 400,
+        stage: "validation",
+        code: "MISSING_SCENARIO",
+        field: "scenario",
+      });
+    }
+    const payload: Record<string, unknown> = { scenario: trimmed };
+    if (name?.trim()) payload.name = name.trim();
+    const raw = await this.requestJson("/ontology/generate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return normalizeOntologyCandidate(raw);
+  }
+
+  async updateOntologyCandidate(
+    ontologyId: string,
+    input: OntologyCandidateUpdateInput,
+  ): Promise<OntologyCandidate> {
+    const id = ontologyId.trim();
+    if (!id) {
+      throw new ApiClientError("缺少本体标识（ontology_id），无法保存候选本体。", {
+        status: 400,
+        stage: "validation",
+        code: "MISSING_ONTOLOGY_ID",
+        field: "ontology_id",
+      });
+    }
+    const raw = await this.requestJson(`/ontology/candidates/${encodeURIComponent(id)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+    });
+    return normalizeOntologyCandidate(raw);
+  }
+
+  async approveOntologyCandidate(ontologyId: string, apply = true): Promise<OntologyCandidate> {
+    const id = ontologyId.trim();
+    if (!id) {
+      throw new ApiClientError("缺少本体标识（ontology_id），无法批准候选本体。", {
+        status: 400,
+        stage: "validation",
+        code: "MISSING_ONTOLOGY_ID",
+        field: "ontology_id",
+      });
+    }
+    const raw = await this.requestJson(`/ontology/candidates/${encodeURIComponent(id)}/approve`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ apply }),
+    });
+    return normalizeOntologyCandidate(raw);
   }
 
   async uploadFile(file: File, metadata: Partial<UploadMetadata> = {}): Promise<ImportJobRecord> {

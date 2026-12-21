@@ -2,7 +2,7 @@
   "questions": [
     {
       "id": "eval-001",
-      "question": "窗口有人刚交完申请材料，就问是不是可以开工了。我该怎么跟他讲现在到哪一步、后面还得等什么？",
+      "question": "行政许可申请被受理后，是否就等于已经取得许可、可以开展相关活动了？受理后还需要经过哪些程序？",
       "category": "concept",
       "expected_answer": "收件、受理都不等于已经获准。受理后还要依法审查。需要许可才能开展的活动，要等拿到准予许可的决定再办。",
       "expected_evidence": [
@@ -54,8 +54,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -64,12 +64,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政许可申请与受理",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-002",
-      "question": "刚收的一份申请缺了两样材料，人还在窗口等着。我想先让他补一样，剩下的下周再通知，这样行吗？万一后来一直没通知全，这份申请的受理日期怎么算？",
+      "question": "行政许可申请材料不齐全的，行政机关最晚应当在几日内一次性告知申请人补正？逾期不告知的，受理日期从哪天算起？",
       "category": "provision_lookup",
       "expected_answer": "要一次说全，不能先让补一样、剩下的以后再说。申请材料不齐全或者不符合法定形式的，应当当场或者在5个工作日内一次告知申请人需要补正的全部内容；期限以工作日计算，不含法定节假日。逾期不告知的，自收到申请材料之日起即为受理。",
       "expected_evidence": [
@@ -107,8 +110,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -117,12 +120,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政许可申请与受理",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-003",
-      "question": "这件许可从受理到现在已经拖了一个多月，审查意见还没回来。眼看办结期限要到，办案人员问能不能先把办结日期往后顺延一段。这样能办吗，还是要走什么手续？",
+      "question": "行政机关应当自受理行政许可申请之日起多少日内作出决定？需要延长期限的，应当经谁批准、最长延长多久？",
       "category": "provision_lookup",
       "expected_answer": "不能自行顺延。普通许可一般从受理起20个工作日内决定。办不完要报本机关负责人批准，最多延长10个工作日，并把理由告诉申请人。另有法定期限的先按特别规定办。",
       "expected_evidence": [
@@ -160,8 +166,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -170,12 +176,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政许可申请与受理",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-004",
-      "question": "这项许可还没定，隔壁住户找过来说会影响他家，提出要听证。我接下来只通知申请人行吗？通知、排期和费用怎么安排？",
+      "question": "行政许可直接涉及申请人与他人重大利益关系的，行政机关是否应当告知利害关系人享有要求听证的权利？利害关系人在被告知后几日内提出听证申请？行政机关应当在几日内组织听证、听证费用由谁承担？",
       "category": "provision_lookup",
       "expected_answer": "不能只通知申请人。先核实许可事项是否直接涉及申请人与他人之间的重大利益关系；属于的，在作出行政许可决定前，应当告知申请人、利害关系人享有要求听证的权利。审查中发现许可事项直接关系他人重大利益的，还应当告知该利害关系人，听取申请人、利害关系人的意见。\n申请人、利害关系人在被告知听证权利之日起5日内提出听证申请的，行政机关应当在20日内组织听证；本法规定的期限以工作日计算，不含法定节假日。举行听证的7日前，行政机关应当将举行听证的时间、地点通知申请人、利害关系人，必要时予以公告；听证应当公开举行，行政机关应当根据听证笔录作出行政许可决定。申请人、利害关系人不承担行政机关组织听证的费用。",
       "expected_evidence": [
@@ -240,8 +249,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -250,12 +259,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政许可听证",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-005",
-      "question": "我这边收到一份处罚告知书，上面只写了拟罚多少钱，为什么罚、依据是什么都没写。办案单位说先把处罚决定下了，回头再把材料补齐。这样能过吗？告知书里还得补什么，当事人提意见又该怎么处理？",
+      "question": "行政机关在作出行政处罚决定之前，应当告知当事人哪些内容？当事人提出陈述、申辩的，行政机关应当如何处理？",
       "category": "provision_lookup",
       "expected_answer": "先补告知，再作决定。把拟处罚内容、事实、理由、依据和陈述、申辩、听证等权利讲清楚。听取并复核当事人的意见，成立的要采纳。",
       "expected_evidence": [
@@ -306,8 +318,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -316,12 +328,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政处罚告知与陈述申辩",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-006",
-      "question": "这起案子只打算吊销当事人的许可证，没有罚款。处罚告知书里还要不要提听证的事？他要是真要求听证，后面怎么弄、费用谁出？",
+      "question": "行政机关拟作出吊销许可证的行政处罚决定，是否应当告知当事人有要求听证的权利？",
       "category": "provision_lookup",
       "expected_answer": "要。吊销许可证件本身就属于应当告知听证权的情形。当事人要求听证的，要组织听证，费用由机关承担。",
       "expected_evidence": [
@@ -346,8 +361,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -356,7 +371,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政处罚听证",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -399,8 +417,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -409,7 +427,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政处罚听证",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -439,8 +460,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -449,12 +470,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政处罚追究期限",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-009",
-      "question": "这份决定书有送达回证，但里面没写可以申请复议、该找哪个机关、期限多久。当事人签收后隔了两个多月才来申请复议，我能直接按超期处理吗？这个期限到底从哪天算，有没有上限？",
+      "question": "行政机关作出行政行为时未告知申请行政复议的权利、行政复议机关和申请期限的，行政复议申请期限从哪天起算？最长保护期限是多久？",
       "category": "provision_lookup",
       "expected_answer": "先查有没有另行告知。确实没告知复议权、复议机关和申请期限的，一般从当事人知道或应当知道这些信息之日起算60日。自知道或应当知道行政行为内容之日起，最长不超过1年。",
       "expected_evidence": [
@@ -479,8 +503,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -489,12 +513,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政复议申请期限",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-010",
-      "question": "我在法制审核时收到不同业务线报来的几份决定书模板：当场处罚决定、政府信息公开不予公开答复，还有回复当事人说我们没履职的文书。发现结尾告知段的写法各不相同，领导要求统一成一套模板。这些文书能不能都用同一段告知？该怎么判断要不要区分模板？",
+      "question": "对当场作出的行政处罚决定、政府信息公开答复中不予公开的决定，以及认为行政机关不履行法定职责不服的，是否应当先申请行政复议？",
       "category": "provision_lookup",
       "expected_answer": "不能一律写成任选。比如不服当场处罚、认为机关未履行法定职责、申请公开政府信息被决定不予公开，都要告知先申请复议。其他事项还要查有无法律、行政法规规定复议前置。",
       "expected_evidence": [
@@ -519,8 +546,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -529,7 +556,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政复议前置",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -573,8 +603,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -583,7 +613,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政诉讼举证",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -626,8 +659,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对新旧文本对应的时间和适用范围。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -636,7 +669,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政许可申请与受理（历史版本）",
+        "difficulty": "进阶",
+        "expected_expectation": "历史版本可答"
       }
     },
     {
@@ -693,8 +729,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对新旧文本对应的时间和适用范围。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -703,7 +739,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政处罚听证（版本对比）",
+        "difficulty": "基础",
+        "expected_expectation": "版本对比可答"
       }
     },
     {
@@ -747,8 +786,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对新旧文本对应的时间和适用范围。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -757,7 +796,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政处罚追究期限（版本对比）",
+        "difficulty": "基础",
+        "expected_expectation": "版本对比可答"
       }
     },
     {
@@ -814,8 +856,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对新旧文本对应的时间和适用范围。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -824,7 +866,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政复议申请期限（版本对比）",
+        "difficulty": "进阶",
+        "expected_expectation": "版本对比可答"
       }
     },
     {
@@ -867,8 +912,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对新旧文本对应的时间和适用范围。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -877,12 +922,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "当场处罚救济（版本对比）",
+        "difficulty": "进阶",
+        "expected_expectation": "版本对比可答"
       }
     },
     {
       "id": "eval-017",
-      "question": "我在排窗口的办件提醒，想把许可办结和复议申请的起算日都按窗口收件那天填，行不行？有没有要分开算的？",
+      "question": "行政许可的办结期限和行政复议申请期限分别是多少？两者从哪天起算、时间计算规则有什么不同？",
       "category": "cross_document",
       "expected_answer": "两个提醒分开设。普通许可一般从受理起算20个工作日。复议申请一般从当事人知道或应当知道行政行为之日起算60日。另有特别期限或漏告复议权的，要单独核算。",
       "expected_evidence": [
@@ -934,8 +982,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -944,12 +992,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政许可期限与行政复议期限（跨文件）",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-018",
-      "question": "这周要排一场许可听证和一场处罚听证，两边当事人都在催着定日子。排期的人问通知得提前几天发、从哪天往前倒排，两边能不能按同一个天数排？通知对象是不是同一拨人？",
+      "question": "行政许可听证和行政处罚听证，行政机关分别应当提前几日通知？通知对象分别是谁？这两个期限都按工作日计算吗？",
       "category": "cross_document",
       "expected_answer": "都要提前7个工作日通知时间和地点。许可听证通知申请人和利害关系人，处罚听证通知当事人及有关人员。排期时扣除法定节假日。",
       "expected_evidence": [
@@ -1014,8 +1065,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1024,12 +1075,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "许可听证与处罚听证（跨文件）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-019",
-      "question": "当场开的罚单，当事人说已经按罚单上告知的渠道递交了一份申请，等了一阵一直没有回音，今天来问下一步该怎么办。要是过几天收到了一份书面答复，期限又该从哪天算起？",
+      "question": "对当场作出的行政处罚决定不服申请行政复议后，复议机关逾期不作决定或者当事人收到复议决定书的，应当在多少日内提起行政诉讼？",
       "category": "cross_document",
       "expected_answer": "先核对复议期限是否已经届满。对当场处罚要先复议。复议机关逾期未作决定，一般可从复议期满之日起15日内起诉。若已收到复议决定书，一般从收到之日起算15日。",
       "expected_evidence": [
@@ -1080,8 +1134,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1090,7 +1144,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "当场处罚复议与行政诉讼衔接（跨文件）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -1164,8 +1221,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1174,7 +1231,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "政府信息公开与行政诉讼（跨文件）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -1232,8 +1292,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1242,12 +1302,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "查封扣押期限与赔偿（跨文件）",
+        "difficulty": "挑战",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-022",
-      "question": "今天要发一份公开征求意见的公告，经办人拟的稿子里征求意见期只填了10天，也没说明为什么只给这么短时间。咱们陕西这边这样发出去行不行？公告里还缺哪些必须公布的内容？",
+      "question": "重大行政决策公开征求意见的期限一般不少于多少日？因情况紧急需要缩短期限的应当如何处理？公告还应当公布哪些事项？",
       "category": "cross_document",
       "expected_answer": "国家和陕西一般都要求至少30日。确因紧急等原因缩短的，发布时就要说明。陕西还要求公布草案和说明、提交意见的途径、方式、期限，以及联系部门和联系方式。",
       "expected_evidence": [
@@ -1287,8 +1350,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1297,12 +1360,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "重大行政决策公众参与（跨文件）",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-023",
-      "question": "省里来人查我们局的执法案卷，说要复印部分材料，还要找当事人了解情况。我接待时得先核清什么？他们这些要求都有依据吗？",
+      "question": "行政执法监督机关开展监督时可以采取哪些措施？是否可以调阅、复制行政执法案卷材料或者询问行政相对人？",
       "category": "cross_document",
       "expected_answer": "先看谁来监督、监督谁。国家条例明确了政府对所属部门等的监督，可调阅、复制相关资料。陕西条例还涵盖上级执法机关监督下级，允许询问行政相对人、复制案卷。垂直领导等特殊情形另查适用规定。",
       "expected_evidence": [
@@ -1367,8 +1433,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1377,12 +1443,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政执法监督（跨文件）",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-024",
-      "question": "咱们陕西这边窗口报上来要新收一笔涉企保证金，可我翻公开目录没看到这一项。窗口说先把钱收着，等目录更新再补登记。这笔钱现在能不能收？收之前得让他们拿什么依据来核？",
+      "question": "设立涉企保证金需要什么依据？没有列入公开目录清单的涉企保证金能否收取？",
       "category": "cross_document",
       "expected_answer": "不能先收。设立涉企保证金，应当有法律、行政法规依据或者经国务院批准；对涉企保证金实行目录清单管理并向社会公开，目录清单之外的涉企保证金一律不得执行（陕西规定一律不得收取）。窗口说等目录更新再补登记，不能作为先收钱的理由。收之前要让他们拿出设立该保证金的法律、行政法规依据或者国务院批准文件，并核对是否已列入公开的目录清单。",
       "expected_evidence": [
@@ -1422,8 +1491,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1432,7 +1501,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "涉企保证金（跨文件）",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -1517,8 +1589,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1527,7 +1599,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "许可受理与救济（多跳）",
+        "difficulty": "挑战",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -1601,8 +1676,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1611,7 +1686,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "政府信息公开补正、答复与留痕（多跳）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -1683,8 +1761,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1693,7 +1771,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "当场处罚拒签与复议提交（多跳）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -1765,8 +1846,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1775,7 +1856,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "查封扣押解除与赔偿（多跳）",
+        "difficulty": "挑战",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -1849,8 +1933,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1859,7 +1943,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "重大行政决策合法性审查（多跳）",
+        "difficulty": "挑战",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -1930,8 +2017,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -1940,7 +2027,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "政务数据共享答复与提供（多跳）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -2012,8 +2102,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -2022,7 +2112,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "中小企业款项支付（多跳）",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -2064,8 +2157,8 @@
       "is_cross_document": false,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [],
       "expected_sections": [],
       "metadata": {
@@ -2074,7 +2167,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "政务数据委托运维与数据安全（多跳）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -2167,8 +2263,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对交通执法依据、版本和现场事实；醉驾意见在库内效力状态为unknown，须标注unknown_validity并核对现行文本。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [
         "道路上驾驶小汽车，呼气读数为0.45 mg/L",
         "驾驶人自称有证但未携带，尚未核实"
@@ -2191,7 +2287,10 @@
         ],
         "source_validity_note": "src_7e12d825f7dc《最高人民法院 最高人民检察院 公安部 司法部关于办理醉酒危险驾驶刑事案件的意见》在库内 validity_status=unknown、effective_from=2023-12-28，官方现行效力状态未确认；其具体数值/程序条款仅有原文证据，答案预期须标注 unknown_validity 并提示核对现行官方文本，不得作为毫无保留的现行依据。其余来源（道路交通安全法、道路交通安全违法行为处理程序规定、GB 19522-2024）效力状态已确认为有效。",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "酒驾路检与醉驾认定（场景，效力未知）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答但须标注效力未知"
       }
     },
     {
@@ -2270,8 +2369,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对交通执法依据、版本和现场事实。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [
         "驾驶人未取得驾驶证，同行车主承认将车交给他驾驶"
       ],
@@ -2289,7 +2388,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "无证驾驶与车主责任（场景）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -2368,8 +2470,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对交通执法依据、版本和现场事实；醉驾意见在库内效力状态为unknown，须标注unknown_validity并核对现行文本。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [
         "驾驶人当场质疑呼气结果并拒签，现场有一名交警和一名辅警"
       ],
@@ -2391,7 +2493,10 @@
         ],
         "source_validity_note": "src_7e12d825f7dc《最高人民法院 最高人民检察院 公安部 司法部关于办理醉酒危险驾驶刑事案件的意见》在库内 validity_status=unknown、effective_from=2023-12-28，官方现行效力状态未确认；其具体数值/程序条款仅有原文证据，答案预期须标注 unknown_validity 并提示核对现行官方文本，不得作为毫无保留的现行依据。其余来源（道路交通安全法、道路交通安全违法行为处理程序规定、GB 19522-2024）效力状态已确认为有效。",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "呼气异议与血液检验程序（场景，效力未知）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答但须标注效力未知"
       }
     },
     {
@@ -2491,8 +2596,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对交通执法依据、版本和现场事实。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [
         "追尾事故中为取证扣留货车，货物仍在车上，办案单位今天收到鉴定意见"
       ],
@@ -2510,7 +2615,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "事故扣车、货物与领车（场景）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -2573,8 +2681,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "核对交通执法依据、版本和现场事实。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [
         "货车因超载被扣，卸载后复磅合格，罚款尚未缴纳"
       ],
@@ -2592,12 +2700,15 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "超载扣车与卸载费用（场景）",
+        "difficulty": "基础",
+        "expected_expectation": "可答"
       }
     },
     {
       "id": "eval-038",
-      "question": "承办组送来一份扣押卷宗，请我在审批栏签字归档。现场笔录上只有一名执法人员签名，卷里另附一张事后补办的批准单，备注写着现场情况紧急。组长说手续已经补齐了。这份卷宗我现在能签吗？缺的程序材料该退回让谁核实、核哪些东西？",
+      "question": "行政机关实施查封、扣押等行政强制措施应当由几名执法人员实施、履行哪些程序？情况紧急当场实施后应当在多长时间内补办批准手续？",
       "category": "fictional_case",
       "expected_answer": "先退回核实。查现场记录，分清是一人实施还是漏签。按行政强制的一般程序，至少两名有资格的执法人员实施，还要出示证件、通知到场、告知并听取申辩，交付决定书和清单。\n确需紧急当场采取措施的，24小时内报告并补办批准。补批不能解决人员不足。再核对具体授权，若当事人申请复议，办案机关要证明措施合法、适当。",
       "expected_evidence": [
@@ -2677,8 +2788,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [
         "行政扣押笔录仅一人签名，办案组称现场情况紧急，实际到场人数待核"
       ],
@@ -2696,7 +2807,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "行政强制措施程序与紧急补批（场景）",
+        "difficulty": "进阶",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -2813,8 +2927,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [
         "陕西某市政府重大决策由公安机关代拟，公开征求意见3日，公告未说明原因",
         "送审袋中未见风险评估报告，是否属于应当开展风险评估的情形尚待核实"
@@ -2833,7 +2947,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "重大行政决策程序与报会材料（场景）",
+        "difficulty": "挑战",
+        "expected_expectation": "可答"
       }
     },
     {
@@ -2890,8 +3007,8 @@
       "is_cross_document": true,
       "review_status": "approved",
       "reviewer": "human-review-confirmed",
-      "reviewed_at": "2026-12-19T07:03:06Z",
-      "notes": "现有消费者权益保护证据仅支持预付款履约、退款和投诉；是否构成诈骗、是否符合立案条件现有库证据不足，需另行审查。 人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+      "reviewed_at": "2026-12-19T12:35:25Z",
+      "notes": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
       "scenario_facts": [
         "健身房停业，消费者称年卡尚余大半年且商家拒绝退款",
         "现有材料仅反映停业和拒退费，收款经过和实际履约情况不明"
@@ -2910,7 +3027,10 @@
         "draft_origin": "source_backed_unreviewed",
         "source_snapshot_note": "语料状态时间取自data/manifests/imports.json的updated_at（官方效力元数据修订后）",
         "review_authorization": "user-confirmed-in-session",
-        "review_authorization_note": "人工审核授权记录：用户于 2026-12-19T07:03:06Z 在本会话中确认40道评测题已人工审核通过，可作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。"
+        "review_authorization_note": "用户于本次会话确认已复核修订后的40道测评题，同意作为正式评测集；reviewer=human-review-confirmed 为审计值，不代表具体个人身份。",
+        "scenario_route": "消费者预付卡退款与刑事立案边界（场景，证据不足）",
+        "difficulty": "进阶",
+        "expected_expectation": "证据不足/应拒答边界"
       }
     }
   ]

@@ -1,17 +1,15 @@
-"""FastAPI application exposing the local backend contract.
+"""暴露本地后端契约的 FastAPI 应用。
 
-Endpoints align with ``docs/API_CONTRACT.md`` and ``frontend/src/api.ts``:
+端点与 ``docs/API_CONTRACT.md`` 及 ``frontend/src/api.ts`` 保持一致：
 
-* ``GET  /api/status`` (aliases ``/api/health``) and ``GET /api/sync/status``
-* ``POST /api/query`` (alias ``/api/ask``)
-* ``POST /api/import/upload``, ``GET /api/imports``,
+* ``GET  /api/status``（别名 ``/api/health``）与 ``GET /api/sync/status``
+* ``POST /api/query``（别名 ``/api/ask``）
+* ``POST /api/import/upload``、``GET /api/imports``、
   ``POST /api/imports/{job_id}/retry``
-* ``POST /api/sync/run``, ``POST /api/sync/retry``, ``POST /api/rebuild``
+* ``POST /api/sync/run``、``POST /api/sync/retry``、``POST /api/rebuild``
 
-Business errors are mapped to the documented JSON error envelope.  API tests
-inject an explicit deterministic generation client; the production path builds
-the real OpenAI-compatible client from configuration and never fabricates
-answer content.
+业务错误会映射为文档规定的 JSON 错误信封。API 测试会注入显式的确定性生成
+客户端；生产路径从配置构建真实的 OpenAI 兼容客户端，绝不编造回答内容。
 """
 
 from __future__ import annotations
@@ -40,6 +38,17 @@ from .backend import (
 )
 from .config import Settings
 from .errors import BackendError, ImportFailure, NotFoundError, ValidationFailure
+from .llm_client import OpenAICompatibleChatClient
+from .ontology_generation import (
+    OntologyStore,
+    active_ontology_payload,
+    approve_candidate,
+    create_update_candidate,
+    generate_candidate,
+    get_candidate_payload,
+    list_candidates_payload,
+    update_candidate,
+)
 from .pipeline import pending_owned_dirty_paths, process_import_job
 from .sources import ImportJob, SourceService, SourceStore
 from .sync import SyncManager, dirty_paths, is_git_repo
@@ -49,7 +58,7 @@ from .wiki_edit import (
     redact_secrets,
 )
 
-try:  # QA package lives alongside backend under src/.
+try:  # QA 包与 backend 位于 src/ 下的同级目录。
     from qa.answer import VectorRAGEngine, WikiQAEngine
     from qa.api_adapter import answer_to_api_payload
     from qa.config import ConfigurationError as QAConfigurationError
@@ -59,7 +68,7 @@ try:  # QA package lives alongside backend under src/.
     from qa.llm import build_generation_client
     from qa.models import QueryOptions, QueryRequest
     from qa.user_role import normalize_user_role, resolve_request_user_role
-except Exception as exc:  # pragma: no cover - import error surfaces clearly at runtime
+except Exception as exc:  # pragma: no cover - 导入错误会在运行时明确暴露
     WikiQAEngine = None  # type: ignore[assignment]
     VectorRAGEngine = None  # type: ignore[assignment]
     answer_to_api_payload = None  # type: ignore[assignment]
@@ -98,7 +107,7 @@ def _parse_bool(value: Any, *, default: bool, field: str) -> bool:
     if text in {"0", "false", "no", "off"}:
         return False
     raise ValidationFailure(
-        f"Field {field!r} must be a boolean (true/false), got {value!r}",
+        f"字段 {field!r} 必须为布尔值（true/false），实际为 {value!r}",
         stage="validation",
         field=field,
     )
@@ -113,7 +122,7 @@ def _parse_date(value: Any, *, field: str) -> date | None:
         return date.fromisoformat(str(value).strip()[:10])
     except ValueError as exc:
         raise ValidationFailure(
-            f"Field {field!r} must be YYYY-MM-DD, got {value!r}",
+            f"字段 {field!r} 必须为 YYYY-MM-DD 格式，实际为 {value!r}",
             stage="validation",
             field=field,
         ) from exc
@@ -146,38 +155,38 @@ _WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:")
 
 
 def _validate_wiki_page_key(value: Any) -> str:
-    """Validate a client-supplied Wiki page identifier (never a raw path)."""
+    """校验客户端提供的 Wiki 页面标识符（绝不接受原始路径）。"""
     if not isinstance(value, str):
         raise ValidationFailure(
-            "Field 'page_id' must be a non-empty string.",
+            "字段 'page_id' 必须为非空字符串。",
             stage="validation",
             field="page_id",
         )
     key = value.strip()
     if not key:
         raise ValidationFailure(
-            "Field 'page_id' must be a non-empty string.",
+            "字段 'page_id' 必须为非空字符串。",
             stage="validation",
             field="page_id",
         )
     if "\x00" in key:
         raise ValidationFailure(
-            "Field 'page_id' must not contain NUL bytes.",
+            "字段 'page_id' 不得包含 NUL 字节。",
             stage="validation",
             field="page_id",
         )
     normalized = key.replace("\\", "/")
     if normalized.startswith("/") or _WINDOWS_ABS_RE.match(normalized):
         raise ValidationFailure(
-            "Field 'page_id' must be a Wiki page identifier, not an absolute "
-            "filesystem path.",
+            "字段 'page_id' 必须为 Wiki 页面标识符，不能是绝对"
+            "文件系统路径。",
             stage="validation",
             field="page_id",
         )
     parts = [part for part in normalized.split("/") if part not in {"", "."}]
     if any(part == ".." for part in parts):
         raise ValidationFailure(
-            "Field 'page_id' must not contain path traversal segments ('..').",
+            "字段 'page_id' 不得包含路径穿越片段（'..'）。",
             stage="validation",
             field="page_id",
         )
@@ -205,7 +214,7 @@ def _raise_redacted(exc: BackendError, settings: Settings) -> None:
 
 def _qa_config_from_settings(settings: Settings, override: QAConfig | None) -> QAConfig:
     if _QA_IMPORT_ERROR is not None:
-        raise QAConfigurationError(f"QA package could not be imported: {_QA_IMPORT_ERROR}")
+        raise QAConfigurationError(f"无法导入 QA 包：{_QA_IMPORT_ERROR}")
     if override is not None:
         return override
     config = QAConfig.from_env(dict(os.environ))
@@ -217,11 +226,12 @@ def _qa_config_from_settings(settings: Settings, override: QAConfig | None) -> Q
         model_version=None,
         temperature=settings.llm_temperature,
         max_tokens=settings.llm_max_tokens,
+        reasoning_effort=settings.llm_reasoning_effort,
         timeout_seconds=settings.llm_timeout,
     )
     if RerankConfig is not None:
-        # Settings resolves .env plus OKW_*/QA_*/RERANK_* aliases; rerank stays
-        # disabled unless explicitly enabled.
+        # Settings 会解析 .env 及 OKW_*/QA_*/RERANK_* 别名；除非显式启用，
+        # 否则重排保持禁用。
         config.rerank = RerankConfig.from_settings(settings)
     return config
 
@@ -234,10 +244,11 @@ def create_app(
     source_service: SourceService | None = None,
     qa_config: QAConfig | None = None,
     llm_client: Any | None = None,
+    ontology_llm_client: Any | None = None,
 ) -> FastAPI:
     resolved_settings = settings or Settings()
     app = FastAPI(
-        title="Ontology-Backed Knowledge Wiki Backend",
+        title="Ontology-Backed Knowledge Wiki 后端",
         version="0.1.0",
     )
     app.state.settings = resolved_settings
@@ -246,6 +257,7 @@ def create_app(
     app.state.source_service = source_service or SourceService(resolved_settings)
     app.state.qa_config = qa_config
     app.state.llm_client = llm_client
+    app.state.ontology_llm_client = ontology_llm_client
 
     cors_origins = resolved_settings.cors_origin_list
     app.add_middleware(
@@ -256,7 +268,7 @@ def create_app(
         allow_headers=["*"],
     )
 
-    # --- error handlers ---------------------------------------------------
+    # --- 错误处理器 -------------------------------------------------------
     @app.exception_handler(BackendError)
     async def _backend_error_handler(_request: Request, exc: BackendError) -> JSONResponse:
         return JSONResponse(status_code=exc.http_status, content=exc.to_dict())
@@ -281,7 +293,7 @@ def create_app(
         errors = exc.errors()
         first = errors[0] if errors else {}
         loc = ".".join(str(part) for part in (first.get("loc") or []))
-        message = first.get("msg") or "Request validation failed"
+        message = first.get("msg") or "请求校验失败"
         return JSONResponse(
             status_code=422,
             content={
@@ -305,7 +317,7 @@ def create_app(
             },
         )
 
-    # --- status -----------------------------------------------------------
+    # --- 状态 -------------------------------------------------------------
     def _status_payload() -> dict[str, Any]:
         manager: SyncManager = app.state.sync_manager
         st = manager.status()
@@ -340,16 +352,16 @@ def create_app(
         manager: SyncManager = app.state.sync_manager
         body = payload or {}
         if not isinstance(body, dict):
-            raise ValidationFailure("Request body must be a JSON object.", stage="validation")
+            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
         revision = body.get("revision")
         if revision is not None and not isinstance(revision, str):
-            raise ValidationFailure("Field 'revision' must be a string.", stage="validation", field="revision")
+            raise ValidationFailure("字段 'revision' 必须为字符串。", stage="validation", field="revision")
         if isinstance(revision, str) and not revision.strip():
             revision = None
         rebuild = _parse_bool(body.get("rebuild"), default=False, field="rebuild")
         main_branch = body.get("main_branch")
         if main_branch is not None and not isinstance(main_branch, str):
-            raise ValidationFailure("Field 'main_branch' must be a string.", stage="validation", field="main_branch")
+            raise ValidationFailure("字段 'main_branch' 必须为字符串。", stage="validation", field="main_branch")
         result = manager.sync(revision=revision, rebuild=rebuild, main_branch=main_branch or None)
         return {
             "sync": result.sync,
@@ -373,7 +385,7 @@ def create_app(
         body = payload or {}
         revision = body.get("revision") if isinstance(body, dict) else None
         if revision is not None and not isinstance(revision, str):
-            raise ValidationFailure("Field 'revision' must be a string.", stage="validation", field="revision")
+            raise ValidationFailure("字段 'revision' 必须为字符串。", stage="validation", field="revision")
         result = manager.rebuild(revision=revision or None)
         return {
             "sync": result.sync,
@@ -381,7 +393,110 @@ def create_app(
             "history": result.history,
         }
 
-    # --- queries ----------------------------------------------------------
+    # --- 场景驱动的候选本体生成 / 审核 / 激活 -----------------------------
+    # 候选本体独立存储在 data/ontologies/candidates/，生成与编辑不会修改
+    # data/ontologies/active.json；只有显式批准且结构校验通过的候选才会生效。
+    def _resolve_ontology_llm() -> Any:
+        if app.state.ontology_llm_client is not None:
+            return app.state.ontology_llm_client
+        return OpenAICompatibleChatClient(resolved_settings)
+
+    @app.get("/api/ontology/active")
+    def get_active_ontology() -> dict[str, Any]:
+        store = OntologyStore(resolved_settings)
+        return active_ontology_payload(store)
+
+    @app.get("/api/ontology/candidates")
+    def get_ontology_candidates() -> dict[str, Any]:
+        store = OntologyStore(resolved_settings)
+        return list_candidates_payload(store)
+
+    @app.post("/api/ontology/active/draft")
+    def post_active_ontology_draft() -> dict[str, Any]:
+        try:
+            return create_update_candidate(resolved_settings)
+        except BackendError as exc:
+            _raise_redacted(exc, resolved_settings)
+
+    @app.post("/api/ontology/candidates/{ontology_id}/revise")
+    def post_ontology_candidate_revision(ontology_id: str) -> dict[str, Any]:
+        try:
+            return create_update_candidate(resolved_settings, ontology_id)
+        except BackendError as exc:
+            _raise_redacted(exc, resolved_settings)
+
+    @app.post("/api/ontology/generate")
+    def post_ontology_generate(payload: Any = Body(...)) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
+        scenario = payload.get("scenario")
+        if not isinstance(scenario, str) or not scenario.strip():
+            raise ValidationFailure(
+                "字段 'scenario' 必须为非空字符串。", stage="validation", field="scenario"
+            )
+        name = payload.get("name")
+        if name is not None and not isinstance(name, str):
+            raise ValidationFailure(
+                "字段 'name' 如果提供，必须为字符串。", stage="validation", field="name"
+            )
+        try:
+            return generate_candidate(
+                resolved_settings,
+                scenario=scenario,
+                name=name,
+                llm_client=_resolve_ontology_llm(),
+            )
+        except BackendError as exc:
+            _raise_redacted(exc, resolved_settings)
+
+    @app.get("/api/ontology/candidates/{ontology_id}")
+    def get_ontology_candidate(ontology_id: str) -> dict[str, Any]:
+        store = OntologyStore(resolved_settings)
+        return get_candidate_payload(store, ontology_id)
+
+    @app.put("/api/ontology/candidates/{ontology_id}")
+    def put_ontology_candidate(
+        ontology_id: str, payload: Any = Body(...)
+    ) -> dict[str, Any]:
+        if not isinstance(payload, dict):
+            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
+        try:
+            return update_candidate(resolved_settings, ontology_id, payload)
+        except BackendError as exc:
+            _raise_redacted(exc, resolved_settings)
+
+    @app.post("/api/ontology/candidates/{ontology_id}/approve")
+    def post_ontology_approve(
+        ontology_id: str, payload: dict[str, Any] | None = Body(default=None)
+    ) -> dict[str, Any]:
+        body = payload or {}
+        if not isinstance(body, dict):
+            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
+        approved_by = body.get("approved_by")
+        if approved_by is not None and not isinstance(approved_by, str):
+            raise ValidationFailure(
+                "字段 'approved_by' 如果提供，必须为字符串。",
+                stage="validation",
+                field="approved_by",
+            )
+        apply = body.get("apply", True)
+        if not isinstance(apply, bool):
+            raise ValidationFailure(
+                "字段 'apply' 必须为布尔值。", stage="validation", field="apply"
+            )
+        try:
+            return approve_candidate(
+                resolved_settings,
+                ontology_id,
+                approved_by=approved_by.strip()
+                if isinstance(approved_by, str) and approved_by.strip()
+                else None,
+                apply=apply,
+            )
+        except BackendError as exc:
+            _raise_redacted(exc, resolved_settings)
+
+    # --- 查询 -------------------------------------------------------------
     @contextmanager
     def _query_backend(app_obj: FastAPI) -> Iterator[Any]:
         backend_obj = app_obj.state.backend
@@ -400,18 +515,17 @@ def create_app(
             return app.state.llm_client
         config = _qa_config_from_settings(resolved_settings, app.state.qa_config)
         if build_generation_client is None:
-            raise QAConfigurationError("QA generation client is unavailable.")
+            raise QAConfigurationError("QA 生成客户端不可用。")
         return build_generation_client(config.llm)
 
     def _answer_query(payload: Any, *, request: Request | None = None) -> dict[str, Any]:
-        # Request body is parsed as a plain dict on purpose: only the optional
-        # top-level `user_role` field is read for presentation focus; nested
-        # options, other body keys, query string and headers are ignored.
+        # 有意将请求体解析为普通 dict：仅读取可选的顶层 `user_role` 字段用于
+        # 展示侧重；嵌套的 options、其他请求体键、查询字符串与请求头均被忽略。
         if not isinstance(payload, dict):
-            raise ValidationFailure("Request body must be a JSON object.", stage="validation")
+            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
         question_raw = payload.get("question")
         if not isinstance(question_raw, str) or not question_raw.strip():
-            raise ValidationFailure("Field 'question' must be a non-empty string.", stage="validation", field="question")
+            raise ValidationFailure("字段 'question' 必须为非空字符串。", stage="validation", field="question")
         question = question_raw.strip()
 
         raw_mode = payload.get("mode")
@@ -435,7 +549,7 @@ def create_app(
             mode = "compare"
         else:
             raise ValidationFailure(
-                f"Unsupported mode {raw_mode!r}; expected 'wiki', 'vector_baseline' or 'compare'.",
+                f"不支持的模式 {raw_mode!r}；应为 'wiki'、'vector_baseline' 或 'compare'。",
                 stage="validation",
                 field="mode",
             )
@@ -461,7 +575,7 @@ def create_app(
 
         config = _qa_config_from_settings(resolved_settings, app.state.qa_config)
         if _QA_IMPORT_ERROR is not None:
-            raise QAConfigurationError(f"QA package could not be imported: {_QA_IMPORT_ERROR}")
+            raise QAConfigurationError(f"无法导入 QA 包：{_QA_IMPORT_ERROR}")
 
         top_k_raw = options_raw.get("top_k", payload.get("top_k"))
         top_k = config.retrieval.top_k
@@ -470,7 +584,7 @@ def create_app(
                 top_k = max(1, int(top_k_raw))
             except (TypeError, ValueError) as exc:
                 raise ValidationFailure(
-                    f"Field 'top_k' must be an integer, got {top_k_raw!r}",
+                    f"字段 'top_k' 必须为整数，实际为 {top_k_raw!r}",
                     stage="validation",
                     field="top_k",
                 ) from exc
@@ -481,7 +595,7 @@ def create_app(
                 graph_hops = max(0, int(graph_hops_raw))
             except (TypeError, ValueError) as exc:
                 raise ValidationFailure(
-                    f"Field 'graph_hops' must be an integer, got {graph_hops_raw!r}",
+                    f"字段 'graph_hops' 必须为整数，实际为 {graph_hops_raw!r}",
                     stage="validation",
                     field="graph_hops",
                 ) from exc
@@ -496,10 +610,10 @@ def create_app(
             ),
         )
 
-        # Presentation role priority: authenticated request.user profile role,
-        # then optional top-level body `user_role`, then the local-development
-        # OKW_USER_ROLE fallback.  Invalid/unknown values are ignored safely.
-        # It is passed per call and never stored on the app or engines.
+        # 展示岗位优先级：已认证 request.user 的 profile 岗位，
+        # 其次是可选的顶层请求体 `user_role`，最后是本地开发的
+        # OKW_USER_ROLE 回退值。无效/未知值会被安全忽略。
+        # 它按调用传递，绝不存储到应用或引擎上。
         user_role = None
         if resolve_request_user_role is not None:
             requested_role = payload.get("user_role")
@@ -548,7 +662,7 @@ def create_app(
                     "approach": "vector_rag",
                 }
                 return result
-            # compare: both engines read the same pinned snapshot.
+            # compare：两个引擎读取同一个已固定的快照。
             wiki_answer = _run_engine(WikiQAEngine(qa_backend, llm, config))
             baseline_answer = _run_engine(VectorRAGEngine(qa_backend, llm, config))
             baseline_payload = answer_to_api_payload(baseline_answer, mode="vector_baseline")
@@ -572,11 +686,10 @@ def create_app(
     def post_query(request: Request, payload: Any = Body(...)) -> dict[str, Any]:
         return _answer_query(payload, request=request)
 
-    # --- wiki pages -------------------------------------------------------
-    # Both routes go through ``_query_backend`` so the injected backend (or a
-    # pinned snapshot for ``LocalBackend``) is reused: no per-request backend
-    # instance is created and list/detail metadata always comes from the same
-    # active snapshot as the returned page records.
+    # --- Wiki 页面 --------------------------------------------------------
+    # 两个路由都经过 ``_query_backend``，以复用注入的后端（或对 ``LocalBackend``
+    # 使用已固定的快照）：不会为每个请求创建后端实例，列表/详情元数据始终
+    # 与返回的页面记录来自同一个活动快照。
     @app.get("/api/wiki/pages")
     def get_wiki_pages(
         query: str = Query(default=""),
@@ -592,7 +705,7 @@ def create_app(
             lister = getattr(wiki_backend, "list_wiki_pages", None)
             if not callable(lister):
                 raise BackendError(
-                    "The active backend does not support listing Wiki pages.",
+                    "活动后端不支持列出 Wiki 页面。",
                     stage="wiki",
                 )
             return lister(
@@ -607,7 +720,7 @@ def create_app(
         key = page_id.strip() if isinstance(page_id, str) else ""
         if not key:
             raise ValidationFailure(
-                "Field 'page_id' must be a non-empty string.",
+                "字段 'page_id' 必须为非空字符串。",
                 stage="validation",
                 field="page_id",
             )
@@ -620,7 +733,7 @@ def create_app(
                 page_getter = getattr(wiki_backend, "get_wiki_page", None)
                 if not callable(page_getter):
                     raise BackendError(
-                        "The active backend does not support reading Wiki pages.",
+                        "活动后端不支持读取 Wiki 页面。",
                         stage="wiki",
                     )
                 raw = page_getter(key)
@@ -640,7 +753,7 @@ def create_app(
                         )
         if not isinstance(detail, dict):
             raise NotFoundError(
-                f"Wiki page {key!r} was not found in the active index.",
+                f"在活动索引中未找到 Wiki 页面 {key!r}。",
                 stage="wiki",
                 field="page_id",
             )
@@ -656,7 +769,7 @@ def create_app(
                 page_getter = getattr(wiki_backend, "get_wiki_page", None)
                 if not callable(page_getter):
                     raise BackendError(
-                        "The active backend does not support reading Wiki pages.",
+                        "活动后端不支持读取 Wiki 页面。",
                         stage="wiki",
                     )
                 raw = page_getter(key)
@@ -676,7 +789,7 @@ def create_app(
                         )
         if not isinstance(detail, dict):
             raise NotFoundError(
-                f"Wiki page {key!r} was not found in the active index.",
+                f"在活动索引中未找到 Wiki 页面 {key!r}。",
                 stage="wiki",
                 field="page_id",
             )
@@ -689,18 +802,18 @@ def create_app(
     def put_wiki_page(payload: Any = Body(...)) -> dict[str, Any]:
         if not isinstance(payload, dict):
             raise ValidationFailure(
-                "Request body must be a JSON object.", stage="validation"
+                "请求体必须是一个 JSON 对象。", stage="validation"
             )
         key = _validate_wiki_page_key(payload.get("page_id"))
         if "body" not in payload:
             raise ValidationFailure(
-                "Field 'body' is required.", stage="validation", field="body"
+                "字段 'body' 为必填项。", stage="validation", field="body"
             )
         body = payload.get("body")
         commit_message = payload.get("commit_message")
         if commit_message is not None and not isinstance(commit_message, str):
             raise ValidationFailure(
-                "Field 'commit_message' must be a string.",
+                "字段 'commit_message' 必须为字符串。",
                 stage="validation",
                 field="commit_message",
             )
@@ -717,7 +830,7 @@ def create_app(
                 and publish_requested != sync_requested
             ):
                 raise ValidationFailure(
-                    "Fields 'sync' and 'publish' must agree when both are provided.",
+                    "同时提供 'sync' 与 'publish' 字段时，二者必须一致。",
                     stage="validation",
                     field="publish",
                 )
@@ -728,7 +841,7 @@ def create_app(
         expected_sha256 = payload.get("expected_sha256")
         if expected_sha256 is not None and not isinstance(expected_sha256, str):
             raise ValidationFailure(
-                "Field 'expected_sha256' must be a string.",
+                "字段 'expected_sha256' 必须为字符串。",
                 stage="validation",
                 field="expected_sha256",
             )
@@ -737,7 +850,7 @@ def create_app(
         rel_path = str(detail.get("path") or "").strip()
         if not canonical_id or not rel_path:
             raise BackendError(
-                "The active index page record is missing its page id or path.",
+                "活动索引的页面记录缺少页面 id 或路径。",
                 stage="wiki",
             )
         try:
@@ -763,7 +876,7 @@ def create_app(
         commit_message = payload.get("commit_message")
         if commit_message is not None and not isinstance(commit_message, str):
             raise ValidationFailure(
-                "Field 'commit_message' must be a string.",
+                "字段 'commit_message' 必须为字符串。",
                 stage="validation",
                 field="commit_message",
             )
@@ -772,7 +885,7 @@ def create_app(
         rel_path = str(detail.get("path") or "").strip()
         if not canonical_id or not rel_path:
             raise BackendError(
-                "The active index page record is missing its page id or path.",
+                "活动索引的页面记录缺少页面 id 或路径。",
                 stage="wiki",
             )
         try:
@@ -795,7 +908,7 @@ def create_app(
         body = payload or {}
         if not isinstance(body, dict):
             raise ValidationFailure(
-                "Request body must be a JSON object.", stage="validation"
+                "请求体必须是一个 JSON 对象。", stage="validation"
             )
         key = _validate_wiki_page_key(body.get("page_id"))
         return _publish_wiki_page_from_payload(key, body)
@@ -807,12 +920,12 @@ def create_app(
         body = payload or {}
         if not isinstance(body, dict):
             raise ValidationFailure(
-                "Request body must be a JSON object.", stage="validation"
+                "请求体必须是一个 JSON 对象。", stage="validation"
             )
         key = _validate_wiki_page_key(page_id)
         return _publish_wiki_page_from_payload(key, body)
 
-    # --- imports ----------------------------------------------------------
+    # --- 导入 -------------------------------------------------------------
     @app.post("/api/import/upload")
     async def post_import_upload(
         file: UploadFile = File(...),
@@ -829,11 +942,11 @@ def create_app(
     ) -> dict[str, Any]:
         filename = Path(file.filename or "").name
         if not filename:
-            raise ValidationFailure("Uploaded file must have a filename.", stage="validation", file=filename or None, field="file")
+            raise ValidationFailure("上传的文件必须有文件名。", stage="validation", file=filename or None, field="file")
         suffix = Path(filename).suffix.lower()
         if suffix not in ALLOWED_UPLOAD_EXTENSIONS:
             raise ValidationFailure(
-                f"Unsupported file extension {suffix or '<none>'}; supported: "
+                f"不支持的文件扩展名 {suffix or '<none>'}；支持："
                 + ", ".join(sorted(ALLOWED_UPLOAD_EXTENSIONS)),
                 stage="validation",
                 file=filename,
@@ -842,17 +955,17 @@ def create_app(
         try:
             data = await file.read()
         except Exception as exc:
-            raise ImportFailure(f"Could not read uploaded file: {exc}", stage="upload", file=filename, field="file") from exc
+            raise ImportFailure(f"无法读取上传的文件：{exc}", stage="upload", file=filename, field="file") from exc
         finally:
             try:
                 await file.close()
             except Exception:
                 pass
         if not data:
-            raise ValidationFailure("Uploaded file is empty.", stage="validation", file=filename, field="file")
+            raise ValidationFailure("上传的文件为空。", stage="validation", file=filename, field="file")
         if len(data) > resolved_settings.max_upload_bytes:
             raise FileTooLargeError(
-                f"Uploaded file is {len(data)} bytes, exceeding limit of {resolved_settings.max_upload_bytes} bytes.",
+                f"上传的文件大小为 {len(data)} 字节，超过 {resolved_settings.max_upload_bytes} 字节的限制。",
                 stage="validation",
                 file=filename,
                 field="file",
@@ -904,7 +1017,7 @@ def create_app(
         store = SourceStore(resolved_settings)
         raw = store.get_job(job_id)
         if raw is None:
-            raise NotFoundError(f"Import job {job_id!r} was not found.", stage="retry", field="job_id")
+            raise NotFoundError(f"未找到导入任务 {job_id!r}。", stage="retry", field="job_id")
         existing = ImportJob.model_validate(raw)
         if existing.status != "failed":
             return _job_payload(existing)
@@ -913,8 +1026,8 @@ def create_app(
         owned, changed_elsewhere = pending_owned_dirty_paths(resolved_settings, existing, dirty_before)
         effective_dirty = set(dirty_before) - set(owned)
         if changed_elsewhere:
-            # Files we previously generated now differ from our stored hashes:
-            # treat them as user edits and do not auto-commit over them.
+            # 我们先前生成的文件现在与存储的哈希不一致：
+            # 将其视为用户编辑，不自动提交覆盖它们。
             effective_dirty.update(changed_elsewhere)
 
         retried = service.retry_job(job_id)
@@ -934,17 +1047,17 @@ def create_app(
         warnings = list(outcome.warnings or [])
         if changed_elsewhere:
             warnings.append(
-                "Previously generated files were modified since the failed attempt; auto-commit skipped for: "
+                "自上次失败尝试以来，先前生成的文件已被修改；已跳过自动提交："
                 + ", ".join(changed_elsewhere)
             )
         return _job_payload(processed, extra_metadata=extra_meta or None, warnings=warnings or None)
 
-    # --- static frontend (if built) --------------------------------------
+    # --- 静态前端（若已构建） --------------------------------------------
     dist_dir = Path(resolved_settings.repo_root) / "frontend" / "dist"
     if dist_dir.is_dir():
         app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="frontend")
 
-    # Close cached graph handles on shutdown.
+    # 关闭缓存的图句柄。
     @app.on_event("shutdown")
     def _shutdown_backend() -> None:
         backend_obj = app.state.backend

@@ -1,9 +1,8 @@
-"""Configuration for QA, vector baseline and evaluation runs.
+"""QA、向量基线和评测运行的配置。
 
-All integrations are configured through environment variables (or an explicit
-mapping passed by tests/callers).  No credentials are hard-coded.  Missing
-required configuration raises :class:`ConfigurationError` with an actionable
-message instead of silently falling back to a fake model.
+所有集成均通过环境变量（或由测试/调用方传入的显式映射）配置。不会硬编码
+任何凭据。缺少必需配置时会抛出带可操作提示的 :class:`ConfigurationError`，
+而不是静默回退到伪造模型。
 """
 
 from __future__ import annotations
@@ -66,11 +65,11 @@ _PLACEHOLDER_CONFIG_RE = re.compile(
 
 
 class ConfigurationError(RuntimeError):
-    """Raised when required runtime configuration is missing or invalid."""
+    """必需运行时配置缺失或无效时抛出。"""
 
 
 def is_placeholder_config_value(value: Any) -> bool:
-    """True for obvious template/placeholder values shipped in .env.example."""
+    """对于 .env.example 中自带的明显模板/占位值返回 True。"""
     if value is None:
         return False
     text = str(value).strip()
@@ -103,7 +102,7 @@ def _get_float(env: Mapping[str, str], *names: str, default: float) -> float:
     try:
         return float(raw)
     except ValueError as exc:
-        raise ConfigurationError(f"{names[0]} must be a number, got {raw!r}") from exc
+        raise ConfigurationError(f"{names[0]} 必须是数字，实际为 {raw!r}") from exc
 
 
 def _get_int(env: Mapping[str, str], *names: str, default: int) -> int:
@@ -113,7 +112,7 @@ def _get_int(env: Mapping[str, str], *names: str, default: int) -> int:
     try:
         return int(raw)
     except ValueError as exc:
-        raise ConfigurationError(f"{names[0]} must be an integer, got {raw!r}") from exc
+        raise ConfigurationError(f"{names[0]} 必须是整数，实际为 {raw!r}") from exc
 
 
 def _get_optional_positive_int(env: Mapping[str, str], *names: str) -> int | None:
@@ -123,10 +122,36 @@ def _get_optional_positive_int(env: Mapping[str, str], *names: str) -> int | Non
     try:
         value = int(raw)
     except ValueError as exc:
-        raise ConfigurationError(f"{names[0]} must be a positive integer, got {raw!r}") from exc
+        raise ConfigurationError(f"{names[0]} 必须是正整数，实际为 {raw!r}") from exc
     if value <= 0:
-        raise ConfigurationError(f"{names[0]} must be a positive integer, got {raw!r}")
+        raise ConfigurationError(f"{names[0]} 必须是正整数，实际为 {raw!r}")
     return value
+
+
+_REASONING_EFFORT_LEVELS = {
+    "none",
+    "minimal",
+    "low",
+    "medium",
+    "high",
+    "xhigh",
+    "max",
+    "ultra",
+}
+
+
+def _normalize_reasoning_effort(raw: str | None) -> str | None:
+    if raw is None:
+        return None
+    text = str(raw).strip().lower()
+    if not text:
+        return None
+    if text not in _REASONING_EFFORT_LEVELS:
+        allowed = "/".join(sorted(_REASONING_EFFORT_LEVELS))
+        raise ConfigurationError(
+            f"推理强度必须是以下值之一（{allowed}），实际为 {raw!r}"
+        )
+    return text
 
 
 def _get_bool(env: Mapping[str, str], *names: str, default: bool) -> bool:
@@ -138,7 +163,7 @@ def _get_bool(env: Mapping[str, str], *names: str, default: bool) -> bool:
         return True
     if text in {"0", "false", "no", "off"}:
         return False
-    raise ConfigurationError(f"{names[0]} must be a boolean (true/false), got {raw!r}")
+    raise ConfigurationError(f"{names[0]} 必须是布尔值（true/false），实际为 {raw!r}")
 
 
 def _is_local_url(url: str) -> bool:
@@ -155,6 +180,7 @@ class ModelConfig:
     model_version: str | None = None
     temperature: float = 0.0
     max_tokens: int = DEFAULT_LLM_MAX_TOKENS
+    reasoning_effort: str | None = None
     timeout_seconds: float = 60.0
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -264,6 +290,14 @@ class ModelConfig:
                     "OKW_LLM_MAX_TOKENS",
                     "LLM_MAX_TOKENS",
                 ),
+                "REASONING_EFFORT": (
+                    "QA_LLM_REASONING_EFFORT",
+                    "OKW_LLM_REASONING_EFFORT",
+                    "LLM_REASONING_EFFORT",
+                    "QA_LLM_EFFORT",
+                    "OKW_LLM_EFFORT",
+                    "LLM_EFFORT",
+                ),
                 "TIMEOUT": (
                     "QA_LLM_TIMEOUT",
                     "QA_LLM_TIMEOUT_SECONDS",
@@ -279,10 +313,9 @@ class ModelConfig:
             }
             names = lambda key: aliases[key]  # noqa: E731
         if prefix.startswith("QA_"):
-            # Template .env files keep QA_* placeholder values while real
-            # shared configuration lives in OKW_* variables.  If the QA model
-            # value is only a placeholder, ignore the whole QA_* block so the
-            # OKW_* / shared variables are used instead.
+            # 模板 .env 文件会保留 QA_* 占位值，而真正的共享配置位于
+            # OKW_* 变量中。如果 QA 模型值只是占位符，则忽略整块 QA_* 配置，
+            # 以便改用 OKW_* / 共享变量。
             qa_model_names = [
                 name for name in aliases["MODEL"] if name.startswith("QA_")
             ]
@@ -304,6 +337,11 @@ class ModelConfig:
             provider = normalize_embedding_provider(provider)
             if provider == "siliconflow" and not base_url:
                 base_url = SILICONFLOW_DEFAULT_BASE_URL
+        reasoning_effort = None
+        if prefix != "QA_EMBED_":
+            reasoning_effort = _normalize_reasoning_effort(
+                _get(env, *names("REASONING_EFFORT"))
+            )
         return cls(
             provider=provider,
             base_url=base_url,
@@ -312,6 +350,7 @@ class ModelConfig:
             model_version=_get(env, *names("MODEL_VERSION")),
             temperature=_get_float(env, *names("TEMPERATURE"), default=0.0),
             max_tokens=_get_int(env, *names("MAX_TOKENS"), default=DEFAULT_LLM_MAX_TOKENS),
+            reasoning_effort=reasoning_effort,
             timeout_seconds=_get_float(env, *names("TIMEOUT_SECONDS"), *names("TIMEOUT"), default=60.0),
         )
 
@@ -330,15 +369,15 @@ class ModelConfig:
             provider = normalize_embedding_provider(self.provider)
             if provider not in {"openai_compatible", "siliconflow"}:
                 raise ConfigurationError(
-                    f"Unsupported embedding provider {self.provider!r}; "
-                    "configure an OpenAI-compatible or SiliconFlow endpoint or inject a custom client."
+                    f"不支持的嵌入提供方 {self.provider!r}；"
+                    "请配置 OpenAI 兼容或 SiliconFlow 端点，或注入自定义客户端。"
                 )
             base_url = self.effective_base_url
         else:
             if self.provider != "openai_compatible":
                 raise ConfigurationError(
-                    f"Unsupported model provider {self.provider!r} for {purpose}; "
-                    "configure an OpenAI-compatible endpoint or inject a custom client."
+                    f"{purpose} 用途不支持模型提供方 {self.provider!r}；"
+                    "请配置 OpenAI 兼容端点，或注入自定义客户端。"
                 )
             base_url = self.base_url
         if not base_url:
@@ -349,8 +388,8 @@ class ModelConfig:
             missing.append(f"{prefix}API_KEY")
         if missing:
             raise ConfigurationError(
-                f"Missing required {purpose} configuration: {', '.join(missing)}. "
-                "Set these environment variables (see .env.example)."
+                f"缺少必需的 {purpose} 配置：{', '.join(missing)}。"
+                "请设置这些环境变量（见 .env.example）。"
             )
 
     def describe(self) -> dict[str, Any]:
@@ -361,17 +400,17 @@ class ModelConfig:
             "model_version": self.model_version,
             "temperature": self.temperature,
             "max_tokens": self.max_tokens,
+            "reasoning_effort": self.reasoning_effort,
         }
 
 
 @dataclass
 class RerankConfig:
-    """Optional retrieval rerank stage configuration (disabled by default).
+    """可选的检索重排阶段配置（默认禁用）。
 
-    Credentials are never included in :meth:`describe` or ``repr``.  Failure
-    policy is fail-closed: when rerank is enabled and the reranker call fails,
-    retrieval returns a safe error instead of silently falling back to the
-    un-reranked order.
+    凭据永远不会包含在 :meth:`describe` 或 ``repr`` 中。失败策略为
+    fail-closed：启用重排后，如果重排器调用失败，检索会返回安全错误，
+    而不是静默回退到未重排的顺序。
     """
 
     enabled: bool = False
@@ -450,7 +489,7 @@ class RerankConfig:
 
     @classmethod
     def from_settings(cls, settings: Any) -> "RerankConfig":
-        """Build from backend ``Settings`` (env aliases already resolved)."""
+        """根据后端 ``Settings`` 构建（环境变量别名已解析）。"""
         enabled = bool(getattr(settings, "rerank_enabled", False))
         provider = normalize_rerank_provider(getattr(settings, "rerank_provider", None))
         base_url = getattr(settings, "rerank_base_url", None)
@@ -478,31 +517,31 @@ class RerankConfig:
         provider = normalize_rerank_provider(self.provider)
         if provider != "siliconflow":
             raise ConfigurationError(
-                f"Unsupported rerank provider {self.provider!r}; use 'siliconflow'."
+                f"不支持的重排提供方 {self.provider!r}；请使用 'siliconflow'。"
             )
         base_url = self.effective_base_url
         missing: list[str] = []
         if not base_url:
-            missing.append("QA_RERANK_BASE_URL (or OKW_RERANK_BASE_URL)")
+            missing.append("QA_RERANK_BASE_URL（或 OKW_RERANK_BASE_URL）")
         if not self.model:
-            missing.append("QA_RERANK_MODEL (or OKW_RERANK_MODEL)")
+            missing.append("QA_RERANK_MODEL（或 OKW_RERANK_MODEL）")
         if self.top_n is not None and int(self.top_n) <= 0:
-            missing.append("QA_RERANK_TOP_N must be a positive integer")
+            missing.append("QA_RERANK_TOP_N 必须是正整数")
         if float(self.timeout_seconds) <= 0:
-            missing.append("QA_RERANK_TIMEOUT_SECONDS must be a positive number")
+            missing.append("QA_RERANK_TIMEOUT_SECONDS 必须是正数")
         if not self.api_key and base_url and not _is_local_url(base_url):
             missing.append(
-                "QA_RERANK_API_KEY (or OKW_RERANK_API_KEY / OKW_EMBEDDING_API_KEY)"
+                "QA_RERANK_API_KEY（或 OKW_RERANK_API_KEY / OKW_EMBEDDING_API_KEY）"
             )
         if missing:
             raise ConfigurationError(
-                f"Missing required rerank configuration: {', '.join(missing)}. "
-                "Set these environment variables or leave QA_RERANK_ENABLED/OKW_RERANK_ENABLED off."
+                f"缺少必需的重排配置：{', '.join(missing)}。"
+                "请设置这些环境变量，或关闭 QA_RERANK_ENABLED/OKW_RERANK_ENABLED。"
             )
         if str(self.failure_mode or "").strip().lower() not in SUPPORTED_RERANK_FAILURE_MODES:
             raise ConfigurationError(
-                f"Unsupported rerank failure mode {self.failure_mode!r}; "
-                "only 'fail_closed' is supported."
+                f"不支持的重排失败模式 {self.failure_mode!r}；"
+                "目前仅支持 'fail_closed'。"
             )
 
     def describe(self) -> dict[str, Any]:

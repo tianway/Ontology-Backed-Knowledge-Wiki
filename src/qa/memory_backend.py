@@ -1,8 +1,7 @@
-"""In-memory implementation of the QA retrieval protocol.
+"""QA 检索协议的内存实现。
 
-This is a real lexical/in-memory backend used for focused automated tests and
-for local wiring when a shared backend is injected.  It contains no seed data
-and never fabricates legal sources, questions, answers or scores.
+这是一个真实的词法/内存后端，用于有针对性的自动化测试，以及在注入共享后端时
+用于本地接线。它不包含任何种子数据，也绝不编造法律来源、问题、答案或评分。
 """
 
 from __future__ import annotations
@@ -51,7 +50,7 @@ def _lexical_score(query: str, text: str) -> float:
 
 
 class InMemoryKnowledgeBackend:
-    """Simple deterministic backend implementing the shared retrieval protocol."""
+    """实现共享检索协议的简单确定性后端。"""
 
     def __init__(
         self,
@@ -207,7 +206,7 @@ class InMemoryKnowledgeBackend:
                 or subject in entity_norm
                 or obj in entity_norm
             ):
-                # Also allow entity id stored in metadata.
+                # 也允许实体 id 存储在元数据中。
                 meta_values = " ".join(str(v).lower() for v in fact.metadata.values())
                 if entity_norm not in meta_values:
                     return False
@@ -236,7 +235,7 @@ class InMemoryKnowledgeBackend:
             matched_paths.append(path.model_copy(deep=True))
             matched_facts.extend(f.model_copy(deep=True) for f in path.facts)
 
-        # Multi-hop traversal over adjacency when more than one hop is requested.
+        # 请求多跳时，基于邻接关系进行多跳遍历。
         if query.hops > 1 and entity_norm and self.graph_facts:
             frontier = {entity_norm}
             visited = {entity_norm}
@@ -254,7 +253,7 @@ class InMemoryKnowledgeBackend:
                 frontier = next_frontier
                 if not frontier:
                     break
-        # Deduplicate facts.
+        # 对事实去重。
         dedup: list[GraphFact] = []
         seen: set[tuple[str, str, str]] = set()
         for fact in matched_facts:

@@ -79,6 +79,8 @@ procedure_coverage与scenario_fit仅对8道fictional_case题求平均。失败�
 ## 文档
 
 - docs/POC_CODING_AGENT_BRIEF.md：中文实施简报与验收要求（默认中文）
+- docs/POC_FINAL_REPORT.md：POC 最终报告（中文，20 题精选展示子集版）
+- docs/POC_FINAL_REPORT_40.md：POC 最终报告（中文，40 题完整评测版）
 - docs/LOCAL_OPERATIONS.md：本地运维、导入、编译、同步和恢复
 - docs/POC_REPORT.md：语料、测试、索引与未完成项审计
 - docs/API_CONTRACT.md：前后端 API 契约

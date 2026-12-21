@@ -1,7 +1,7 @@
-"""SiliconFlow embedding/rerank provider and QA retrieval rerank stage tests.
+"""SiliconFlow 嵌入/重排提供方及 QA 检索重排阶段的测试。
 
-All HTTP endpoints are local fake servers; no external network or real
-credentials are used.  Synthetic legal-looking text comes from ``helpers``.
+所有 HTTP 端点均为本地伪服务器；不访问外部网络，也不使用真实凭据。
+看似法律文本的合成内容来自 ``helpers``。
 """
 
 from __future__ import annotations
@@ -77,7 +77,7 @@ class _FakeHandler(BaseHTTPRequestHandler):
         self.end_headers()
         try:
             self.wfile.write(encoded)
-        except OSError:  # pragma: no cover - client timed out and closed
+        except OSError:  # pragma: no cover - 客户端超时并关闭连接
             pass
 
 
@@ -99,7 +99,7 @@ def fake_server(responder):
 def _embedding_responder(path, body, record):
     assert path.endswith("/embeddings")
     inputs = body.get("input") or []
-    # Return indices out of order to verify client-side standardization.
+    # 乱序返回索引，以验证客户端侧的标准化处理。
     data = [
         {"index": idx, "embedding": [float(idx + 1), 0.5, 0.25, 0.125]}
         for idx in reversed(range(len(inputs)))
@@ -128,7 +128,7 @@ def _rerank_responder(scores: list[float], *, include_model: bool = True, docs: 
 
 
 # ---------------------------------------------------------------------------
-# SiliconFlow embedding client / config
+# SiliconFlow 嵌入客户端 / 配置
 # ---------------------------------------------------------------------------
 
 
@@ -254,7 +254,7 @@ def test_siliconflow_embedding_client_rejects_dimension_change_across_calls():
             ModelConfig(provider="siliconflow", base_url=base_url, model="m", api_key=SECRET)
         )
         assert len(client.embed(["a"])[0]) == 2
-        with pytest.raises(ModelCallError, match="dimension changed"):
+        with pytest.raises(ModelCallError, match="嵌入维度从"):
             client.embed(["b"])
 
 
@@ -286,12 +286,12 @@ def test_embedding_model_config_siliconflow_alias_defaults_and_validation():
             {"QA_EMBED_PROVIDER": "siliconflow", "QA_EMBED_MODEL": "BAAI/bge-m3"},
             prefix="QA_EMBED_",
         ).validate(purpose="embedding")
-    with pytest.raises(ConfigurationError, match="Unsupported embedding provider"):
+    with pytest.raises(ConfigurationError, match="不支持的嵌入提供方"):
         ModelConfig(provider="bogus", base_url="http://x", model="m").validate(
             purpose="embedding"
         )
-    # Generation still rejects non-OpenAI-compatible providers.
-    with pytest.raises(ConfigurationError, match="Unsupported model provider"):
+    # 生成用途仍拒绝非 OpenAI 兼容的提供方。
+    with pytest.raises(ConfigurationError, match="不支持模型提供方"):
         ModelConfig(
             provider="siliconflow", base_url="http://x/v1", model="m"
         ).validate(purpose="generation")
@@ -312,7 +312,7 @@ def test_qa_config_reads_okw_siliconflow_embedding_aliases():
 
 
 # ---------------------------------------------------------------------------
-# Rerank config
+# 重排配置
 # ---------------------------------------------------------------------------
 
 
@@ -370,26 +370,26 @@ def test_rerank_config_key_fallback_to_embedding_key_and_validation_errors():
         RerankConfig.from_env(
             {"OKW_RERANK_ENABLED": "true", "OKW_RERANK_MODEL": RERANK_MODEL}
         ).validate()
-    with pytest.raises(ConfigurationError, match="Unsupported rerank provider"):
+    with pytest.raises(ConfigurationError, match="不支持的重排提供方"):
         RerankConfig(
             enabled=True, provider="other", model=RERANK_MODEL, api_key=SECRET
         ).validate()
-    with pytest.raises(ConfigurationError, match="failure mode"):
+    with pytest.raises(ConfigurationError, match="重排失败模式"):
         RerankConfig(
             enabled=True, model=RERANK_MODEL, api_key=SECRET, failure_mode="fail_open"
         ).validate()
-    with pytest.raises(ConfigurationError, match="positive integer"):
+    with pytest.raises(ConfigurationError, match="必须是正整数"):
         RerankConfig.from_env(
             {"OKW_RERANK_ENABLED": "true", "OKW_RERANK_MODEL": RERANK_MODEL, "OKW_RERANK_TOP_N": "0"}
         )
-    with pytest.raises(ConfigurationError, match="boolean"):
+    with pytest.raises(ConfigurationError, match="布尔值"):
         RerankConfig.from_env({"OKW_RERANK_ENABLED": "maybe"})
-    # Disabled config needs no model/key.
+    # 禁用状态的配置不需要模型/密钥。
     RerankConfig(enabled=False, model=None, api_key=None).validate()
 
 
 # ---------------------------------------------------------------------------
-# Reranker client
+# 重排客户端
 # ---------------------------------------------------------------------------
 
 
@@ -419,7 +419,7 @@ def test_reranker_client_payload_sorting_and_top_n():
         }
         assert SECRET not in requests[-1]["raw"]
 
-        # top_n is clamped to the candidate count and returns only the top N.
+        # top_n 会限制在候选数量以内，只返回前 N 条。
         items = client.rerank("q", ["d0", "d1", "d2"], top_n=2)
         assert [item.index for item in items] == [1, 0]
         assert requests[-1]["body"]["top_n"] == 2
@@ -427,7 +427,7 @@ def test_reranker_client_payload_sorting_and_top_n():
         assert requests[-1]["body"]["top_n"] == 2
         assert len(items) == 2
 
-        # Empty candidate list returns [] without any HTTP call.
+        # 候选列表为空时直接返回 []，不发起任何 HTTP 调用。
         before = len(requests)
         assert client.rerank("q", []) == []
         assert len(requests) == before
@@ -572,7 +572,7 @@ def test_reranker_client_timeout_and_connection_error_are_sanitized():
 
 
 # ---------------------------------------------------------------------------
-# Wiki hybrid rerank stage + fail-closed behavior
+# Wiki 混合重排阶段 + 失败关闭行为
 # ---------------------------------------------------------------------------
 
 
@@ -604,7 +604,7 @@ class _RecordingReranker:
             raise self.fail
         if self.items is not None:
             return self.items
-        # Reverse the candidate order with descending scores.
+        # 以递减分数反转候选顺序。
         return [
             RerankItem(index=idx, relevance_score=float(idx + 1))
             for idx in range(len(documents))
@@ -612,7 +612,7 @@ class _RecordingReranker:
 
 
 def test_wiki_hybrid_rerank_reorders_candidates_and_records_trace():
-    # Scores are intentionally highest for the last candidate.
+    # 分数故意设为最后一个候选最高。
     with fake_server(_rerank_responder([0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9])) as (
         base_url,
         requests,
@@ -639,15 +639,14 @@ def test_wiki_hybrid_rerank_reorders_candidates_and_records_trace():
             (entry["relevance_score"] for entry in scores), reverse=True
         )
         assert all("chunk_id" in entry and "channel" in entry for entry in scores)
-        # Fake server returned scores in candidate order; the highest candidate
-        # (last) must be selected first after sorting.
+        # 伪服务器按候选顺序返回分数；排序后最高的候选（最后一个）
+        # 必须被最先选中。
         assert scores[0]["candidate_index"] == rerank["candidate_count"] - 1
         assert scores[0]["original_rank"] == rerank["candidate_count"]
 
-        # Evidence order follows the rerank order and carries provenance metadata.
-        # The top reranked candidate is a source chunk (src-old is filtered out
-        # by validity for the current query date), so the first kept evidence is
-        # the next reranked candidate (src-new-chunk-2, rank 2).
+        # 证据顺序遵循重排顺序，并携带来源溯源元数据。
+        # 重排第一的候选是来源分块（src-old 因当前查询日期的效力被过滤），
+        # 因此第一条保留的证据是下一个重排候选（src-new-chunk-2，排名第 2）。
         expected_first = next(
             entry for entry in scores if entry["chunk_id"] == "src-new-chunk-2"
         )
@@ -658,7 +657,7 @@ def test_wiki_hybrid_rerank_reorders_candidates_and_records_trace():
         assert top_evidence.metadata["rerank_provider"] == "siliconflow"
         assert top_evidence.metadata["rerank_model"] == RERANK_MODEL
 
-        # Request payload and header checks.
+        # 请求载荷与请求头检查。
         assert requests
         sent = requests[-1]
         assert sent["path"] == "/v1/rerank"
@@ -670,7 +669,7 @@ def test_wiki_hybrid_rerank_reorders_candidates_and_records_trace():
         assert len(sent["body"]["documents"]) == rerank["candidate_count"]
         assert SECRET not in sent["raw"]
 
-        # Trace and API payload must not leak the credential.
+        # 追踪记录与 API 载荷不得泄漏凭据。
         answer = engine.answer(request, today=date(2026, 12, 17))
         payload = answer_to_api_payload(answer)
         assert payload["retrieval_trace"]["rerank"]["provider"] == "siliconflow"
@@ -693,8 +692,8 @@ def test_wiki_hybrid_rerank_respects_configured_top_n():
         assert rerank["top_n"] == 1
         assert len(rerank["scores"]) == 1
         assert requests[-1]["body"]["top_n"] == 1
-        # Only the single reranked candidate is selected; all evidence carries
-        # that candidate's rerank provenance and nothing else is kept.
+        # 只选中单个重排候选；所有证据都携带该候选的重排溯源信息，
+        # 不保留其他内容。
         assert bundle.trace.hybrid_hits == 1
         assert len(rerank["scores"]) == 1
         assert all(
@@ -722,7 +721,7 @@ def test_wiki_rerank_default_off_keeps_old_path_and_ignores_injected_reranker():
 
 def test_vector_rag_baseline_never_uses_reranker_even_when_enabled():
     def responder(path, body, record):
-        raise AssertionError("reranker must not be called by vector baseline")
+        raise AssertionError("向量基线不得调用重排器")
 
     with fake_server(responder) as (base_url, requests):
         config = _wiki_rerank_config(base_url)
@@ -757,9 +756,9 @@ def test_wiki_rerank_failure_fails_closed_without_generation_or_secret_leak(fail
         answer = engine.answer(
             QueryRequest(question="示例申请期限是多久？"), today=date(2026, 12, 17)
         )
-        assert requests, "reranker should have been attempted"
+        assert requests, "应当已尝试调用重排器"
     assert answer.status == "error"
-    assert "reranking failed" in answer.summary
+    assert "检索重排失败" in answer.summary
     assert llm.calls == []
     assert answer.claims == []
     assert answer.citations == []
@@ -839,7 +838,7 @@ def test_wiki_rerank_empty_candidates_records_not_applied():
 
 
 # ---------------------------------------------------------------------------
-# API wiring from Settings and QA CLI embedding path
+# 来自 Settings 的 API 接线，以及 QA CLI 嵌入路径
 # ---------------------------------------------------------------------------
 
 

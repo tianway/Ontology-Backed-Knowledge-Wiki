@@ -122,7 +122,7 @@ def test_example_placeholder_models_are_not_treated_as_configured(tmp_path: Path
     assert settings.llm_info()["configured"] is False
     with pytest.raises(ConfigurationError) as exc_info:
         settings.validate_llm()
-    assert "Missing required configuration" in str(exc_info.value)
+    assert "所需的配置" in str(exc_info.value)
 
 
 def test_env_example_placeholders_are_not_configured(tmp_path: Path, monkeypatch):

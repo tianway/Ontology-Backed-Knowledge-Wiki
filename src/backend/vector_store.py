@@ -1,18 +1,17 @@
-"""LanceDB vector projection store.
+"""LanceDB 向量投影存储。
 
-Three LanceDB tables live under ``<index_dir>/vectors``:
+``<index_dir>/vectors`` 下有三个 LanceDB 表：
 
-* ``wiki_pages`` -- one embedding per compiled Wiki page (page retrieval);
-* ``wiki_chunks`` -- chunked compiled Wiki page text (hybrid retrieval);
-* ``source_chunks`` -- chunked raw source text with parser source locations
-  (vector RAG baseline + provision lookup).
+* ``wiki_pages`` -- 每个已编译 Wiki 页面一条嵌入（页面检索）；
+* ``wiki_chunks`` -- 分块后的已编译 Wiki 页面文本（混合检索）；
+* ``source_chunks`` -- 带解析器来源位置的分块原始来源文本
+  （向量 RAG 基线 + 条款查找）。
 
-All tables store the owning ``page_id`` / ``source_id`` so incremental
-projection updates can delete and replace stale records.  Integration evidence
-on the local Windows dev host: lancedb 0.42.1 / pyarrow 26.0.1 supports
-``connect``, explicit fixed-size-list vector schemas, ``add``, cosine
-``search(...).distance_type("cosine")``, SQL ``delete`` and persistence across
-reopen (verified by the backend test-suite).
+所有表都存储所属的 ``page_id`` / ``source_id``，以便增量投影更新可以删除并
+替换过期记录。本地 Windows 开发主机上的集成证据：lancedb 0.42.1 / pyarrow 26.0.1
+支持 ``connect``、显式固定长度列表向量 schema、``add``、余弦
+``search(...).distance_type("cosine")``、SQL ``delete``，以及重新打开后的持久化
+（已由后端测试套件验证）。
 """
 
 from __future__ import annotations
@@ -62,9 +61,9 @@ class VectorStore:
         try:
             import lancedb  # type: ignore
             import pyarrow as pa  # type: ignore
-        except Exception as exc:  # pragma: no cover - environment specific
+        except Exception as exc:  # pragma: no cover - 取决于运行环境
             raise ProjectionFailure(
-                "LanceDB is not available; install lancedb and pyarrow from requirements.txt",
+                "LanceDB 不可用；请从 requirements.txt 安装 lancedb 与 pyarrow",
                 stage="projection",
             ) from exc
         self._lancedb = lancedb
@@ -78,7 +77,7 @@ class VectorStore:
     def engine_label(self) -> str:
         return f"lancedb {getattr(self._lancedb, '__version__', '')}".strip()
 
-    # --- schema / tables --------------------------------------------------
+    # --- schema / 表 ------------------------------------------------------
     def _schema(self, columns: tuple[str, ...]) -> Any:
         pa = self._pa
         fields = [pa.field(name, pa.string()) for name in columns]
@@ -105,7 +104,7 @@ class VectorStore:
         return table
 
     def missing_tables(self) -> list[str]:
-        """Return required table names that do not exist in this vector store."""
+        """返回此向量存储中尚不存在的必需表名。"""
         return [name for name in self._schemas() if self._open(name) is None]
 
     def reset(self) -> None:
@@ -120,7 +119,7 @@ class VectorStore:
     def close(self) -> None:
         return None
 
-    # --- writes -----------------------------------------------------------
+    # --- 写入 -------------------------------------------------------------
     def _add(self, name: str, rows: list[dict[str, Any]]) -> None:
         if not rows:
             return
@@ -132,8 +131,8 @@ class VectorStore:
             vector = row.get("vector")
             if vector is None or len(vector) != self.dimension:
                 raise ProjectionFailure(
-                    f"Vector for {name} row has dimension {len(vector) if vector is not None else None}, "
-                    f"expected {self.dimension}",
+                    f"{name} 行的向量维度为 {len(vector) if vector is not None else None}，"
+                    f"期望为 {self.dimension}",
                     stage="projection",
                 )
             payload["vector"] = [float(x) for x in vector]
@@ -182,7 +181,7 @@ class VectorStore:
         self._ensure_table("source_chunks").delete("true")
         self._add("source_chunks", rows)
 
-    # --- reads ------------------------------------------------------------
+    # --- 读取 -------------------------------------------------------------
     def search(self, name: str, vector: list[float], *, limit: int = 10, where: str | None = None) -> list[dict[str, Any]]:
         table = self._open(name)
         if table is None:
@@ -195,7 +194,7 @@ class VectorStore:
             query = query.select(columns)
             return list(query.limit(max(1, int(limit))).to_list())
         except Exception as exc:
-            raise ProjectionFailure(f"LanceDB search on {name} failed: {exc}", stage="projection") from exc
+            raise ProjectionFailure(f"在 {name} 上执行 LanceDB 搜索失败：{exc}", stage="projection") from exc
 
     def rows(self, name: str) -> list[dict[str, Any]]:
         table = self._open(name)
@@ -205,7 +204,7 @@ class VectorStore:
         try:
             return table.to_arrow().select(columns).to_pylist()
         except Exception as exc:
-            raise ProjectionFailure(f"Reading LanceDB table {name} failed: {exc}", stage="projection") from exc
+            raise ProjectionFailure(f"读取 LanceDB 表 {name} 失败：{exc}", stage="projection") from exc
 
     def counts(self) -> dict[str, int]:
         result: dict[str, int] = {}

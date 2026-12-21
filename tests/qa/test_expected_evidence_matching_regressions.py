@@ -1,6 +1,6 @@
-"""Regression tests for expected-evidence matching and error classification.
+"""期望证据匹配与错误分类的回归测试。
 
-Synthetic fixtures only.
+仅使用合成夹具。
 """
 
 from __future__ import annotations
@@ -127,7 +127,7 @@ def test_reasonable_excerpt_format_differences_still_match():
         "第3条 申请人应当提交申请材料。",
     ):
         assert match_expected_evidence(expected, _ev(excerpt=actual_excerpt)) == 1.0, actual_excerpt
-    # Actual chunk longer than the expected excerpt (contains it) still matches.
+    # 实际分块长于期望摘录（包含它）时仍可匹配。
     assert (
         match_expected_evidence(
             _spec(excerpt="申请人应当提交申请材料。"),
@@ -155,7 +155,7 @@ def test_expected_paragraph_cannot_be_replaced_by_arbitrary_tiny_offsets():
     expected = _spec(location={"paragraph": 12})
     actual = _ev(location={"char_start": 0, "char_end": 2}, excerpt="相同条文文本。")
     assert match_expected_evidence(expected, actual) == 0.0
-    # Even without an excerpt, a tiny 0-2 range is not credible provenance.
+    # 即使没有摘录，0-2 这样极小的范围也不是可信的来源出处。
     actual_no_excerpt = _ev(location={"char_start": 0, "char_end": 2}, excerpt=None)
     assert match_expected_evidence(expected, actual_no_excerpt) == 0.0
 
@@ -223,8 +223,8 @@ def test_antonym_excerpt_answer_is_categorized_as_citation_error_when_retrieval_
     )
     assert result.error_category == "citation_error"
     assert result.scores.citation_location == pytest.approx(0.0)
-    # evidence_support counts claims backed by any substantive citation;
-    # expected-evidence coverage is reported separately in details.
+    # evidence_support 统计由任意实质性引用支撑的断言；
+    # 期望证据覆盖率则在 details 中单独报告。
     assert result.scores.evidence_support == pytest.approx(1.0)
     assert result.details.get("claims_with_expected_evidence") == 0
 
@@ -297,7 +297,7 @@ def test_wrong_provision_prefix_cannot_be_hidden_by_containment():
         )
         == 0.0
     )
-    # Actual excerpt label contradicts the cited provision number.
+    # 实际摘录的条款标签与引用的条款编号矛盾。
     assert (
         match_expected_evidence(
             _spec(provision_number="第三条", excerpt="允许转让。"),
@@ -384,7 +384,7 @@ def test_semantically_safe_verbatim_variants_still_match():
             )
             == 1.0
         ), (expected_excerpt, actual_excerpt)
-    # Numeric and Chinese article labels remain interchangeable.
+    # 数字和中文条款标签仍可互换。
     assert (
         match_expected_evidence(
             _spec(provision_number="第十条", excerpt="第十条 允许转让。"),
@@ -432,8 +432,8 @@ def test_score_answer_flags_semantic_excerpt_mismatch_as_citation_error():
         ],
     )
     assert result.scores.citation_location == pytest.approx(0.0)
-    # evidence_support counts claims backed by any substantive citation;
-    # expected-evidence coverage is reported separately in details.
+    # evidence_support 统计由任意实质性引用支撑的断言；
+    # 期望证据覆盖率则在 details 中单独报告。
     assert result.scores.evidence_support == pytest.approx(1.0)
     assert result.details.get("claims_with_expected_evidence") == 0
     assert result.error_category == "citation_error"

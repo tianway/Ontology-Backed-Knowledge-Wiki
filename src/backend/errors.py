@@ -1,4 +1,4 @@
-"""Typed error hierarchy shared by the backend, API and CLI."""
+"""后端、API 与 CLI 共享的类型化错误层级。"""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from typing import Any
 
 
 class BackendError(Exception):
-    """Base error carrying a stable code, stage and optional source location."""
+    """携带稳定错误码、阶段（stage）和可选来源位置的基类错误。"""
 
     code = "BACKEND_ERROR"
     http_status = 500
@@ -132,4 +132,4 @@ def format_validation_report(issues: list[Any]) -> str:
         if field:
             where = f"{where} [{field}]"
         lines.append(f"{where}: {data.get('message') or data.get('msg')}")
-    return "\n".join(lines) if lines else "Wiki validation failed"
+    return "\n".join(lines) if lines else "Wiki 校验失败"

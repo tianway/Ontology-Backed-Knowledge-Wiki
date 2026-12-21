@@ -1,9 +1,9 @@
-# Environment & secrets (never commit)
+# 环境配置与密钥（严禁提交）
 .env
 .env.local
 .env.*.local
 
-# Python
+# Python 缓存
 __pycache__/
 *.py[cod]
 .venv/
@@ -11,17 +11,17 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 
-# Frontend (Node / Vite)
+# 前端（Node / Vite）
 frontend/node_modules/
 frontend/dist/
 frontend/.vite/
 
-# Local runtime & derived index caches (rebuildable from Git Wiki + snapshots)
+# 本地运行时与派生索引缓存（可由 Git Wiki + 快照重建）
 data/indexes/
 data/tmp/
 *.log
 
-# Runtime state written by the backend (not source; see README "Important Git Rules")
+# 后端写入的运行时状态（非源数据；参见 README 中的 Git 规则）
 .imports.lock
 data/sync/
 *.tsbuildinfo

@@ -1,4 +1,4 @@
-"""Runnable evaluation for Wiki-as-SSOT and the vector RAG baseline."""
+"""Wiki-as-SSOT 与向量 RAG 基线的可运行评测。"""
 
 from __future__ import annotations
 
@@ -37,7 +37,7 @@ DEFAULT_APPROACHES: tuple[ApproachName, ...] = ("wiki_ssot", "vector_rag")
 
 
 class EvaluationConfigurationError(ValueError):
-    """Raised when an evaluation run is misconfigured."""
+    """评测运行配置错误时抛出。"""
 
 
 @dataclass
@@ -146,14 +146,14 @@ def _validate_same_generation_model(engines: dict[str, Any]) -> dict[str, Any]:
     }
     if len(unique) > 1:
         raise EvaluationConfigurationError(
-            "Wiki-as-SSOT and vector RAG baseline must use the same generation model "
-            f"configuration; got {signatures}"
+            "Wiki-as-SSOT 与向量 RAG 基线必须使用相同的生成模型配置；"
+            f"实际为 {signatures}"
         )
     if len(engines) > 1:
         first = next(iter(signatures.values()))
         if not first.get("model"):
             raise EvaluationConfigurationError(
-                "Generation client must expose its model identifier for comparable evaluation."
+                "为进行可比较的评测，生成客户端必须暴露其模型标识。"
             )
     return signatures
 
@@ -218,11 +218,10 @@ def _canonical_digest(value: Any) -> str:
 
 
 def _version_signal(metadata: Any) -> dict[str, Any]:
-    """Extract fields that identify one published index/corpus snapshot.
+    """提取用于标识某个已发布索引/语料快照的字段。
 
-    Known revision fields are preferred so unrelated metadata additions do not
-    look like drift.  Older backends without revision-named fields fall back to
-    the whole metadata mapping (minus fields the QA layer adds itself).
+    优先使用已知的修订版本字段，这样无关的元数据新增不会被误判为漂移。没有
+    修订命名字段的旧后端则回退到整个元数据映射（去掉 QA 层自行添加的字段）。
     """
     if not isinstance(metadata, dict):
         return {}
@@ -255,7 +254,7 @@ def _engine_backend_object(engine: Any) -> Any | None:
 def _read_engine_backend_state(
     engine: Any,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Read index metadata plus a version/source fingerprint for one engine."""
+    """读取一个引擎的索引元数据以及版本/来源指纹。"""
     backend_obj = _engine_backend_object(engine)
     if backend_obj is None:
         return {}, {
@@ -273,14 +272,14 @@ def _read_engine_backend_state(
         raw_metadata = adapter.index_metadata()
         if isinstance(raw_metadata, dict):
             metadata = dict(raw_metadata)
-    except Exception as exc:  # pragma: no cover - defensive around shared backend
+    except Exception as exc:  # pragma: no cover - 对共享后端的防御性处理
         metadata_error = f"{type(exc).__name__}: {exc}"
 
     raw_sources: list[Any] = []
     sources_error: str | None = None
     try:
         raw_sources = list(adapter.list_sources() or [])
-    except Exception as exc:  # pragma: no cover - defensive around shared backend
+    except Exception as exc:  # pragma: no cover - 对共享后端的防御性处理
         sources_error = f"{type(exc).__name__}: {exc}"
     source_records = sorted(_canonical_json(item) for item in raw_sources)
 
@@ -298,7 +297,7 @@ def _read_engine_backend_state(
 def _collect_backend_slots(
     engine: Any, seen: set[tuple[Any, ...]]
 ) -> list[tuple[Any, str, Any]]:
-    """Find the mutable adapter/backend attributes an engine retrieves through."""
+    """查找引擎检索所经过的可变 adapter/backend 属性。"""
     slots: list[tuple[Any, str, Any]] = []
 
     def visit(owner: Any, attr: str) -> None:
@@ -332,7 +331,7 @@ def _collect_backend_slots(
 
 
 class EvaluationRunner:
-    """Runs approved questions against both approaches with one model config."""
+    """使用同一模型配置对两种方案运行已审核题目。"""
 
     def __init__(
         self,
@@ -381,7 +380,7 @@ class EvaluationRunner:
         selected_approaches = list(approaches)
         for approach in selected_approaches:
             if approach not in self.engines:
-                raise EvaluationConfigurationError(f"Unknown approach: {approach}")
+                raise EvaluationConfigurationError(f"未知方案：{approach}")
 
         model_signatures = _validate_same_generation_model(
             {name: self.engines[name] for name in selected_approaches}
@@ -392,13 +391,12 @@ class EvaluationRunner:
             details = "; ".join(
                 f"{issue.location}: {issue.message}" for issue in validation.issues
             )
-            raise EvaluationDataError(f"Evaluation dataset validation failed: {details}")
+            raise EvaluationDataError(f"评测数据集校验失败：{details}")
         selection: ApprovedSelection = select_approved(question_list)
         if not selection.approved:
             raise EvaluationDataError(
-                "No approved questions are available for official evaluation; "
-                "review and approve questions (review_status='approved' with reviewer "
-                "and reviewed_at) before running."
+                "没有可用于正式评测的已审核题目；请在运行前审核并批准题目"
+                "（review_status='approved'，并填写 reviewer 和 reviewed_at）。"
             )
 
         participating: list[tuple[str, Any]] = [
@@ -450,27 +448,27 @@ class EvaluationRunner:
                         pin_cm = None
                     except Exception as exc:
                         raise EvaluationConfigurationError(
-                            f"Cannot pin index snapshot for {type(underlying).__name__}: {exc}"
+                            f"无法为 {type(underlying).__name__} 固定索引快照：{exc}"
                         ) from exc
                 if pin_cm is not None:
                     if not (
                         hasattr(pin_cm, "__enter__") and hasattr(pin_cm, "__exit__")
                     ):
                         raise EvaluationConfigurationError(
-                            f"Backend {type(underlying).__name__}.pin() must return a "
-                            "context manager yielding a pinned backend view."
+                            f"后端 {type(underlying).__name__}.pin() 必须返回一个"
+                            "上下文管理器，且其产出为已固定的后端视图。"
                         )
                     try:
                         pinned_view = stack.enter_context(pin_cm)
                     except Exception as exc:
                         raise EvaluationConfigurationError(
-                            "Cannot acquire pinned index snapshot for "
-                            f"{type(underlying).__name__}: {exc}"
+                            "无法为 "
+                            f"{type(underlying).__name__} 获取已固定的索引快照：{exc}"
                         ) from exc
                     if pinned_view is None:
                         raise EvaluationConfigurationError(
-                            f"Backend {type(underlying).__name__}.pin() yielded no "
-                            "pinned backend view."
+                            f"后端 {type(underlying).__name__}.pin() 未产出"
+                            "已固定的后端视图。"
                         )
                     pinned_views[uid] = pinned_view
                     pinned_flags[uid] = True
@@ -508,9 +506,9 @@ class EvaluationRunner:
                     for name, fingerprint in baseline_fingerprints.items()
                 }
                 raise EvaluationConfigurationError(
-                    "Evaluation engines are bound to different index snapshots/revisions "
-                    f"and cannot be compared consistently: {versions}. "
-                    "Refusing to produce a mixed evaluation report."
+                    "评测引擎绑定到了不同的索引快照/修订版本，"
+                    f"无法保持一致比较：{versions}。"
+                    "拒绝生成混合评测报告。"
                 )
 
             def verify_unpinned_unchanged() -> None:
@@ -519,11 +517,11 @@ class EvaluationRunner:
                     baseline_fp = baseline_fingerprints.get(name, {})
                     if _canonical_json(current_fp) != _canonical_json(baseline_fp):
                         raise EvaluationConfigurationError(
-                            "Index snapshot/revision drifted during evaluation for "
-                            f"{name!r} (before={baseline_fp.get('version')}, "
-                            f"now={current_fp.get('version')}); the backend does not "
-                            "support pin() so this run would mix corpus revisions. "
-                            "Refusing to issue a mixed evaluation report."
+                            "评测期间索引快照/修订版本发生漂移："
+                            f"{name!r}（before={baseline_fp.get('version')}，"
+                            f"now={current_fp.get('version')}）；该后端不支持 "
+                            "pin()，因此本次运行会混合语料修订版本。"
+                            "拒绝出具混合评测报告。"
                         )
 
             snapshot_versions = {
@@ -541,10 +539,10 @@ class EvaluationRunner:
                 expected = snapshot_versions.get(approach, {})
                 if answer_signal != expected:
                     raise EvaluationConfigurationError(
-                        f"Answer for approach {approach!r} was produced from a "
-                        "different index snapshot/revision than the pinned evaluation "
-                        f"snapshot (expected={expected}, got={answer_signal}); "
-                        "refusing to issue a mixed evaluation report."
+                        f"方案 {approach!r} 的回答由与已固定评测快照不同的"
+                        "索引快照/修订版本生成"
+                        f"（expected={expected}，got={answer_signal}）；"
+                        "拒绝出具混合评测报告。"
                     )
 
             verify_unpinned_unchanged()
@@ -587,9 +585,8 @@ class EvaluationRunner:
                         top_k=self.engines[selected_approaches[0]].config.retrieval.top_k,
                     ),
                 )
-                # Simulated evaluation persona from the question's metadata is
-                # supplied identically to both approaches.  Only the role token
-                # is used; expected answers/reference material are never sent.
+                # 来自题目元数据的模拟评测角色会以相同方式提供给两种方案。
+                # 只使用角色 token；预期答案/参考资料绝不会被发送。
                 simulated_role = normalize_user_role(
                     (question.metadata or {}).get("target_user_role")
                 )
@@ -600,8 +597,7 @@ class EvaluationRunner:
                     answer: Answer | None = None
                     try:
                         if simulated_role is None:
-                            # Keep the legacy call shape for engines/wrappers
-                            # that do not accept a role keyword.
+                            # 对不接受 role 关键字的引擎/包装器保留旧调用形式。
                             answer = engine.answer(request, today=self.today)
                         else:
                             answer = engine.answer(
@@ -624,7 +620,7 @@ class EvaluationRunner:
                             error_category = "scoring_error"
                             error_reason = str(exc)
                             details = {}
-                    except Exception as exc:  # pragma: no cover - defensive
+                    except Exception as exc:  # pragma: no cover - 防御性处理
                         runtime_ms = (time.perf_counter() - started_q) * 1000
                         scores = None
                         error_category = "runtime_error"
@@ -665,7 +661,7 @@ class EvaluationRunner:
 
             verify_unpinned_unchanged()
 
-            # Aggregate average scores per approach.
+            # 按方案汇总平均分。
             for approach, summary in summaries.items():
                 approach_results = [
                     r for r in results if r.approach == approach and r.scores is not None
@@ -807,7 +803,7 @@ def _extract_corpus_revision(index_metadata: dict[str, Any]) -> dict[str, Any]:
 
 
 def write_report(report: EvaluationReport, output_dir: str | Path) -> dict[str, Path]:
-    """Write JSON report, run configuration and per-question CSV."""
+    """写出 JSON 报告、运行配置与逐题 CSV。"""
     out = Path(output_dir)
     out.mkdir(parents=True, exist_ok=True)
     report_path = out / "evaluation_report.json"

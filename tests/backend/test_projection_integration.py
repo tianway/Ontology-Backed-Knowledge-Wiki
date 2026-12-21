@@ -83,8 +83,8 @@ def test_real_storage_full_build_query_nochange_update_delete_reopen_rebuild(wor
         assert facts
         assert any(fact["object"] == "Application form" or fact["relation"] == "DEFINES" for fact in facts)
 
-    # No-change incremental update must be a true no-op for content and must
-    # still record the supplied new Wiki revision.
+    # 无变更的增量更新对内容必须是真正的空操作，同时仍应记录
+    # 传入的新 Wiki 修订版本。
     meta_nochange = update_index(settings, index_dir, wiki_revision="test-rev-2", embedder=embedder)
     assert meta_nochange["wiki_revision"] == "test-rev-2"
     assert meta_nochange["last_update"]["mode"] == "incremental"
@@ -95,8 +95,7 @@ def test_real_storage_full_build_query_nochange_update_delete_reopen_rebuild(wor
     assert meta_nochange["graph_node_count"] == meta["graph_node_count"]
     assert meta_nochange["graph_edge_count"] == meta["graph_edge_count"]
 
-    # Edit an existing Wiki page: incremental update replaces its graph page
-    # records and vectors.
+    # 编辑已有的 Wiki 页面：增量更新会替换其图页面记录与向量。
     concept_path = settings.wiki_path / "concepts" / "application-form.md"
     original_concept_text = concept_path.read_text(encoding="utf-8")
     concept_path.write_text(
@@ -118,7 +117,7 @@ def test_real_storage_full_build_query_nochange_update_delete_reopen_rebuild(wor
     )
     assert any(hit["page_id"] == "concepts/application-form" for hit in edit_hits)
 
-    # Add a standalone valid page; the next update adds its graph and vectors.
+    # 新增一个独立的合法页面；下一次更新会添加它的图与向量。
     extra_path = settings.wiki_path / "concepts" / "extra-application-form.md"
     extra_text = (
         original_concept_text.replace("id: concept_", "id: concept_extra_", 1)
@@ -137,7 +136,7 @@ def test_real_storage_full_build_query_nochange_update_delete_reopen_rebuild(wor
     counts_with_extra = vectors.counts()
     assert counts_with_extra["wiki_pages"] == 3
 
-    # Delete the extra page: incremental update removes exactly that page.
+    # 删除额外页面：增量更新恰好移除该页面。
     extra_path.unlink()
     meta_delete = update_index(settings, index_dir, wiki_revision="test-rev-5", embedder=embedder)
     assert meta_delete["last_update"]["removed_pages"] == ["concepts/extra-application-form"]
@@ -150,7 +149,7 @@ def test_real_storage_full_build_query_nochange_update_delete_reopen_rebuild(wor
     assert all(row["page_id"] != "concepts/extra-application-form" for row in vectors.rows("wiki_pages"))
     assert vectors.counts()["wiki_pages"] == 2
 
-    # Reopen both stores independently and verify persistence.
+    # 独立重新打开两个存储并验证持久化。
     with GraphStore(index_dir / "graph.lbug") as graph:
         assert graph.counts()["nodes"] == meta_delete["graph_node_count"]
         reloaded = graph.graph_query({"query_type": "relations", "entity": "Application form"})["facts"]
@@ -163,7 +162,7 @@ def test_real_storage_full_build_query_nochange_update_delete_reopen_rebuild(wor
     assert "bring two copies" in persisted_row["text"]
     assert "submit" in persisted_row["text"].lower() or "application form" in persisted_row["text"].lower()
 
-    # Full rebuild from the Wiki into a clean index directory.
+    # 从 Wiki 全量重建到一个干净的索引目录。
     del vectors, reopened_vectors
     gc.collect()
     shutil.rmtree(index_dir)
@@ -244,18 +243,18 @@ def test_real_graph_historical_queries_keep_repealed_versions_and_exclude_drafts
                 }
             return graph.graph_query(query)["facts"]
 
-        # Repealed version remains queryable inside its historical interval.
+        # 已废止版本在其历史区间内仍可查询。
         assert facts("Repealed Regulation", None)
         assert facts("Repealed Regulation", "2020-01-01")
         assert facts("Repealed Regulation", "2021-06-01")
         assert facts("Repealed Regulation", "2022-12-31")
         assert facts("Repealed Regulation", "2021-06-01", top_level=True)
-        # Before effective_from and at/after exclusive effective_to: not in force.
+        # 在 effective_from 之前以及不包含端点的 effective_to 当日或之后：未生效。
         assert facts("Repealed Regulation", "2019-12-31") == []
         assert facts("Repealed Regulation", "2023-01-01") == []
         assert facts("Repealed Regulation", "2024-01-01") == []
         assert facts("Repealed Regulation", "2024-01-01", top_level=True) == []
-        # Draft is never active, even within its recorded interval.
+        # 草案从不会生效，即使在其记录的区间内也是如此。
         assert facts("Draft Regulation", "2021-06-01") == []
 
         historical_lookup = graph.graph_query(
@@ -288,8 +287,7 @@ def test_missing_source_file_or_vector_table_never_publishes_incomplete_index(wo
     original_path = next((settings.sources_path / job.source_id).glob("original.*"))
     original_bytes = original_path.read_bytes()
 
-    # 1) Missing source snapshot: update and rebuild both fail and preserve
-    #    the previous complete index directory.
+    # 1) 来源快照缺失：更新与重建都会失败，并保留之前完整的索引目录。
     original_path.unlink()
     with pytest.raises(ProjectionFailure):
         update_index(settings, index_dir, wiki_revision="broken-update", embedder=embedder)
@@ -306,9 +304,8 @@ def test_missing_source_file_or_vector_table_never_publishes_incomplete_index(wo
     assert vectors.missing_tables() == []
     assert vectors.counts()["wiki_pages"] == 2
 
-    # 2) Restore the source but remove one vector table: incremental update
-    #    refuses to publish and leaves the old metadata intact; a full rebuild
-    #    recovers a complete index from the Wiki/source snapshots.
+    # 2) 恢复来源但移除一个向量表：增量更新拒绝发布并保持旧元数据不变；
+    #    全量重建可从 Wiki/来源快照恢复完整索引。
     original_path.write_bytes(original_bytes)
     stale_vectors = VectorStore(index_dir / "vectors", dimension=embedder.dimension)
     assert stale_vectors.counts()["wiki_chunks"] >= 1
@@ -377,7 +374,7 @@ def test_failed_parse_status_is_never_projected_as_answer_source(workspace: Path
     meta = build_index(settings, index_dir, wiki_revision="failed-rev", embedder=embedder)
     assert meta["document_count"] == 1
     assert meta["source_ids"] == [good_job.source_id]
-    assert meta["wiki_page_count"] == 2  # good source page + its concept page
+    assert meta["wiki_page_count"] == 2  # 正常的来源页面 + 其概念页面
     with GraphStore(index_dir / "graph.lbug") as graph:
         source_nodes = [node for node in graph.all_nodes() if node["type"] == "Source"]
         assert source_nodes and all(node["id"] != bad_job.source_id for node in source_nodes)
@@ -415,7 +412,7 @@ def test_md_suffixed_snapshot_is_canonicalized_and_update_records_new_revision(w
     with GraphStore(index_dir / "graph.lbug") as graph:
         assert all(node["page_id"] != "" and not node["page_id"].endswith(".md") for node in graph.all_nodes())
 
-    # Direct IndexProjector users also get the new revision recorded.
+    # 直接使用 IndexProjector 的调用方同样会记录新修订版本。
     direct = IndexProjector(settings, index_dir, embedder=embedder, wiki_revision="direct-rev").update()
     assert direct["wiki_revision"] == "direct-rev"
     assert direct["last_update"]["changed_pages"] == []

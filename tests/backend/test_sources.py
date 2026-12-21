@@ -71,7 +71,7 @@ def test_allowlist_enforces_official_domains_and_url_safety():
     ]
     for url in disallowed:
         allowed, reason = allowlist.is_allowed(url)
-        assert not allowed, f"{url} should be rejected"
+        assert not allowed, f"{url} 应被拒绝"
         assert reason
     with pytest.raises(AllowlistError):
         allowlist.check("https://example.com/a.pdf")
@@ -95,7 +95,7 @@ def test_downloader_rejects_disallowed_urls_and_redirects(settings):
     downloader2 = Downloader(settings, allowlist, transport=redirect_transport)
     with pytest.raises(AllowlistError) as exc_info:
         downloader2.fetch("https://www.gov.cn/start.pdf")
-    assert "Redirect target" in str(exc_info.value)
+    assert "重定向目标" in str(exc_info.value)
     assert redirect_transport.calls == ["https://www.gov.cn/start.pdf"]
 
     ok_transport = FakeTransport(
@@ -173,7 +173,7 @@ def test_local_import_manifest_traceability_and_duplicate_detection(settings, wo
     md = (settings.manifests_path / "import_manifest.md").read_text(encoding="utf-8")
     assert job.source_id in md and "Test Administrative Procedure Regulation" in md
 
-    # Re-import identical content: duplicate, same source record, no new source dir.
+    # 重新导入相同内容：识别为重复项，沿用同一来源记录，不新建来源目录。
     job2 = service.import_local_file(file_path, {"title": "Renamed copy"})
     assert job2.duplicate is True
     assert job2.source_id == job.source_id
@@ -213,7 +213,7 @@ def test_failed_ocr_is_recorded_and_retry_succeeds(workspace: Path):
     assert manifest["sources"][job.source_id]["parse_status"] == "failed"
     assert manifest["jobs"][0]["status"] == "failed"
 
-    # Retry with OCR enabled succeeds and keeps the same source id / job id.
+    # 启用 OCR 后重试成功，并保持相同的来源 ID / 任务 ID。
     settings_ocr = make_settings(workspace, ocr_enabled=True)
     service2 = SourceService(settings_ocr)
     retried = service2.retry_job(job.job_id)
@@ -272,7 +272,7 @@ def test_download_import_success_and_duplicate(settings, workspace: Path):
     assert meta["jurisdiction"] == "national"
     assert meta["origin"] == "url"
 
-    # Same content via local upload is detected as duplicate.
+    # 通过本地上传的相同内容会被识别为重复项。
     dup = service.import_upload("copy.txt", TXT_BYTES, {})
     assert dup.duplicate is True
     assert dup.source_id == job.source_id
@@ -291,7 +291,7 @@ def test_download_failure_is_recorded_and_retry_succeeds(settings, workspace: Pa
     assert "503" in job.error
     assert job.attempts == 1
 
-    # Retry with a working transport succeeds and preserves history.
+    # 使用可用的传输层重试成功，并保留历史记录。
     ok_transport = FakeTransport(
         {
             "https://www.gov.cn/docs/rule.txt": HttpResponse(
@@ -388,12 +388,12 @@ def test_discovery_filters_allowlist_and_normalizes_metadata(settings):
     assert shaanxi.jurisdiction == "shaanxi"
     assert len(result.rejected) == 3
     reasons = " ".join(str(item.get("reason")) for item in result.rejected)
-    assert "allowlist" in reasons
-    assert "invalid candidate" in reasons
-    # Prompt includes the allowlist and forbids prefecture/city sources.
+    assert "白名单" in reasons
+    assert "无效候选" in reasons
+    # 提示词包含白名单，并禁止地市/城市来源。
     prompt_text = " ".join(m["content"] for m in fake_llm.calls[0])
     assert "www.gov.cn" in prompt_text and "sft.shaanxi.gov.cn" in prompt_text
-    assert "Exclude prefecture" in prompt_text
+    assert "排除地市级" in prompt_text
 
 
 def test_discovery_without_llm_config_raises_clear_error(settings):

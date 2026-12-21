@@ -1,8 +1,7 @@
-"""Source-text grounding helpers shared by QA retrieval and answer checks.
+"""问答检索与答案校验共用的来源文本证据支撑辅助方法。
 
-The Wiki and raw source snapshots must agree on the actual provision, paragraph,
-character span, chunk and excerpt.  These helpers only inspect text and metadata;
-they never mutate source data or rerank retrieval results.
+Wiki 与原始来源快照必须在实际条款、段落、字符区间、分块和摘录上保持一致。
+这些辅助方法只检查文本和元数据，绝不修改来源数据，也不对检索结果重排。
 """
 
 from __future__ import annotations
@@ -94,7 +93,7 @@ def _cn_numeral_to_int(raw: str) -> int | None:
 
 
 def canonical_provision_number(value: Any) -> str | None:
-    """Canonical key so 第一条 / 第1条 / Article 1 / 第九百九十九条 compare equal."""
+    """规范化键，使 第一条 / 第1条 / Article 1 / 第九百九十九条 可以相等比较。"""
     if value is None:
         return None
     text = unicodedata.normalize("NFKC", str(value)).strip()
@@ -126,10 +125,9 @@ def canonical_provision_number(value: Any) -> str | None:
 
 
 def excerpt_starts_in_paragraph(excerpt_norm: str, paragraph_norm: str) -> bool:
-    """True only when the excerpt begins inside the referenced paragraph.
+    """仅当摘录起始于所引用段落内部时才返回 True。
 
-    Multi-paragraph excerpts are allowed if the referenced paragraph is their
-    first paragraph; an excerpt starting in a later paragraph never matches.
+    若所引用段落是跨段摘录的第一段，则允许多段摘录；起始于后续段落的摘录永远不匹配。
     """
     if not excerpt_norm or not paragraph_norm:
         return False
@@ -260,7 +258,7 @@ def get_source_index(text: str) -> SourceTextIndex:
 
 
 def _as_int(value: Any) -> tuple[bool, int | None]:
-    """Return (valid, int_value). None/blank is valid with no value."""
+    """返回 (valid, int_value)。None/空白视为有效且无值。"""
     if value in (None, ""):
         return True, None
     if isinstance(value, bool):
@@ -283,10 +281,10 @@ def align_evidence_to_source(
     check_excerpt: bool = True,
     index: SourceTextIndex | None = None,
 ) -> EvidenceAlignment:
-    """Check that provision/location/excerpt all point to the same source text.
+    """检查条款/位置/摘录是否都指向同一来源文本。
 
-    When ``check_excerpt`` is False the excerpt is treated as Wiki-derived
-    context; only the validity of the stated provision/location is checked.
+    当 ``check_excerpt`` 为 False 时，摘录被视为 Wiki 衍生上下文；
+    只检查所声明条款/位置本身的有效性。
     """
     index = index or get_source_index(raw_text)
     location = dict(location or {})
@@ -303,7 +301,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "invalid_provision_number",
-                f"unrecognized provision_number {ev_raw!r}",
+                f"无法识别的 provision_number {ev_raw!r}",
             )
         )
     loc_key = canonical_provision_number(loc_prov_raw) if loc_prov_raw else None
@@ -311,7 +309,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "invalid_location_provision_number",
-                f"unrecognized location.provision_number {loc_prov_raw!r}",
+                f"无法识别的 location.provision_number {loc_prov_raw!r}",
             )
         )
     heading_key = canonical_provision_number(heading_raw) if heading_raw else None
@@ -320,15 +318,15 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "provision_conflict",
-                f"location.provision_number {loc_prov_raw!r} conflicts with "
-                f"provision_number {ev_raw!r}",
+                f"location.provision_number {loc_prov_raw!r} 与 "
+                f"provision_number {ev_raw!r} 冲突",
             )
         )
     if heading_key and (ev_key or loc_key) and heading_key not in {k for k in (ev_key, loc_key) if k}:
         problems.append(
             GroundingProblem(
                 "heading_provision_conflict",
-                f"location.heading {heading_raw!r} conflicts with the stated provision",
+                f"location.heading {heading_raw!r} 与所声明的条款冲突",
             )
         )
     effective_key = ev_key or loc_key or heading_key
@@ -343,7 +341,7 @@ def align_evidence_to_source(
                 GroundingProblem(
                     "provision_not_found",
                     f"provision_number {ev_raw or loc_prov_raw or heading_raw!r} "
-                    "does not exist in the referenced source text",
+                    "在所引用的来源文本中不存在",
                 )
             )
 
@@ -352,7 +350,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "invalid_paragraph",
-                f"invalid location.paragraph {location.get('paragraph')!r}",
+                f"无效的 location.paragraph {location.get('paragraph')!r}",
             )
         )
         para_index = None
@@ -361,8 +359,8 @@ def align_evidence_to_source(
             problems.append(
                 GroundingProblem(
                     "paragraph_out_of_range",
-                    f"location.paragraph {para_index} is out of range for the referenced "
-                    f"source text ({len(index.paragraphs)} paragraphs)",
+                    f"location.paragraph {para_index} 超出所引用来源文本的范围"
+                    f"（共 {len(index.paragraphs)} 个段落）",
                 )
             )
             para_index = None
@@ -370,7 +368,7 @@ def align_evidence_to_source(
             problems.append(
                 GroundingProblem(
                     "paragraph_provision_mismatch",
-                    f"location.paragraph {para_index} does not belong to provision "
+                    f"location.paragraph {para_index} 不属于条款 "
                     f"{ev_raw or loc_prov_raw or heading_raw!r}",
                 )
             )
@@ -381,7 +379,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "invalid_char_start",
-                f"invalid location.char_start {location.get('char_start')!r}",
+                f"无效的 location.char_start {location.get('char_start')!r}",
             )
         )
         char_start = None
@@ -389,7 +387,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "invalid_char_end",
-                f"invalid location.char_end {location.get('char_end')!r}",
+                f"无效的 location.char_end {location.get('char_end')!r}",
             )
         )
         char_end = None
@@ -397,7 +395,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "char_start_out_of_range",
-                f"location.char_start {char_start} is out of range for the source text",
+                f"location.char_start {char_start} 超出来源文本范围",
             )
         )
         char_start = None
@@ -405,7 +403,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "char_end_out_of_range",
-                f"location.char_end {char_end} is out of range for the source text",
+                f"location.char_end {char_end} 超出来源文本范围",
             )
         )
         char_end = None
@@ -413,7 +411,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "char_range_reversed",
-                "location.char_end must not precede location.char_start",
+                "location.char_end 不得早于 location.char_start",
             )
         )
         char_end = None
@@ -424,9 +422,9 @@ def align_evidence_to_source(
                 problems.append(
                     GroundingProblem(
                         "excerpt_provision_mismatch",
-                        f"excerpt was not found within provision "
-                        f"{ev_raw or loc_prov_raw or heading_raw!r}; it belongs to a "
-                        "different part of the source text",
+                        f"在条款 "
+                        f"{ev_raw or loc_prov_raw or heading_raw!r} 内未找到该摘录；"
+                        "它属于来源文本的其他部分",
                     )
                 )
             elif para_index is not None:
@@ -435,8 +433,8 @@ def align_evidence_to_source(
                     problems.append(
                         GroundingProblem(
                             "excerpt_paragraph_mismatch",
-                            f"excerpt does not start at location.paragraph {para_index} "
-                            "in the referenced source text",
+                            f"摘录并非起始于所引用来源文本的 "
+                            f"location.paragraph {para_index}",
                         )
                     )
         elif para_index is not None:
@@ -445,8 +443,8 @@ def align_evidence_to_source(
                 problems.append(
                     GroundingProblem(
                         "excerpt_paragraph_mismatch",
-                        f"excerpt was not found at location.paragraph {para_index} "
-                        "in the referenced source text",
+                        f"在所引用来源文本的 location.paragraph {para_index} "
+                        "处未找到该摘录",
                     )
                 )
 
@@ -454,7 +452,7 @@ def align_evidence_to_source(
         problems.append(
             GroundingProblem(
                 "excerpt_not_found",
-                "excerpt was not found in the referenced source text",
+                "在所引用的来源文本中未找到该摘录",
             )
         )
 
@@ -464,7 +462,7 @@ def align_evidence_to_source(
             problems.append(
                 GroundingProblem(
                     "excerpt_char_range_mismatch",
-                    "excerpt was not found at the referenced character range",
+                    "在所引用的字符区间内未找到该摘录",
                 )
             )
         if effective_key and spans and not any(
@@ -474,7 +472,7 @@ def align_evidence_to_source(
             problems.append(
                 GroundingProblem(
                     "char_range_provision_mismatch",
-                    "location character range does not belong to provision "
+                    "location 字符区间不属于条款 "
                     f"{ev_raw or loc_prov_raw or heading_raw!r}",
                 )
             )
@@ -484,7 +482,7 @@ def align_evidence_to_source(
                 problems.append(
                     GroundingProblem(
                         "char_range_paragraph_mismatch",
-                        "location.paragraph does not overlap the referenced character range",
+                        "location.paragraph 与所引用的字符区间没有重叠",
                     )
                 )
 
@@ -499,7 +497,7 @@ def align_evidence_to_source(
 
 
 # ---------------------------------------------------------------------------
-# Explicit regulation + provision query anchoring
+# 显式法规 + 条款查询锚定
 # ---------------------------------------------------------------------------
 
 
@@ -579,18 +577,15 @@ def build_query_anchor(
     sources: Iterable[dict[str, Any]] = (),
     historical: bool = False,
 ) -> QueryAnchor | None:
-    """Build an anchor for a single-regulation + article query.
+    """为单法规 + 条文查询构建锚点。
 
-    Returns None for multi-document/comparison/general queries or queries
-    without an article provision.  Supports library full names with or without
-    ``《》``, reasonable abbreviations (e.g. dropping ``中华人民共和国`` or a
-    provincial prefix) and Chinese article numerals.
+    对于多文档/对比/泛化查询，或没有条文条款的查询返回 None。
+    支持带或不带 ``《》`` 的法规全称、合理简称（例如省略 ``中华人民共和国``
+    或省级前缀）以及中文条文数字。
 
-    When ``historical`` is True the anchor matches the same regulation
-    identity across version-marked snapshots (e.g. ``示例现行条例`` and
-    ``示例旧版条例``) so a historical query can still resolve to the version
-    that was in force on the requested date.  The requested article numbers
-    remain strictly enforced.
+    当 ``historical`` 为 True 时，锚点会在带版本标记的快照之间匹配同一法规标识
+    （例如 ``示例现行条例`` 与 ``示例旧版条例``），使历史查询仍能解析到
+    请求日期当日有效的版本。请求的条文编号仍被严格强制。
     """
     target_keys = frozenset(
         key
@@ -605,7 +600,7 @@ def build_query_anchor(
         return None
     bracketed = [str(item).strip() for item in regulation_titles if str(item).strip()]
 
-    # alias -> (identity -> set of source ids, titles)
+    # 别名 -> (标识 -> 来源 id 集合, 标题)
     alias_to_sources: dict[str, dict[str, dict[str, Any]]] = {}
     alias_exact_identities: dict[str, set[str]] = {}
     all_aliases: dict[str, set[str]] = {}
@@ -647,7 +642,7 @@ def build_query_anchor(
             unknown = _title_core(raw_title) if historical else alias
             mention_resolutions.append((raw_title, {unknown or alias: set()}))
 
-    # Scan unbracketed question text (bracketed titles already handled).
+    # 扫描未加书名号的问题文本（书名号内标题已处理）。
     raw_question = unicodedata.normalize("NFKC", str(question or ""))
     stripped_question = _norm_title(REGULATION_BRACKET_RE.sub(" ", raw_question))
     occurrences: list[tuple[int, int, str]] = []
@@ -665,7 +660,7 @@ def build_query_anchor(
                 covered.append((idx, end))
                 occurrences.append((idx, end, alias))
             start = idx + 1
-    # Longer alias matches can supersede shorter overlaps discovered earlier.
+    # 较长的别名匹配可覆盖先前发现的较短重叠匹配。
     occurrences.sort(key=lambda item: (item[0], -(item[1] - item[0])))
     selected: list[tuple[int, int, str]] = []
     for item in occurrences:
@@ -691,7 +686,7 @@ def build_query_anchor(
         if not title_label:
             title_label = raw_label
     if len(distinct_identities) != 1:
-        # Multi-regulation/comparison question: preserve normal behavior.
+        # 多法规/对比问题：保持常规行为。
         return None
     identity = next(iter(distinct_identities))
     source_ids: set[str] = set()
@@ -699,18 +694,16 @@ def build_query_anchor(
         if identity in mapping:
             source_ids.update(mapping[identity])
     if historical:
-        # Historical queries resolve to the regulation identity family (all
-        # version-marked snapshots of the same regulation).  Whether a given
-        # snapshot was in force on the query date is decided by the caller's
-        # validity filter, not by the title mention.
+        # 历史查询解析到该法规的标识族（同一法规的所有带版本标记快照）。
+        # 某个快照在查询日期当日是否有效由调用方的效力过滤器决定，而非由标题提及决定。
         for source in source_list:
             if _source_identity(source) == identity:
                 sid = _source_sid(source)
                 if sid:
                     source_ids.add(sid)
-    # Only keep aliases that actually belong to the matched source_id(s).
-    # Another regulation or version that merely shares the version-stripped
-    # core identity (e.g. 示例现行条例 vs 示例旧版条例) must not be mixed in.
+    # 只保留实际属于匹配 source_id 的别名。
+    # 仅共享去掉版本后核心标识的其他法规或版本（例如 示例现行条例 与 示例旧版条例）
+    # 不得混入。
     alias_set: set[str] = set()
     if source_ids:
         for source in source_list:
@@ -720,8 +713,8 @@ def build_query_anchor(
             for title in _source_titles(source):
                 alias_set.update(_title_aliases(title))
     else:
-        # No source id was resolved (for example legacy sources without ids
-        # or an unknown explicit title): fall back to the normalized identity.
+        # 未解析到来源 id（例如没有 id 的旧来源或未知的显式标题）：
+        # 回退到规范化标识。
         alias_set.add(identity)
     if not alias_set:
         alias_set = {identity}
@@ -738,13 +731,13 @@ REGULATION_BRACKET_RE = re.compile(r"《[^》]*》|〈[^〉]*〉")
 
 
 def evidence_matches_anchor(evidence: Any, anchor: QueryAnchor) -> tuple[bool, str]:
-    """Return (matches, reason) for an explicit regulation+provision anchor."""
+    """针对显式法规+条款锚点返回 (matches, reason)。"""
     source_id = str(getattr(evidence, "source_id", None) or "")
     if anchor.source_ids:
         if source_id not in anchor.source_ids:
-            # Fall back to title matching only when no source id is present.
+            # 仅当不存在来源 id 时才回退到标题匹配。
             if source_id:
-                return False, "evidence source does not match explicitly requested regulation"
+                return False, "证据来源与显式请求的法规不匹配"
             title_values = [
                 getattr(evidence, "regulation_name", None),
                 getattr(evidence, "source_title", None),
@@ -754,20 +747,20 @@ def evidence_matches_anchor(evidence: Any, anchor: QueryAnchor) -> tuple[bool, s
                 for value in title_values
                 if value
             ):
-                return False, "evidence source does not match explicitly requested regulation"
+                return False, "证据来源与显式请求的法规不匹配"
     else:
         title_values = [
             getattr(evidence, "regulation_name", None),
             getattr(evidence, "source_title", None),
         ]
         if not any(value for value in title_values):
-            return False, "evidence source does not match explicitly requested regulation"
+            return False, "证据来源与显式请求的法规不匹配"
         if not any(
             _norm_title(value) in anchor.aliases
             for value in title_values
             if value
         ):
-            return False, "evidence source does not match explicitly requested regulation"
+            return False, "证据来源与显式请求的法规不匹配"
 
     provision_raw = getattr(evidence, "provision_number", None)
     location = getattr(evidence, "location", None) or {}
@@ -775,10 +768,10 @@ def evidence_matches_anchor(evidence: Any, anchor: QueryAnchor) -> tuple[bool, s
     ev_key = canonical_provision_number(provision_raw)
     loc_key = canonical_provision_number(location_provision) if location_provision else None
     if ev_key and loc_key and ev_key != loc_key:
-        return False, "evidence provision and location conflict"
+        return False, "证据条款与位置冲突"
     effective_key = ev_key or loc_key
     if not effective_key or effective_key not in anchor.provision_keys:
-        return False, "evidence provision does not match explicitly requested article"
+        return False, "证据条款与显式请求的条文不匹配"
     return True, ""
 
 
@@ -800,7 +793,7 @@ def filter_evidence_for_anchor(
 
 
 # ---------------------------------------------------------------------------
-# Explicit regulation+provision pairing (multi-regulation, multi-provision)
+# 显式法规+条款配对（多法规、多条款）
 # ---------------------------------------------------------------------------
 
 _QUERY_PROVISION_RE = re.compile(
@@ -817,11 +810,10 @@ _CLAUSE_SPLIT_RE = re.compile(
 
 @dataclass(frozen=True)
 class RequiredProvision:
-    """One explicitly requested (regulation, provision) pair.
+    """一个显式请求的（法规，条款）对。
 
-    Multi-regulation questions keep explicit pairings (e.g.
-    ``《A》第一条和《B》第二条`` becomes ``[(A, 第一条), (B, 第二条)]``) and are
-    never expanded into a Cartesian product of regulations x provisions.
+    多法规问题保持显式配对（例如 ``《A》第一条和《B》第二条`` 变为
+    ``[(A, 第一条), (B, 第二条)]``），绝不展开为法规 × 条款的笛卡尔积。
     """
 
     regulation_label: str
@@ -834,7 +826,7 @@ class RequiredProvision:
 
 
 def _compact_title_text(text: str) -> tuple[str, list[int]]:
-    """Lowercase ``text`` like ``_norm_title`` while keeping source offsets."""
+    """像 ``_norm_title`` 一样将 ``text`` 转为小写，同时保留源偏移量。"""
     chars: list[str] = []
     offsets: list[int] = []
     for index, ch in enumerate(text.lower()):
@@ -846,7 +838,7 @@ def _compact_title_text(text: str) -> tuple[str, list[int]]:
 
 
 def _query_provision_events(question: str) -> list[tuple[int, int, str, str]]:
-    """Return (start, end, raw_label, canonical_key) for each article mention."""
+    """为每次条文提及返回 (start, end, raw_label, canonical_key)。"""
     events: list[tuple[int, int, str, str]] = []
     for match in _QUERY_PROVISION_RE.finditer(question):
         raw = re.sub(r"\s+", " ", match.group(0)).strip()
@@ -907,9 +899,8 @@ def _build_regulation_resolver(sources: list[dict[str, Any]]):
             if not alias_set:
                 alias_set.add(identity)
             return identity, frozenset(sids), tuple(sorted(alias_set))
-        # Unknown explicit title (or an unresolved/ambiguous abbreviation):
-        # keep the requested title as the identity so other regulations are
-        # rejected rather than silently accepted.
+        # 未知的显式标题（或未解析/有歧义的简称）：
+        # 将请求的标题保留为标识，从而拒绝其他法规而非静默接受。
         unknown = _title_core(label) if historical else alias
         return (unknown or alias), frozenset(), (unknown or alias,)
 
@@ -924,14 +915,12 @@ def build_query_requirements(
     sources: Iterable[dict[str, Any]] = (),
     historical: bool = False,
 ) -> list[RequiredProvision]:
-    """Extract explicit (regulation, provision) pairs from a question.
+    """从问题中提取显式（法规，条款）对。
 
-    Pairing is by explicit mention: a provision belongs to the nearest
-    preceding regulation mention (within the same sentence/clause when
-    possible), and each requested pair is matched independently.  A model that
-    has ``《A》第一条和《B》第二条`` must therefore not satisfy ``B 第二条`` with
-    ``A 第二条``.  Queries without an explicit regulation title or without an
-    article number return an empty list (normal retrieval is unchanged).
+    配对依据显式提及：条款归属于最近的先前法规提及（尽可能限制在同一句子/子句内），
+    且每个请求的配对独立匹配。因此，拥有 ``《A》第一条和《B》第二条`` 的模型
+    不得用 ``A 第二条`` 来满足 ``B 第二条``。没有显式法规标题或没有条文编号的查询
+    返回空列表（常规检索保持不变）。
     """
     source_list = [item for item in sources if isinstance(item, dict)]
     raw_question = unicodedata.normalize("NFKC", str(question or ""))
@@ -939,7 +928,7 @@ def build_query_requirements(
         return []
     resolve = _build_regulation_resolver(source_list)
 
-    # -- regulation mentions (bracketed and known unbracketed aliases) ----
+    # -- 法规提及（书名号内及已知的未加书名号别名） -------------------------
     mentions: list[tuple[int, int, str]] = []
     bracket_spans: list[tuple[int, int]] = []
     for match in REGULATION_BRACKET_RE.finditer(raw_question):
@@ -974,7 +963,7 @@ def build_query_requirements(
                 if label:
                     mentions.append((start, end, label))
             search_from = idx + 1
-    # Drop alias matches that overlap a bracketed title.
+    # 丢弃与书名号内标题重叠的别名匹配。
     mentions = [
         mention
         for mention in mentions
@@ -987,11 +976,10 @@ def build_query_requirements(
     if not mentions:
         return []
 
-    # -- provision mentions -------------------------------------------------
+    # -- 条款提及 -----------------------------------------------------------
     provision_events = _query_provision_events(raw_question)
     if not provision_events:
-        # Fall back to caller-supplied provision numbers (single regulation
-        # only, mirroring build_query_anchor's legacy call style).
+        # 回退到调用方传入的条款编号（仅限单法规，沿用 build_query_anchor 的旧调用方式）。
         supplied: list[tuple[str, str]] = []
         seen_supplied: set[str] = set()
         for number in provision_numbers:
@@ -1003,8 +991,7 @@ def build_query_requirements(
         if not supplied:
             return []
         if len({_norm_title(label) for _, _, label in mentions}) > 1:
-            # Multiple regulation mentions without positional pairing: do
-            # not guess a Cartesian assignment.
+            # 存在多个法规提及但没有位置配对：不猜测笛卡尔积式的指派。
             return []
         start, _end, label = mentions[0]
         identity, source_ids, aliases = resolve(label, historical=historical)
@@ -1024,11 +1011,11 @@ def build_query_requirements(
             for raw_label, key in supplied
         ]
 
-    # -- pair each provision with its regulation mention -------------------
-    # A provision belongs to the most recent regulation mention; when several
-    # provisions follow one regulation (《A》第一条和第九百九十九条) they all
-    # belong to that regulation.  A new regulation mention starts a new pair
-    # group, so 《A》第一条和《B》第二条 never becomes A×{{1,2}} or {A,B}×1.
+    # -- 将每个条款与其法规提及配对 -----------------------------------------
+    # 条款归属于最近的法规提及；当一个法规后跟随多个条款
+    # （《A》第一条和第九百九十九条）时，它们都属于该法规。
+    # 新的法规提及会开启新的配对组，因此《A》第一条和《B》第二条绝不会变成
+    # A×{{1,2}} 或 {A,B}×1。
     events: list[tuple[int, str, Any]] = []
     for start, end, label in mentions:
         events.append((start, "regulation", (start, end, label)))
@@ -1064,8 +1051,7 @@ def build_query_requirements(
             _emit(current_mention, provision)
 
     if leading_provisions:
-        # Provisions mentioned before any regulation title: only safe to pair
-        # when the question names exactly one distinct regulation.
+        # 在任何法规标题之前提及的条款：仅当问题恰好提及一个不同法规时才可安全配对。
         distinct_labels = {_norm_title(label) for _, _, label in mentions}
         if len(distinct_labels) == 1:
             for provision in leading_provisions:
@@ -1130,7 +1116,7 @@ def filter_evidence_for_requirements(
         if matched:
             kept.append(ev)
         else:
-            rejected.append((ev, reasons[0] if reasons else "no matching requested regulation/provision"))
+            rejected.append((ev, reasons[0] if reasons else "没有匹配所请求法规/条款的结果"))
     return kept, rejected
 
 
@@ -1167,7 +1153,7 @@ def requirement_trace_record(requirement: RequiredProvision) -> dict[str, Any]:
 
 
 def requirement_trace_record_key(record: dict[str, Any]) -> tuple[str, str]:
-    """Stable identity of a serialized requirement (regulation + provision key)."""
+    """已序列化要求的稳定标识（法规 + 条款键）。"""
     return (
         str(record.get("regulation") or "").strip(),
         str(record.get("provision_key") or "").strip(),
@@ -1214,15 +1200,15 @@ def requirement_gap_message(records: Iterable[dict[str, Any]]) -> str:
             labels.append(label)
     joined = "；".join(labels)
     return (
-        "Requested regulation/provision evidence is missing or not in force for the "
-        f"query date: {joined}. The answer is incomplete for these requested provisions."
+        "请求的法规/条款证据缺失或在查询日期当日不具效力："
+        f"{joined}。针对这些请求条款的回答并不完整。"
     )
 
 
 def missing_trace_requirements(
     records: Iterable[dict[str, Any]], evidence: Iterable[Any]
 ) -> list[dict[str, Any]]:
-    """Return trace requirement records not covered by substantive ``evidence``."""
+    """返回未被实质性 ``evidence`` 覆盖的追踪要求记录。"""
     items = list(evidence)
     missing: list[dict[str, Any]] = []
     for record in records:

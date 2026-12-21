@@ -1,4 +1,4 @@
-"""Retrieval strategies for Wiki-as-SSOT QA and the ordinary vector RAG baseline."""
+"""Wiki-as-SSOT 问答与普通向量 RAG 基线的检索策略。"""
 
 from __future__ import annotations
 
@@ -47,6 +47,7 @@ from .models import (
     WikiClaim,
     WikiPageRecord,
 )
+from backend.wiki import has_substantive_authored_text, strip_generated_blocks
 
 PROVISION_RE = re.compile(r"第\s*([0-9一二三四五六七八九十百千零〇两]+)\s*条")
 ARTICLE_RE = re.compile(r"\barticle\s+(\d+)\b", re.IGNORECASE)
@@ -129,7 +130,7 @@ def detect_case_query(question: str, explicit: bool | None = None) -> bool:
 def extract_provision_numbers(question: str) -> list[str]:
     matches = [f"第{m.group(1)}条" for m in PROVISION_RE.finditer(question)]
     matches.extend(f"Article {m.group(1)}" for m in ARTICLE_RE.finditer(question))
-    # Preserve order, remove duplicates.
+    # 保留顺序，去除重复。
     seen: set[str] = set()
     result: list[str] = []
     for item in matches:
@@ -194,6 +195,95 @@ def plan_query(request: QueryRequest, *, today: date | None = None) -> QueryPlan
     )
 
 
+def _page_authored_body(page: WikiPageRecord | None) -> str:
+    """返回页面正文中人工编写部分的文本（移除编译器生成块后）。"""
+    if page is None:
+        return ""
+    return strip_generated_blocks(page.body or "").strip()
+
+
+def _text_in_authored_body(text: str, page: WikiPageRecord | None) -> bool:
+    """判断文本（空白归一化后）是否出现在页面的人工编写正文中。"""
+    authored_body = _page_authored_body(page)
+    if not has_substantive_authored_text(authored_body):
+        return False
+    needle = normalize_match_text(text or "")
+    if not needle:
+        return False
+    return needle in normalize_match_text(authored_body)
+
+
+def _authored_body_embedded_in_chunk(
+    text: str, page: WikiPageRecord | None
+) -> str | None:
+    """从旧版混合分块中恢复完整的人工正文片段。
+
+    较早的活动索引可能把生成区块和 Notes 合并成一个分块，且没有
+    ``authored`` 元数据。仅当剥离生成区块、HTML 注释和 Markdown 标题后的
+    人工正文完整出现在该分块时才恢复它，避免将生成内容当作人工证据。
+    """
+    authored_body = _page_authored_body(page)
+    authored_body = re.sub(r"<!--.*?-->", "", authored_body, flags=re.DOTALL)
+    authored_lines = [
+        line.strip()
+        for line in authored_body.splitlines()
+        if line.strip() and not _HEADING_LINE_RE.match(line.strip())
+    ]
+    authored_text = "\n".join(authored_lines).strip()
+    normalized_authored = normalize_match_text(authored_text)
+    if not normalized_authored or normalized_authored not in normalize_match_text(text):
+        return None
+    return authored_text
+
+
+def _claim_is_authored(claim: WikiClaim, page: WikiPageRecord | None) -> bool:
+    """判断断言文本是否来自页面的人工编写正文（非编译器生成块）。
+
+    仅当页面存在实质人工编写正文（含标题/注释之外的文字）、且断言文本
+    （空白归一化后）出现在该正文中时，才判定为人工编写。编译器生成的断言
+    以及仅有模板标题/注释的骨架不会通过此检查。
+    """
+    if not has_substantive_authored_text(_page_authored_body(page)):
+        return False
+    if claim.metadata.get("synthetic_page_claim"):
+        # 页面级合成断言：正文已确认含实质人工内容。
+        return True
+    return _text_in_authored_body(claim.text, page)
+
+
+_HEADING_LINE_RE = re.compile(r"^(#{1,6})\s+(.*)$")
+
+
+def _authored_heading_for_claim(claim: WikiClaim, page: WikiPageRecord | None) -> str | None:
+    """在人工编写正文中查找断言所在章节标题，用于引用定位。"""
+    if page is None:
+        return None
+    authored = _page_authored_body(page)
+    if not authored:
+        return None
+    needle = normalize_match_text(claim.text or "")
+    if not needle:
+        return None
+    current_heading: str | None = None
+    buffer: list[str] = []
+    lines = authored.splitlines()
+    for raw in lines:
+        line = raw.rstrip()
+        m = _HEADING_LINE_RE.match(line.strip())
+        if m:
+            # flush previous buffer and check
+            if buffer and needle in normalize_match_text("\n".join(buffer)):
+                return current_heading or page.title
+            current_heading = m.group(2).strip() or current_heading
+            buffer = []
+            continue
+        if line.strip():
+            buffer.append(line)
+    if buffer and needle in normalize_match_text("\n".join(buffer)):
+        return current_heading or page.title
+    return None
+
+
 def _evidence_from_claim(
     claim: WikiClaim,
     page: WikiPageRecord | None,
@@ -202,8 +292,7 @@ def _evidence_from_claim(
     evidence: list[Evidence] = []
     for ev in claim.evidence:
         copy = ev.model_copy(deep=True)
-        # Keep the original source excerpt separate from the compiled/edited
-        # Wiki claim conclusion. Never overwrite one with the other.
+        # 将原始来源摘录与编译/编辑后的 Wiki 断言结论分开保存，绝不用其中一个覆盖另一个。
         if claim.claim_id:
             copy.metadata.setdefault("claim_id", claim.claim_id)
         if claim.text:
@@ -224,9 +313,17 @@ def _evidence_from_claim(
             copy = resolver.resolve_claim_evidence(copy, claim=claim, page=page)
         evidence.append(copy)
     if not evidence:
-        # A claim without explicit evidence is an unsourced Wiki self-description.
-        # Keep it visible as a wiki claim, but it has no original excerpt/location
-        # and is therefore not substantive support.
+        # 没有显式证据的断言属于无来源的 Wiki 自描述。仍将其作为 Wiki 断言保留可见，
+        # 但它没有原始摘录/位置，因此不构成实质性支撑。
+        # 当断言文本来自人工编写的页面正文时，标记为人工 Wiki 来源，使其可被
+        # 引用并参与回答（仍非原始来源实质性证据）。
+        authored = _claim_is_authored(claim, page)
+        authored_metadata: dict[str, Any] = {}
+        if authored:
+            authored_metadata["authored_wiki"] = True
+            heading = _authored_heading_for_claim(claim, page)
+            if heading:
+                authored_metadata["wiki_section"] = heading
         evidence.append(
             Evidence(
                 source_id=None,
@@ -241,6 +338,7 @@ def _evidence_from_claim(
                     "claim_id": claim.claim_id,
                     "wiki_claim_text": claim.text,
                     "wiki_self_description": True,
+                    **authored_metadata,
                 },
             )
         )
@@ -280,7 +378,7 @@ def _apply_rerank_metadata(
     provider: str | None,
     model: str | None,
 ) -> None:
-    """Attach non-secret rerank provenance to evidence metadata."""
+    """将不敏感的 rerank 来源信息附加到证据元数据。"""
     if not rerank_meta:
         return
     ev.metadata["rerank_score"] = rerank_meta.get("relevance_score")
@@ -295,12 +393,12 @@ def _apply_rerank_metadata(
 def _normalize_rerank_items(
     items: Any, candidate_count: int, top_n: int
 ) -> list[tuple[int, float]]:
-    """Validate reranker output and return ``(candidate_index, score)`` pairs."""
+    """校验重排器输出并返回 ``(candidate_index, score)`` 对。"""
     if not isinstance(items, (list, tuple)):
-        raise RerankError("Reranker returned an invalid result list")
+        raise RerankError("重排器返回了无效的结果列表")
     if not items:
         raise RerankError(
-            "Reranker returned no results for a non-empty candidate list"
+            "候选列表非空时重排器未返回任何结果"
         )
     seen: set[int] = set()
     ordered: list[tuple[int, float]] = []
@@ -312,29 +410,38 @@ def _normalize_rerank_items(
             index = getattr(item, "index", None)
             score_raw = getattr(item, "relevance_score", None)
         if isinstance(index, bool) or not isinstance(index, int):
-            raise RerankError("Reranker result index must be an integer")
+            raise RerankError("重排器结果索引必须是整数")
         if index < 0 or index >= candidate_count:
-            raise RerankError(f"Reranker result index {index} is out of range")
+            raise RerankError(f"重排器结果索引 {index} 超出范围")
         if index in seen:
-            raise RerankError(f"Reranker returned duplicate index {index}")
+            raise RerankError(f"重排器返回了重复索引 {index}")
         seen.add(index)
         if isinstance(score_raw, bool) or not isinstance(score_raw, (int, float)):
-            raise RerankError("Reranker relevance_score must be a number")
+            raise RerankError("重排器 relevance_score 必须是数字")
         score = float(score_raw)
         if not math.isfinite(score):
-            raise RerankError("Reranker relevance_score must be finite")
+            raise RerankError("重排器 relevance_score 必须是有限数值")
         ordered.append((index, score))
     ordered.sort(key=lambda pair: (-pair[1], pair[0]))
     return ordered[: max(1, int(top_n))]
 
 
-def _wiki_context_evidence(chunk: SourceChunkRecord, channel: str) -> Evidence | None:
-    """A non-substantive pointer to compiled Wiki context.
+def _wiki_context_evidence(
+    chunk: SourceChunkRecord,
+    channel: str,
+    page: WikiPageRecord | None = None,
+) -> Evidence | None:
+    """指向已编译 Wiki 上下文的非实质性指针。
 
-    The compiled Wiki text is kept only as retrieval context (never in the
-    ``excerpt`` field, which is reserved for original source text).  Generated
-    source-page metadata is not echoed as context text at all; source-page
-    context resolves to raw source chunks instead.
+    已编译的 Wiki 文本仅作为检索上下文保留（绝不放入了保留给原始来源文本的
+    ``excerpt`` 字段）。生成的来源页元数据完全不会作为上下文文本回显；
+    来源页上下文会转而解析为原始来源分块。
+
+    当分块被标记为人工编写（``metadata.authored`` 为真），或其文本可确认
+    来自页面的人工编写正文（兼容旧索引缺少 ``authored`` 元数据的情况）时，
+    证据额外带上 ``authored_wiki`` 标记，使其可通过
+    :meth:`Evidence.is_authored_wiki` 识别为可引用的人工 Wiki 来源；它仍保持
+    ``wiki_context_only``，因此不会被误判为原始来源实质性证据。
     """
     text = (chunk.text or "").strip()
     page_id = chunk.wiki_page or chunk.metadata.get("page_id")
@@ -342,9 +449,26 @@ def _wiki_context_evidence(chunk: SourceChunkRecord, channel: str) -> Evidence |
     is_source_page = page_type == "source" or (
         not page_type and bool(page_id) and str(page_id).startswith("sources/")
     )
-    context_text = "" if is_source_page else text[:4000]
+    authored = bool(chunk.metadata.get("authored")) and has_substantive_authored_text(
+        text
+    )
+    recovered_authored_text = None
+    if not authored and not is_source_page:
+        # 旧索引可能没有 authored 元数据；回退到与页面人工编写正文比对。
+        authored = _text_in_authored_body(text, page)
+        if not authored:
+            recovered_authored_text = _authored_body_embedded_in_chunk(text, page)
+            authored = recovered_authored_text is not None
+    # 来源页的上下文默认不回显（其内容会解析为原始来源分块）；但若来源页上
+    # 有人工编写的实质内容，则保留为可引用的人工 Wiki 上下文。
+    context_text = (
+        ""
+        if (is_source_page and not authored)
+        else (recovered_authored_text or text[:4000])
+    )
     if not context_text and not page_id:
         return None
+    heading = chunk.metadata.get("heading") or (chunk.location or {}).get("heading")
     return Evidence(
         source_id=None,
         source_title=chunk.source_title or chunk.regulation_name,
@@ -361,6 +485,8 @@ def _wiki_context_evidence(chunk: SourceChunkRecord, channel: str) -> Evidence |
             "wiki_context_page": page_id,
             "page_type": chunk.metadata.get("page_type"),
             **({"wiki_context_text": context_text} if context_text else {}),
+            **({"wiki_section": heading} if heading else {}),
+            **({"authored_wiki": True} if authored else {}),
         },
     )
 
@@ -375,7 +501,7 @@ def _evidence_from_graph_fact(
         for ev in fact.evidence:
             copy = ev.model_copy(deep=True)
             if not copy.excerpt:
-                # The graph triple is retrieval context, never an original excerpt.
+                # 图三元组是检索上下文，绝不是原始摘录。
                 copy.metadata.setdefault("graph_fact_statement", statement)
             if not copy.retrieval_channel:
                 copy.retrieval_channel = "graph"
@@ -422,7 +548,7 @@ def _evidence_key(ev: Evidence) -> str:
 def _enrich_evidence_from_sources(
     evidence: list[Evidence], adapter: SharedBackendAdapter
 ) -> list[Evidence]:
-    """Fill missing citation fields (title, URL, validity) from the source registry."""
+    """从来源注册表补齐缺失的引用字段（标题、URL、效力）。"""
     cache: dict[str, dict[str, Any] | None] = {}
     for ev in evidence:
         if not ev.source_id:
@@ -504,8 +630,7 @@ def _dedupe_evidence(evidence: list[Evidence]) -> list[Evidence]:
             dedup.append(ev)
             continue
         existing = seen[key]
-        # Preserve the compiled Wiki claim conclusion when the same original
-        # source chunk was seen first through another channel.
+        # 同一原始来源分块若先从其他渠道出现，仍保留已编译的 Wiki 断言结论。
         for meta_key in ("wiki_claim_text", "claim_id"):
             if ev.metadata.get(meta_key) and not existing.metadata.get(meta_key):
                 existing.metadata[meta_key] = ev.metadata[meta_key]
@@ -528,7 +653,7 @@ def _filter_evidence_validity(
                         "channel": ev.retrieval_channel,
                         "source_id": ev.source_id,
                         "provision_number": ev.provision_number,
-                        "reason": "not in force for query date",
+                        "reason": "查询日期当日不具效力",
                         "validity_note": resolved.note,
                     }
                 )
@@ -537,7 +662,7 @@ def _filter_evidence_validity(
                 unknown_ids.append(ev.evidence_id or "")
                 active_evidence.append(ev)
             elif resolved.determination == "not_in_force" and plan.include_superseded:
-                # Kept only for version comparison; labelled explicitly.
+                # 仅为版本对比保留；并显式标注。
                 ev.metadata["superseded_context"] = True
                 active_evidence.append(ev)
             else:
@@ -546,7 +671,7 @@ def _filter_evidence_validity(
             ev.validity = ValidityInfo(
                 as_of=plan.query_date,
                 determination="unknown",
-                note="no validity metadata was available for this evidence",
+                note="没有可用的效力元数据",
             )
             active_evidence.append(ev)
             unknown_ids.append(ev.evidence_id or "")
@@ -554,7 +679,7 @@ def _filter_evidence_validity(
 
 
 def _relevance_tokens(text: str) -> set[str]:
-    """Lowercase alphanumeric tokens plus CJK bigrams (mirrors scoring.tokenize)."""
+    """小写字母数字词元加中文二元组（与 scoring.tokenize 保持一致）。"""
     tokens: set[str] = set()
     for match in _RELEVANCE_TOKEN_RE.finditer(text or ""):
         piece = match.group(0)
@@ -605,7 +730,7 @@ def _evidence_matches_title_aliases(ev: Evidence, aliases: set[str]) -> bool:
 
 
 def _page_matches_query(query_tokens: set[str], page: WikiPageRecord) -> bool:
-    """Accept a concept/procedure page only when it shares enough terms with the question."""
+    """仅当概念/流程页与问题共享足够多的词项时才接受该页。"""
     if not query_tokens:
         return True
     parts = [page.title or "", str(page.frontmatter.get("summary") or "")]
@@ -615,7 +740,7 @@ def _page_matches_query(query_tokens: set[str], page: WikiPageRecord) -> bool:
 
 
 def _mentioned_source_ids(question: str, sources: list[dict[str, Any]]) -> set[str]:
-    """Source ids whose known title/alias is explicitly mentioned in the question."""
+    """问题中显式提及了其已知标题/别名的来源 id。"""
     if not question or not sources:
         return set()
     compact = _TITLE_STRIP_RE.sub(
@@ -682,7 +807,6 @@ def _evidence_rank_tuple(
     )
     substantive = 1 if ev.is_substantive() else 0
     return (
-        substantive,
         1 if matches_requirement else 0,
         title_match,
         provision_match,
@@ -690,6 +814,7 @@ def _evidence_rank_tuple(
         overlap,
         1 if rerank_val is not None else 0,
         rerank_val if rerank_val is not None else retrieval_score,
+        substantive,
         -index,
     )
 
@@ -718,14 +843,12 @@ def _select_prompt_evidence(
     conflicts: list[ConflictInfo],
     source_catalog: list[dict[str, Any]],
 ) -> tuple[list[Evidence], dict[str, Any]]:
-    """Bound the evidence passed to the generation model.
+    """限制传给生成模型的证据数量。
 
-    The prompt budget is derived from configured ``top_k``/``min_evidence`` and
-    expanded when required for explicit query coverage, conflict evidence,
-    named regulations or multi-source comparison groups.  Selection never
-    invents support: it only reorders/limits already filtered, validity-checked
-    traceable candidates.  Non-substantive context items rank after substantive
-    evidence and are dropped first when over budget.
+    提示词预算由配置的 ``top_k``/``min_evidence`` 推导，并在需要覆盖显式查询、
+    冲突证据、明确提及的法规或多来源对比组时扩展。选择过程绝不凭空制造支撑：
+    它只对已经过滤并完成效力校验的可追溯候选进行重排/截断。非实质性上下文项
+    排在实质性证据之后，超预算时优先丢弃。
     """
     candidates = list(evidence)
     candidate_count = len(candidates)
@@ -762,12 +885,12 @@ def _select_prompt_evidence(
         )
         for idx, ev in enumerate(candidates)
     ]
-    overlap_by_index = [int(rank[5]) for rank in rank_tuples]
+    overlap_by_index = [int(rank[4]) for rank in rank_tuples]
     ranked_indices = sorted(
         range(candidate_count), key=lambda idx: rank_tuples[idx], reverse=True
     )
 
-    # -- required coverage / diversity groups -----------------------------
+    # -- 必需的覆盖 / 多样性分组 -------------------------------------------
     requirement_groups: list[tuple[dict[str, Any], list[int]]] = []
     for r_idx, requirement in enumerate(requirements):
         matching = [i for i in ranked_indices if r_idx in req_matches[i]]
@@ -913,8 +1036,8 @@ def _select_prompt_evidence(
             "max(top_k, min_evidence, coverage_floor, conflict_evidence_count)"
         ),
         "ranking": (
-            "substantive > requirement > named_regulation > named_provision > "
-            "lexical_overlap > retrieval_score > original_order"
+            "requirement > named_regulation > named_provision > lexical_overlap > model_relevance_score > "
+            "substantive > retrieval_score > original_order"
         ),
         "top_k": top_k_value,
         "min_evidence": min_evidence,
@@ -950,11 +1073,11 @@ def _select_prompt_evidence(
         selected_reasons[idx] = reason
         selected_indices.append(idx)
 
-    # 1. Conflict evidence is required so competing positions stay visible.
+    # 1. 必须保留冲突证据，使相互竞争的观点保持可见。
     for idx in conflict_candidates:
         _add(idx, "conflict_evidence")
 
-    # 2. Explicit (regulation, provision) query coverage requirements.
+    # 2. 显式（法规，条款）查询的覆盖要求。
     for _record, pool in requirement_groups:
         if any(idx in selected_reasons for idx in pool):
             continue
@@ -963,7 +1086,7 @@ def _select_prompt_evidence(
                 _add(idx, "required_coverage")
                 break
 
-    # 3. Explicitly named regulations / mentioned sources.
+    # 3. 显式提及的法规 / 来源。
     for _title, aliases, pool in title_groups:
         if any(
             _evidence_matches_title_aliases(candidates[i], aliases)
@@ -982,7 +1105,7 @@ def _select_prompt_evidence(
                 _add(idx, "mentioned_source")
                 break
 
-    # 4. Version comparison keeps both superseded and current evidence.
+    # 4. 版本对比同时保留已废止和现行证据。
     for name, pool in version_groups:
         want_superseded = name == "superseded_context"
         if any(
@@ -995,7 +1118,7 @@ def _select_prompt_evidence(
                 _add(idx, "version_comparison")
                 break
 
-    # 5. Explicit diversity groups (mentioned sources/titles/version status).
+    # 5. 显式多样性分组（提及的来源/标题/版本状态）。
     if explicit_diversity:
         for _key, pool in diversity_groups:
             if any(idx in selected_reasons for idx in pool):
@@ -1005,13 +1128,13 @@ def _select_prompt_evidence(
                     _add(idx, "diversity")
                     break
 
-    # Mandatory evidence is never dropped; expand the budget if needed.
+    # 强制证据绝不丢弃；必要时扩展预算。
     if len(selected_indices) > budget:
         budget = len(selected_indices)
         base_record["budget"] = budget
     base_record["budget_expanded_for_mandatory"] = budget > initial_budget
 
-    # 6. Capped diversity round-robin (case / generic comparison queries).
+    # 6. 有上限的多样性轮询（案例 / 一般对比查询）。
     if not explicit_diversity and diversity_groups:
         for _key, pool in diversity_groups:
             if any(idx in selected_reasons for idx in pool):
@@ -1023,7 +1146,7 @@ def _select_prompt_evidence(
                     _add(idx, "diversity")
                     break
 
-    # 7. Fill remaining budget by relevance rank.
+    # 7. 按相关性排名填满剩余预算。
     for idx in ranked_indices:
         if len(selected_indices) >= budget:
             break
@@ -1062,7 +1185,7 @@ def _select_prompt_evidence(
 
 
 class WikiRetriever:
-    """Implements Wiki-as-SSOT retrieval: concept pages, graph, hybrid fallback."""
+    """实现 Wiki-as-SSOT 检索：概念页、图、混合回退。"""
 
     def __init__(
         self,
@@ -1076,14 +1199,14 @@ class WikiRetriever:
         self.config = config or RetrievalConfig()
         self.rerank_config = rerank_config or RerankConfig()
         if not self.rerank_config.enabled:
-            # Default off: an injected reranker is ignored unless explicitly enabled.
+            # 默认关闭：除非显式启用，否则忽略注入的重排器。
             self.reranker: Reranker | None = None
         elif reranker is not None:
             self.reranker = reranker
         else:
             self.reranker = build_reranker(self.rerank_config)
 
-    # -- channel implementations -----------------------------------------
+    # -- 渠道实现 ---------------------------------------------------------
     def _concept_pages(
         self,
         plan: QueryPlan,
@@ -1127,9 +1250,8 @@ class WikiRetriever:
         )
         lookup_pairs: list[tuple[str, str | None]] = []
         if requirements:
-            # Explicit multi-regulation queries keep their pairings: each
-            # provision is looked up only under its paired regulation instead
-            # of combining every regulation with every provision.
+            # 显式多法规查询保持原有配对：每个条款只在其配对的法规下查找，
+            # 而不是把每个法规与每个条款做笛卡尔组合。
             seen_pairs: set[tuple[str, str]] = set()
             for requirement in requirements:
                 pair = (requirement.provision_label, requirement.regulation_label)
@@ -1142,8 +1264,8 @@ class WikiRetriever:
             for number, lookup_regulation in lookup_pairs:
                 chunks = self.backend.lookup_provision(number, regulation=lookup_regulation)
                 for chunk in chunks:
-                    # Lookup may append compiled Wiki chunks after raw source
-                    # chunks; Wiki text is retrieval context, never evidence.
+                    # 查找结果可能在原始来源分块后附加编译后的 Wiki 分块；
+                    # Wiki 文本是检索上下文，绝不是证据。
                     if str(chunk.metadata.get("channel") or "").lower() == "wiki":
                         continue
                     evidence.append(_evidence_from_chunk(chunk, "provision_lookup"))
@@ -1187,7 +1309,7 @@ class WikiRetriever:
                 entities.append((page.page_id, page.page_type))
         if not entities:
             entities.append((plan.question, None))
-        # Deduplicate preserving order.
+        # 去重并保持顺序。
         seen: set[tuple[str, str | None]] = set()
         unique_entities = []
         for entity in entities:
@@ -1223,7 +1345,7 @@ class WikiRetriever:
             facts.extend(entity_facts)
             for fact in entity_facts:
                 evidence.extend(_evidence_from_graph_fact(fact, resolver=resolver))
-        # Deduplicate facts by triple.
+        # 按三元组对事实去重。
         dedup_facts: list[GraphFact] = []
         seen_facts: set[tuple[str, str, str]] = set()
         for fact in facts:
@@ -1231,7 +1353,7 @@ class WikiRetriever:
             if key not in seen_facts:
                 seen_facts.add(key)
                 dedup_facts.append(fact)
-        # Deduplicate evidence again after dedup facts.
+        # 事实去重后再次对证据去重。
         dedup_evidence: list[Evidence] = []
         seen_ev: set[str] = set()
         for ev in evidence:
@@ -1240,11 +1362,9 @@ class WikiRetriever:
                 seen_ev.add(key)
                 dedup_evidence.append(ev)
         if query_tokens and not plan.regulation_titles and not plan.provision_numbers:
-            # Without a named regulation/provision, graph traversal is only
-            # supplementary: drop facts whose evidence text shares no
-            # meaningful terms with the question so wrong seed pages cannot
-            # crowd out hybrid evidence.  The graph triple statement itself is
-            # not counted (it always repeats the seed entity).
+            # 没有明确指定法规/条款时，图遍历仅作补充：丢弃证据文本与问题
+            # 没有任何有意义词项重合的事实，避免错误的种子页挤占混合证据。
+            # 图三元组陈述本身不计入（它总是重复种子实体）。
             dedup_evidence = [
                 ev
                 for ev in dedup_evidence
@@ -1278,7 +1398,7 @@ class WikiRetriever:
         source_chunks = self.backend.search_source_chunks(
             plan.question, top_k=top_k, filters=None
         )
-        # Reciprocal rank fusion across the two channels.
+        # 在两个渠道之间做倒数排名融合。
         scores: dict[str, float] = {}
         chunk_map: dict[str, tuple[SourceChunkRecord, str]] = {}
         for channel, chunks in (("wiki_hybrid", wiki_chunks), ("source_hybrid", source_chunks)):
@@ -1318,11 +1438,11 @@ class WikiRetriever:
             selected_chunks.append(chunk)
             rerank_meta = rerank_meta_by_key.get(key)
             if channel == "wiki_hybrid":
-                # Wiki chunks are retrieval context only.  They never become
-                # source excerpts themselves; resolve them to raw source chunks
-                # or validated claim evidence.
+                # Wiki 分块仅作检索上下文。它们本身绝不成为来源摘录；
+                # 需将其解析为原始来源分块或已校验的断言证据。
+                page: WikiPageRecord | None = None
                 if resolver is not None:
-                    resolved, _page = resolver.resolve_wiki_chunk(chunk, channel)
+                    resolved, page = resolver.resolve_wiki_chunk(chunk, channel)
                 else:
                     resolved = []
                 if resolved:
@@ -1339,7 +1459,7 @@ class WikiRetriever:
                             ev, rerank_meta, provider=rerank_provider, model=rerank_model
                         )
                         pending_extra.append(ev)
-                context = _wiki_context_evidence(chunk, channel)
+                context = _wiki_context_evidence(chunk, channel, page=page)
                 if context is not None:
                     _apply_fused_score(context, fused_score)
                     _apply_rerank_metadata(
@@ -1354,9 +1474,8 @@ class WikiRetriever:
             )
             evidence.append(ev)
         evidence.extend(pending_extra)
-        # Non-substantive Wiki context items stay in the prompt after the
-        # traceable source evidence so they can inform the model without ever
-        # masquerading as original source text.
+        # 非实质性 Wiki 上下文项排在可追溯来源证据之后进入提示词，
+        # 既能为模型提供参考，又绝不冒充原始来源文本。
         evidence.extend(pending_context)
         return evidence, selected_chunks
 
@@ -1368,7 +1487,7 @@ class WikiRetriever:
         chunk_map: dict[str, tuple[SourceChunkRecord, str]],
         trace: RetrievalTrace | None,
     ) -> list[tuple[str, float]]:
-        """Rerank fused wiki/hybrid candidates; fail closed on rerank errors."""
+        """对融合后的 wiki/hybrid 候选进行重排；重排出错时按失败关闭处理。"""
         assert self.reranker is not None
         info = self.reranker.info or {}
         provider = str(
@@ -1428,7 +1547,7 @@ class WikiRetriever:
             if self.rerank_config.api_key:
                 message = message.replace(self.rerank_config.api_key, "***")
             _fail(message, RerankError(message))
-            raise  # pragma: no cover - _fail always raises
+            raise  # pragma: no cover - _fail 总会抛出异常
 
         scores_payload: list[dict[str, Any]] = []
         reranked: list[tuple[str, float]] = []
@@ -1461,7 +1580,7 @@ class WikiRetriever:
             trace.retrieval_params["rerank"] = record
         return reranked
 
-    # -- main entry ------------------------------------------------------
+    # -- 主入口 ----------------------------------------------------------
     def retrieve(self, request: QueryRequest, *, today: date | None = None) -> RetrievalBundle:
         plan = plan_query(request, today=today)
         trace = RetrievalTrace(query_plan=plan.as_dict(), retrieval_params=self.config.describe())
@@ -1507,7 +1626,7 @@ class WikiRetriever:
                 "provision_keys": sorted(anchor.provision_keys),
             }
 
-        # Channel 1: concept/procedure pages (preferred for concept and case questions)
+        # 渠道 1：概念/流程页（概念题和案例题优先）
         cp_evidence: list[Evidence] = []
         if "concept_pages" in plan.channels:
             trace.channels_attempted.append("concept_pages")
@@ -1523,7 +1642,7 @@ class WikiRetriever:
             if cp_pages:
                 channels_used.append("concept_pages")
 
-        # Channel 2: controlled provision lookup
+        # 渠道 2：受控条款查找
         if "provision_lookup" in plan.channels and plan.provision_numbers:
             trace.channels_attempted.append("provision_lookup")
             pl_evidence, pl_claims, pl_facts = self._provision_lookup(
@@ -1536,13 +1655,13 @@ class WikiRetriever:
                 channels_used.append("provision_lookup")
                 trace.graph_hits += len(pl_facts)
 
-        # Channel 3: graph relations / multi-hop
+        # 渠道 3：图关系 / 多跳
         def _run_graph_channel() -> None:
             trace.channels_attempted.append("graph")
             seed_pages = pages[:2]
             resolved_seed_pages: list[WikiPageRecord] = []
             if not seed_pages:
-                # Resolve entity candidates via wiki page search.
+                # 通过 wiki 页面搜索解析实体候选。
                 try:
                     seed_pages = self.backend.search_wiki_pages(
                         plan.question, page_types=None, top_k=2
@@ -1557,11 +1676,10 @@ class WikiRetriever:
                 resolver=resolver,
                 query_tokens=_relevance_tokens(plan.question),
             )
-            # Only use graph evidence when it meets the minimum fact threshold.
+            # 仅当图证据达到最小事实数阈值时才使用。
             if len(g_facts) >= self.config.graph_fallback_min_facts:
                 graph_facts.extend(g_facts)
-                # Graph evidence is primary for relation/multi-hop questions;
-                # seed page claims are appended afterwards as supplementary context.
+                # 对于关系/多跳问题，图证据为主；种子页断言随后作为补充上下文追加。
                 evidence.extend(g_evidence)
                 for page in resolved_seed_pages:
                     for claim in page.claims:
@@ -1570,13 +1688,13 @@ class WikiRetriever:
                 channels_used.append("graph")
                 trace.graph_hits += len(g_facts)
             else:
-                # Seed page claims can still provide useful evidence for fallback.
+                # 种子页断言仍可为回退提供有用证据。
                 for page in resolved_seed_pages:
                     for claim in page.claims:
                         claims.append(claim)
                         evidence.extend(_evidence_from_claim(claim, page, resolver=resolver))
                 trace.filtered_out.append(
-                    {"channel": "graph", "reason": "graph returned no matching facts"}
+                    {"channel": "graph", "reason": "图查询未返回匹配的事实"}
                 )
 
         if "graph" in plan.channels and self.backend.supports_graph():
@@ -1584,19 +1702,17 @@ class WikiRetriever:
         elif "graph" in plan.channels:
             trace.channels_attempted.append("graph")
             trace.filtered_out.append(
-                {"channel": "graph", "reason": "shared backend has no graph query API"}
+                {"channel": "graph", "reason": "共享后端没有图查询 API"}
             )
 
-        # Decide whether hybrid fallback is needed.
+        # 判断是否需要混合回退。
         need_hybrid = "hybrid" in plan.channels
         if plan.intent == "concept" and evidence:
-            # Concept pages succeeded; still add hybrid only if evidence is thin.
+            # 概念页已命中；仅当证据不足时才补充混合渠道。
             need_hybrid = len(evidence) < self.config.min_evidence
-        # fictional_case keeps hybrid as a supplement: concept/procedure pages
-        # often cover only part of the expected source provisions, while the
-        # hybrid channel adds relevant source/wiki chunks. Evidence selection
-        # below ranks and trims the merged candidates, so the concept-page
-        # evidence is not evicted merely because hybrid returned something.
+        # fictional_case 保留混合渠道作为补充：概念/流程页往往只覆盖部分预期来源条款，
+        # 而混合渠道会补充相关的来源/wiki 分块。下面的证据选择会对合并后的候选
+        # 进行排序和截断，因此不会仅因混合渠道有返回就挤掉概念页证据。
         if plan.intent == "provision_lookup" and evidence:
             need_hybrid = False
 
@@ -1613,16 +1729,14 @@ class WikiRetriever:
             and "graph" not in plan.channels
             and self.backend.supports_graph()
         ):
-            # General/long-tail questions whose hybrid search returned nothing
-            # fall back to controlled graph lookup as a last resort.
+            # 混合搜索无结果的常规/长尾问题，最后回退到受控图查找。
             _run_graph_channel()
 
-        # Enrich missing citation fields from the shared source registry.
+        # 从共享来源注册表补齐缺失的引用字段。
         evidence = _enrich_evidence_from_sources(evidence, self.backend)
 
-        # Deduplicate evidence and apply validity filtering.  If every candidate
-        # was filtered out (for example a historical query whose provision lookup
-        # returned only the current version), retry once with hybrid fallback.
+        # 对证据去重并应用效力过滤。若所有候选都被过滤掉（例如历史查询的条款查找
+        # 只返回了现行版本），则用混合回退重试一次。
         notices: list[UncertaintyNotice] = []
         hybrid_retried = False
         filtered_additions: list[dict[str, Any]] = []
@@ -1647,11 +1761,9 @@ class WikiRetriever:
             channels_used.append("hybrid")
             evidence.extend(h_evidence)
         filtered_out = list(trace.filtered_out) + filtered_additions
-        # Explicit regulation/provision requirements apply to BOTH current and
-        # historical queries.  Historical anchors resolve to the regulation's
-        # version family (see build_query_requirements(..., historical=True))
-        # so the version in force on the requested date is still kept, while
-        # the requested article numbers and regulation identity stay enforced.
+        # 显式法规/条款要求同时适用于当前查询和历史查询。历史锚点会解析到该法规的
+        # 版本族（见 build_query_requirements(..., historical=True)），因此查询日期
+        # 当日有效的版本仍会保留，同时请求的条款编号和法规标识仍受强制约束。
         if requirements:
             anchored_evidence, anchor_rejected = filter_evidence_for_requirements(
                 active_evidence, requirements
@@ -1662,12 +1774,12 @@ class WikiRetriever:
                         "channel": rejected_ev.retrieval_channel,
                         "source_id": rejected_ev.source_id,
                         "provision_number": rejected_ev.provision_number,
-                        "reason": f"explicit query anchor mismatch: {reason}",
+                        "reason": f"显式查询锚点不匹配：{reason}",
                     }
                 )
             active_evidence = anchored_evidence
 
-        # Deduplicate claims and filter by claim validity.
+        # 对断言去重并按断言效力过滤。
         active_claims: list[WikiClaim] = []
         seen_claims: set[str] = set()
         for claim in claims:
@@ -1684,7 +1796,7 @@ class WikiRetriever:
                         {
                             "channel": "wiki_claim",
                             "claim_id": claim.claim_id,
-                            "reason": "claim not in force for query date",
+                            "reason": "断言在查询日期当日不具效力",
                             "validity_note": resolved.note,
                         }
                     )
@@ -1702,14 +1814,12 @@ class WikiRetriever:
                 )
             ]
 
-        # Conflicts among active claims.
+        # 活动断言之间的冲突。
         conflicts = detect_conflicts(active_claims)
 
-        # Bound the evidence passed to the generation model.  Candidates above
-        # the prompt budget (for example a graph query expanding a whole source
-        # page into 80+ claims) are trimmed deterministically; explicit query
-        # coverage, conflict evidence, named regulations and multi-source
-        # comparison groups are preserved.
+        # 限制传给生成模型的证据数量。超出提示词预算的候选（例如图查询把整页来源
+        # 展开成 80 多条断言）会按确定性规则截断；显式查询覆盖、冲突证据、
+        # 明确提及的法规以及多来源对比组会被保留。
         selected_evidence, selection_record = _select_prompt_evidence(
             active_evidence,
             plan=plan,
@@ -1720,8 +1830,7 @@ class WikiRetriever:
             source_catalog=source_catalog,
         )
 
-        # Assign evidence IDs after filtering/ranking/selection so the prompt
-        # receives contiguous IDs for exactly the selected evidence.
+        # 在过滤/排序/选择之后再分配证据 ID，使提示词恰好获得所选证据的连续 ID。
         active_evidence = _assign_evidence_ids(selected_evidence)
         for entry, selected in zip(selection_record.get("selected", []), active_evidence):
             entry["evidence_id"] = selected.evidence_id
@@ -1767,8 +1876,8 @@ class WikiRetriever:
                 UncertaintyNotice(
                     kind="historical_query",
                     message=(
-                        f"Validity was evaluated as of {plan.query_date.isoformat()} "
-                        "(historical date requested)."
+                        f"效力已按 {plan.query_date.isoformat()} 评估"
+                        "（请求的是历史日期）。"
                     ),
                 )
             )
@@ -1776,7 +1885,7 @@ class WikiRetriever:
             ev.validity and ev.validity.determination == "unknown" for ev in active_evidence
         ):
             unknown_refs = [
-                ev.evidence_id or ev.chunk_id or ev.source_id or "evidence"
+                ev.evidence_id or ev.chunk_id or ev.source_id or "证据"
                 for ev in active_evidence
                 if ev.validity and ev.validity.determination == "unknown"
             ]
@@ -1785,9 +1894,9 @@ class WikiRetriever:
                     UncertaintyNotice(
                         kind="unknown_validity",
                         message=(
-                            "Validity could not be confirmed for some evidence "
-                            f"({', '.join(str(x) for x in unknown_refs)}); "
-                            "the answer must state this uncertainty."
+                            "以下证据的效力无法确认 "
+                            f"（{', '.join(str(x) for x in unknown_refs)}）；"
+                            "回答必须说明这一不确定性。"
                         ),
                         evidence_ids=[str(x) for x in unknown_refs if str(x).startswith("E")],
                     )
@@ -1809,13 +1918,13 @@ class WikiRetriever:
                 UncertaintyNotice(
                     kind="insufficient_evidence",
                     message=(
-                        "Insufficient traceable substantive evidence was retrieved from "
-                        "the active index; no certain legal conclusion can be provided."
+                        "从活动索引中检索到的可追溯实质性证据不足；"
+                        "无法给出确定的法律结论。"
                     ),
                 )
             )
         else:
-            # Flag evidence missing source provenance / citation fields.
+            # 标记缺少来源出处 / 引用字段的证据。
             gaps = [
                 ev
                 for ev in active_evidence
@@ -1825,7 +1934,7 @@ class WikiRetriever:
                 notices.append(
                     UncertaintyNotice(
                         kind="evidence_gap",
-                        message="Some retrieved evidence lacks a source excerpt or location.",
+                        message="部分检索到的证据缺少来源摘录或位置。",
                     )
                 )
 
@@ -1869,7 +1978,7 @@ def plan_graph_hops(config: RetrievalConfig, plan: QueryPlan) -> int:
 def _single_query_anchor_summary(
     requirements: list[RequiredProvision],
 ) -> dict[str, Any] | None:
-    """Backward-compatible ``query_anchor`` trace summary for single-regulation queries."""
+    """单法规查询的向后兼容 ``query_anchor`` 追踪摘要。"""
     if not requirements:
         return None
     first = requirements[0].anchor
@@ -1899,7 +2008,7 @@ def _match_evidence_id(ev: Evidence, active: list[Evidence]) -> str | None:
 
 
 def detect_conflicts(claims: Iterable[WikiClaim]) -> list[ConflictInfo]:
-    """Detect explicitly marked or grouped conflicting claims."""
+    """检测显式标记或分组为冲突的断言。"""
     claims = list(claims)
     by_id = {claim.claim_id: claim for claim in claims}
     groups: dict[str, list[WikiClaim]] = {}
@@ -1944,9 +2053,9 @@ def detect_conflicts(claims: Iterable[WikiClaim]) -> list[ConflictInfo]:
                 claim_ids=[m.claim_id for m in members],
                 description=description
                 or (
-                    "Conflicting evidence was found across claims "
-                    f"({', '.join(m.claim_id for m in members)}); competing positions "
-                    "must be shown and no single conclusion should be asserted as certain."
+                    "在多个断言之间发现了冲突证据 "
+                    f"（{', '.join(m.claim_id for m in members)}）；"
+                    "必须展示相互竞争的观点，且不得将单一结论断定为确定。"
                 ),
                 evidence=evidence,
             )
@@ -1965,8 +2074,8 @@ def detect_conflicts(claims: Iterable[WikiClaim]) -> list[ConflictInfo]:
                 subject=left.conflict_group or left.claim_id,
                 claim_ids=[left.claim_id, right.claim_id],
                 description=(
-                    f"Claims {left.claim_id} and {right.claim_id} explicitly conflict; "
-                    "both positions must be presented without asserting one as certain."
+                    f"断言 {left.claim_id} 与 {right.claim_id} 明确冲突；"
+                    "必须呈现双方立场，不得将其中一方断定为确定。"
                 ),
                 evidence=evidence,
             )
@@ -1975,17 +2084,17 @@ def detect_conflicts(claims: Iterable[WikiClaim]) -> list[ConflictInfo]:
 
 
 # ---------------------------------------------------------------------------
-# Ordinary vector RAG baseline
+# 普通向量 RAG 基线
 # ---------------------------------------------------------------------------
 
 
 def chunk_text(text: str, chunk_size: int = 800, overlap: int = 100) -> list[dict[str, Any]]:
-    """Ordinary fixed-size overlapping chunking, preferring paragraph/sentence breaks."""
+    """普通固定大小重叠分块，优先在段落/句子边界切分。"""
     text = (text or "").strip()
     if not text:
         return []
     if chunk_size <= 0:
-        raise ValueError("chunk_size must be positive")
+        raise ValueError("chunk_size 必须为正数")
     overlap = max(0, min(overlap, chunk_size - 1))
     chunks: list[dict[str, Any]] = []
     start = 0
@@ -1994,7 +2103,7 @@ def chunk_text(text: str, chunk_size: int = 800, overlap: int = 100) -> list[dic
     while start < length:
         end = min(length, start + chunk_size)
         if end < length:
-            # Prefer a paragraph, line or sentence boundary within the last 30%.
+            # 优先在末尾 30% 内的段落、行或句子边界处切分。
             window_start = start + int(chunk_size * 0.7)
             candidates = [
                 text.rfind("\n\n", window_start, end),
@@ -2048,12 +2157,10 @@ def _provision_numbers_in_text(text: str) -> list[str]:
 def _provision_aware_chunks(
     text: str, chunk_size: int, overlap: int
 ) -> list[dict[str, Any]]:
-    """Ordinary vector chunks split at statutory provision boundaries first.
+    """普通向量分块优先在法条条款边界处切分。
 
-    Long provisions are still split with the same fixed-size overlapping
-    chunker, but each chunk is labelled with the provision it belongs to so a
-    chunk is never attributed to a neighbouring article by its first heading.
-    Documents without provision headings keep the plain fixed-size chunking.
+    过长条款仍由相同的固定大小重叠分块器切分，但每个分块都标注其所属条款，
+    以免分块仅凭起始标题被误归到相邻条文。没有条款标题的文档沿用普通固定大小分块。
     """
     stripped = (text or "").strip()
     if not stripped:
@@ -2194,14 +2301,12 @@ def _location_looks_wiki_derived(location: dict[str, Any] | None) -> bool:
 
 
 class _SourceEvidenceResolver:
-    """Re-anchor Wiki/page/graph context to traceable original source text.
+    """将 Wiki/页面/图上下文重新锚定到可追溯的原始来源文本。
 
-    Wiki pages, concepts, graph facts and hybrid wiki chunks are retrieval
-    context only.  They are never allowed to supply an "original excerpt":
-    evidence excerpts must trace to the raw source chunks/documents exposed by
-    the shared backend.  Validated claim evidence whose excerpt is already
-    present in the raw source snapshot is kept verbatim (so human-edited Wiki
-    claim text stays context, not citation text).
+    Wiki 页面、概念、图事实和混合 wiki 分块仅作检索上下文。它们绝不允许提供
+    “原始摘录”：证据摘录必须可追溯到共享后端暴露的原始来源分块/文档。
+    若已校验的断言证据摘录已存在于原始来源快照中，则按原文保留
+    （因此人工编辑的 Wiki 断言文本只作为上下文，而不作为引用文本）。
     """
 
     def __init__(
@@ -2222,7 +2327,7 @@ class _SourceEvidenceResolver:
         self._raw_chunks: dict[tuple[str, str, str, int], list[SourceChunkRecord]] = {}
         self._pages: dict[str, WikiPageRecord | None] = {}
 
-    # -- raw source corpus access ----------------------------------------
+    # -- 原始来源语料访问 ------------------------------------------------
     def _load_docs(self) -> None:
         if self._docs_loaded:
             return
@@ -2747,12 +2852,11 @@ class _SourceEvidenceResolver:
         if not normalized:
             return False
         if raw_text is None:
-            # No raw snapshot is exposed by this backend; keep validated claim
-            # evidence from the shared ontology as-is (legacy compatibility).
+            # 此后端未暴露原始快照；为保持历史兼容，共享本体中已校验的断言证据按原样保留。
             return True
         return normalized in _normalise_ws(raw_text)
 
-    # -- public resolution helpers ---------------------------------------
+    # -- 公开解析辅助方法 -------------------------------------------------
     def resolve_claim_evidence(
         self,
         evidence: Evidence,
@@ -2761,8 +2865,7 @@ class _SourceEvidenceResolver:
         page: WikiPageRecord | None = None,
     ) -> Evidence:
         hint = (claim.text if claim is not None else None) or self.query
-        # Keep the raw source chunk traceable through its chunk_id when the
-        # Wiki claim already records one.
+        # 当 Wiki 断言已记录 chunk_id 时，通过该 chunk_id 保持原始来源分块可追溯。
         resolved = self._resolve(evidence, query_hint=hint)
         if page is not None and not resolved.wiki_page:
             resolved.wiki_page = page.page_id
@@ -2784,8 +2887,7 @@ class _SourceEvidenceResolver:
         raw_text = self.raw_text_for(sid) if sid else None
 
         if not sid:
-            # Unsourced Wiki page/concept/graph text is only context; scrub the
-            # Wiki-derived text out of the original-excerpt field.
+            # 无来源的 Wiki 页面/概念/图文本仅为上下文；将 Wiki 衍生文本从原始摘录字段中清除。
             if excerpt:
                 copy.metadata.setdefault("wiki_derived_excerpt", excerpt[:2000])
             copy.excerpt = None
@@ -2794,9 +2896,8 @@ class _SourceEvidenceResolver:
             return copy
 
         if raw_text is None:
-            # Backend exposes no raw snapshot for this source.  Legacy
-            # compatibility keeps validated claim evidence as-is; never
-            # invent text from another source.
+            # 后端未暴露该来源的原始快照。为保持历史兼容，已校验的断言证据按原样保留；
+            # 绝不从其他来源捏造文本。
             return self._apply_source_validity(copy)
 
         index = get_source_index(raw_text)
@@ -2817,8 +2918,7 @@ class _SourceEvidenceResolver:
 
         query = query_hint or self.query
         if excerpt_original:
-            # The excerpt is genuine original text.  Provision/location must
-            # agree with it; never silently choose another clause.
+            # 摘录是真实的原文文本。条款/位置必须与其一致；绝不静默改用其他条款。
             if copy.chunk_id:
                 chunk = self._find_chunk_by_id(
                     sid,
@@ -2853,10 +2953,9 @@ class _SourceEvidenceResolver:
                 return self._apply_source_validity(copy, chunk=chunk)
             return self._apply_source_validity(copy)
 
-        # Excerpt is missing or not found in the original source (Wiki-derived
-        # context).  It may only be re-anchored to a reliable, unique original
-        # location: an explicitly named existing chunk, a unique provision, or
-        # an explicitly valid paragraph/character range.
+        # 摘录缺失或未在原始来源中找到（Wiki 衍生上下文）。只允许重新锚定到
+        # 可靠且唯一的原始位置：显式指定且存在的分块、唯一的条款，或显式有效的
+        # 段落/字符区间。
         key = alignment.effective_key
         if copy.chunk_id:
             label = (
@@ -2988,7 +3087,7 @@ class _SourceEvidenceResolver:
     def resolve_wiki_chunk(
         self, chunk: SourceChunkRecord, channel: str
     ) -> tuple[list[Evidence], WikiPageRecord | None]:
-        """Turn a retrieved Wiki chunk (context) into traceable evidence."""
+        """将检索到的 Wiki 分块（上下文）转换为可追溯证据。"""
         page_id = chunk.wiki_page or chunk.metadata.get("page_id")
         page_type = str(chunk.metadata.get("page_type") or "").strip().lower()
         page: WikiPageRecord | None = None
@@ -3035,7 +3134,7 @@ class _SourceEvidenceResolver:
                     or chunk.regulation_name,
                     official_url=doc.get("official_url") or chunk.official_url,
                     excerpt=raw_text[:1000],
-                    location={"description": "source document"},
+                    location={"description": "来源文档"},
                     wiki_page=page_id,
                     validity=self._validity_for(str(sid)),
                     retrieval_channel="source_hybrid",
@@ -3062,7 +3161,7 @@ class _SourceEvidenceResolver:
 
 
 class BaselineVectorIndex:
-    """In-memory ordinary vector index over chunked raw source documents."""
+    """对分块后的原始来源文档建立的内存普通向量索引。"""
 
     def __init__(
         self,
@@ -3131,14 +3230,14 @@ class BaselineVectorIndex:
         self._chunks = chunks
         self._vectors = self.embedder.embed([chunk.text for chunk in chunks]) if chunks else []
         if len(self._vectors) != len(self._chunks):
-            raise RuntimeError("embedding client returned a mismatched number of vectors")
+            raise RuntimeError("嵌入客户端返回的向量数量不匹配")
         self.source_ids = [c.source_id for c in chunks if c.source_id]
         self._built = True
         return self
 
     def search(self, query: str, *, top_k: int = 8) -> list[SourceChunkRecord]:
         if not self._built:
-            raise RuntimeError("BaselineVectorIndex.build() must be called before search()")
+            raise RuntimeError("调用 search() 前必须先调用 BaselineVectorIndex.build()")
         if not self._chunks:
             return []
         query_vector = self.embedder.embed([query])[0]
@@ -3170,11 +3269,10 @@ def _infer_provision_number(text: str) -> str | None:
 
 
 class VectorRAGRetriever:
-    """Ordinary vector RAG baseline over raw source chunks.
+    """基于原始来源分块的普通向量 RAG 基线。
 
-    Uses an explicit :class:`BaselineVectorIndex` when supplied.  Otherwise it
-    falls back to the shared backend's raw-source vector search (recording that
-    mode) so both approaches can run against the same source corpus.
+    若传入显式的 :class:`BaselineVectorIndex` 则使用它。否则回退到共享后端的
+    原始来源向量搜索（并记录该模式），使两种方法可在同一来源语料上运行。
     """
 
     def __init__(
@@ -3210,7 +3308,7 @@ class VectorRAGRetriever:
                 if not isinstance(raw, list):
                     raw = list(raw)
                 return [normalize_source_document(item) for item in raw]
-        # Try building from list_sources + per-source text accessor.
+        # 尝试通过 list_sources + 逐来源文本访问器构建。
         sources = self.backend.list_sources()
         if not sources:
             return None
@@ -3288,8 +3386,8 @@ class VectorRAGRetriever:
         else:
             use_pure_vector = self.backend.supports_source_chunks_vector()
             if use_pure_vector:
-                # Ordinary vector RAG baseline: dedicated pure-vector raw
-                # LanceDB search.  Never quietly mix in lexical scoring.
+                # 普通向量 RAG 基线：专用的纯向量原始来源 LanceDB 搜索。
+                # 绝不悄悄混入词汇评分。
                 chunks = self.backend.search_source_chunks_vector(
                     plan.question, top_k=top_k
                 )
@@ -3298,9 +3396,8 @@ class VectorRAGRetriever:
                 keyword_mixing: bool | str = False
                 chunk_mode = "shared_backend_source_chunks_vector"
             else:
-                # Legacy shared backends without a dedicated vector method:
-                # kept for compatibility, explicitly recorded as not verified
-                # to be pure vector search.
+                # 缺少专用向量方法的旧版共享后端：为兼容性保留，并明确记录为
+                # 未经确认的纯向量搜索。
                 chunks = self.backend.search_source_chunks(
                     plan.question, top_k=top_k, filters=None
                 )
@@ -3376,7 +3473,7 @@ class VectorRAGRetriever:
                         {
                             "channel": "vector_baseline",
                             "chunk_id": ev.chunk_id,
-                            "reason": "not in force for query date",
+                            "reason": "查询日期当日不具效力",
                             "validity_note": resolved.note,
                         }
                     )
@@ -3385,7 +3482,7 @@ class VectorRAGRetriever:
                 ev.validity = ValidityInfo(
                     as_of=plan.query_date,
                     determination="unknown",
-                    note="no validity metadata was available for this evidence",
+                    note="没有可用的效力元数据",
                 )
             kept_evidence.append(ev)
         try:
@@ -3407,9 +3504,8 @@ class VectorRAGRetriever:
             historical=plan.historical,
         )
         if requirements:
-            # Apply the explicit regulation/provision constraints for current
-            # AND historical queries; historical anchors keep same-regulation
-            # versions that are valid on the query date.
+            # 对当前查询和历史查询都应用显式法规/条款约束；历史锚点会保留同一法规中
+            # 在查询日期当日有效的版本。
             anchored_kept, anchor_rejected = filter_evidence_for_requirements(
                 kept_evidence, requirements
             )
@@ -3420,7 +3516,7 @@ class VectorRAGRetriever:
                         "chunk_id": rejected_ev.chunk_id,
                         "source_id": rejected_ev.source_id,
                         "provision_number": rejected_ev.provision_number,
-                        "reason": f"explicit query anchor mismatch: {reason}",
+                        "reason": f"显式查询锚点不匹配：{reason}",
                     }
                 )
             kept_evidence = anchored_kept
@@ -3467,8 +3563,8 @@ class VectorRAGRetriever:
                 UncertaintyNotice(
                     kind="historical_query",
                     message=(
-                        f"Validity was evaluated as of {plan.query_date.isoformat()} "
-                        "(historical date requested)."
+                        f"效力已按 {plan.query_date.isoformat()} 评估"
+                        "（请求的是历史日期）。"
                     ),
                 )
             )
@@ -3482,8 +3578,8 @@ class VectorRAGRetriever:
                 UncertaintyNotice(
                     kind="unknown_validity",
                     message=(
-                        "Validity could not be confirmed for some retrieved source chunks "
-                        f"({', '.join(unknown_refs)}); the answer must state this uncertainty."
+                        "以下检索到的来源分块的效力无法确认 "
+                        f"（{', '.join(unknown_refs)}）；回答必须说明这一不确定性。"
                     ),
                     evidence_ids=unknown_refs,
                 )
@@ -3494,8 +3590,8 @@ class VectorRAGRetriever:
                 UncertaintyNotice(
                     kind="insufficient_evidence",
                     message=(
-                        "Insufficient traceable substantive evidence was retrieved from "
-                        "the source corpus; no certain legal conclusion can be provided."
+                        "从来源语料中检索到的可追溯实质性证据不足；"
+                        "无法给出确定的法律结论。"
                     ),
                 )
             )

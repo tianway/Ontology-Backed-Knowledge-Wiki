@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# The one gate for "is this change good enough".
-# Run by the Stop hook (.claude/hooks/on-stop.sh) and by CI
-# (.github/workflows/ci.yml). Works from a fresh clone with nothing running:
-# the test suites start their own in-process app and temporary git repos.
-# Exits 0 only if every step passes.
+# 判断“本次改动是否达标”的唯一闸门。
+# 由 Stop 钩子（.claude/hooks/on-stop.sh）和 CI
+# （.github/workflows/ci.yml）调用。在全新克隆且无任何服务运行时也能工作：
+# 测试套件会自行启动进程内应用和临时 Git 仓库。
+# 仅当所有步骤都通过时以 0 退出。
 set -uo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/.." || exit 1
@@ -16,11 +16,11 @@ export PYTHONPATH="$PWD/src${PYTHONPATH:+:$PYTHONPATH}"
 export PYTHONDONTWRITEBYTECODE=1
 
 if ! "$PY" -c 'import fastapi, pytest, real_ladybug, lancedb, fitz, docx' >/dev/null 2>&1; then
-  echo "check.sh: backend dependencies missing. Run: $PY -m pip install -r requirements.txt" >&2
+  echo "check.sh：缺少后端依赖。请运行：$PY -m pip install -r requirements.txt" >&2
   exit 1
 fi
 if [ ! -d frontend/node_modules ]; then
-  echo "check.sh: frontend dependencies missing. Run: npm ci --prefix frontend" >&2
+  echo "check.sh：缺少前端依赖。请运行：npm ci --prefix frontend" >&2
   exit 1
 fi
 
@@ -30,7 +30,7 @@ step() {
   "$@"
   local rc=$?
   if [ "$rc" -ne 0 ]; then
-    echo "FAILED (exit $rc): $*" >&2
+    echo "失败（退出码 $rc）：$*" >&2
     failed=1
   fi
 }

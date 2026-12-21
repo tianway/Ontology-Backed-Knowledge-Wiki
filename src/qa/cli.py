@@ -1,4 +1,4 @@
-"""Command line entry points for QA and evaluation (``python -m qa.cli``)."""
+"""QA 与评测的命令行入口（``python -m qa.cli``）。"""
 
 from __future__ import annotations
 
@@ -72,6 +72,18 @@ _LLM_EXPLICIT_GROUPS = (
         "QA_LLM_MAX_TOKENS",
         "OKW_LLM_MAX_TOKENS",
         ("QA_LLM_MAX_TOKENS", "OKW_LLM_MAX_TOKENS", "LLM_MAX_TOKENS"),
+    ),
+    (
+        "QA_LLM_REASONING_EFFORT",
+        "OKW_LLM_REASONING_EFFORT",
+        (
+            "QA_LLM_REASONING_EFFORT",
+            "OKW_LLM_REASONING_EFFORT",
+            "LLM_REASONING_EFFORT",
+            "QA_LLM_EFFORT",
+            "OKW_LLM_EFFORT",
+            "LLM_EFFORT",
+        ),
     ),
     (
         "QA_LLM_TIMEOUT_SECONDS",
@@ -246,7 +258,7 @@ def _embedding_client_configured(config: Any) -> bool:
 
 
 def _read_dotenv(path: Path | None = None) -> dict[str, str]:
-    """Read local .env values (never overriding explicit environment vars)."""
+    """读取本地 .env 值（绝不覆盖显式环境变量）。"""
     candidate = path or Path(".env")
     if not candidate.is_file():
         return {}
@@ -286,11 +298,11 @@ def _read_dotenv(path: Path | None = None) -> dict[str, str]:
 
 
 def _resolve_env(env: Mapping[str, str] | None) -> dict[str, str]:
-    """Merge `.env` with explicit environment overrides.
+    """合并 `.env` 与显式环境变量覆盖。
 
-    Explicit values always win over `.env`, including when they use QA_* names
-    while `.env` uses OKW_* names (and vice versa).  QA_* placeholder values
-    from `.env.example` are ignored when they would mask real OKW_* config.
+    显式值始终优先于 `.env`，包括显式值使用 QA_* 名称而 `.env` 使用
+    OKW_* 名称的情况（反之亦然）。当 `.env.example` 中的 QA_* 占位值会
+    遮蔽真实的 OKW_* 配置时，会忽略这些占位值。
     """
     file_env = _read_dotenv()
     explicit = {str(k): str(v) for k, v in (os.environ if env is None else env).items()}
@@ -371,47 +383,59 @@ def _emit(payload: Any, *, stream: Any = None) -> None:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="python -m qa.cli",
-        description="Ontology-backed Wiki QA and evaluation commands.",
+        description="本体支撑的 Wiki 问答与评测命令。",
     )
     parser.add_argument(
         "--backend-factory",
         default=None,
-        help="module:callable returning the shared ontology/source/index backend "
-        "(or set QA_BACKEND_FACTORY). Defaults to backend.backend:LocalBackend "
-        "constructed from .env / OKW_* settings.",
+        help="返回共享本体/来源/索引后端的 module:callable "
+        "（或设置 QA_BACKEND_FACTORY）。默认使用由 .env / OKW_* 配置"
+        "构造的 backend.backend:LocalBackend。",
     )
     sub = parser.add_subparsers(dest="command", required=True)
 
-    answer = sub.add_parser("answer", help="Answer one question using Wiki-as-SSOT or vector RAG.")
+    answer = sub.add_parser("answer", help="使用 Wiki-as-SSOT 或向量 RAG 回答单个问题。")
     answer.add_argument("--question", required=True)
     answer.add_argument("--approach", choices=["wiki", "vector"], default="wiki")
-    answer.add_argument("--date", dest="query_date", default=None, help="YYYY-MM-DD historical date")
-    answer.add_argument("--case", action="store_true", help="Treat the question as a fictional case")
+    answer.add_argument("--date", dest="query_date", default=None, help="YYYY-MM-DD 格式的历史日期")
+    answer.add_argument("--case", action="store_true", help="将问题视为虚构案例")
     answer.add_argument("--top-k", type=int, default=None)
-    answer.add_argument("--output", default=None, help="Optional path to write JSON payload")
+    answer.add_argument("--output", default=None, help="可选的 JSON 载荷输出路径")
+    answer.add_argument(
+        "--reasoning-effort",
+        choices=["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
+        default=None,
+        help="覆盖生成模型的 reasoning effort（DeepSeek 支持 low/high/max）",
+    )
     answer.add_argument(
         "--backend-factory", default=argparse.SUPPRESS, help=argparse.SUPPRESS
     )
 
-    eval_parser = sub.add_parser("eval", help="Evaluation dataset validation and runs.")
+    eval_parser = sub.add_parser("eval", help="评测数据集校验与运行。")
     eval_parser.add_argument(
         "--backend-factory", default=argparse.SUPPRESS, help=argparse.SUPPRESS
     )
     eval_sub = eval_parser.add_subparsers(dest="eval_command", required=True)
 
-    validate = eval_sub.add_parser("validate", help="Validate an evaluation dataset and review statuses.")
+    validate = eval_sub.add_parser("validate", help="校验评测数据集及审核状态。")
     validate.add_argument("--dataset", required=True)
 
-    run = eval_sub.add_parser("run", help="Run approved questions against both approaches.")
+    run = eval_sub.add_parser("run", help="对两种方案运行已审核题目。")
     run.add_argument("--dataset", required=True)
-    run.add_argument("--output", required=True, help="Output directory for report artifacts")
+    run.add_argument("--output", required=True, help="报告产物的输出目录")
     run.add_argument(
         "--approaches",
         default=",".join(DEFAULT_APPROACHES),
-        help="Comma-separated approaches: wiki_ssot,vector_rag",
+        help="逗号分隔的方案：wiki_ssot,vector_rag",
     )
-    run.add_argument("--judge", action="store_true", help="Use the configured model as factual judge")
-    run.add_argument("--today", default=None, help="Override evaluation date (YYYY-MM-DD)")
+    run.add_argument("--judge", action="store_true", help="使用配置的模型作为事实裁判")
+    run.add_argument("--today", default=None, help="覆盖评测日期（YYYY-MM-DD）")
+    run.add_argument(
+        "--reasoning-effort",
+        choices=["none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"],
+        default="low",
+        help="正式评测生成模型的 reasoning effort，默认 low 以提高评测速度（DeepSeek 支持 low/high/max）",
+    )
     run.add_argument(
         "--backend-factory", default=argparse.SUPPRESS, help=argparse.SUPPRESS
     )
@@ -425,10 +449,13 @@ def _parse_date(value: str | None, flag: str) -> date | None:
     try:
         return date.fromisoformat(value)
     except ValueError as exc:
-        raise ConfigurationError(f"{flag} must be YYYY-MM-DD, got {value!r}") from exc
+        raise ConfigurationError(f"{flag} 必须为 YYYY-MM-DD 格式，实际为 {value!r}") from exc
 
 
 def _command_answer(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+    if getattr(args, "reasoning_effort", None):
+        env = dict(env)
+        env["QA_LLM_REASONING_EFFORT"] = str(args.reasoning_effort)
     config = QAConfig.from_env(env)
     client = build_generation_client(config.llm)
     backend = load_configured_backend(args.backend_factory, env=dict(env))
@@ -465,6 +492,10 @@ def _command_eval_validate(args: argparse.Namespace) -> int:
 
 
 def _command_eval_run(args: argparse.Namespace, env: Mapping[str, str]) -> int:
+    if getattr(args, "reasoning_effort", None):
+        env = dict(env)
+        env["QA_LLM_REASONING_EFFORT"] = str(args.reasoning_effort)
+        env["OKW_LLM_REASONING_EFFORT"] = str(args.reasoning_effort)
     config = QAConfig.from_env(env)
     client = build_generation_client(config.llm)
     backend = load_configured_backend(args.backend_factory, env=dict(env))
@@ -512,7 +543,7 @@ def main(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = N
                 return _command_eval_validate(args)
             if args.eval_command == "run":
                 return _command_eval_run(args, resolved_env)
-        parser.error("unknown command")
+        parser.error("未知命令")
         return 2
     except (
         ConfigurationError,

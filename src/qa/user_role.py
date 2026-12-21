@@ -1,24 +1,18 @@
-"""User-role resolution and answer-presentation hints.
+"""用户岗位解析与答案呈现提示。
 
-A presentation role may come from three sources, in priority order:
+呈现岗位有三个来源，按优先级排序：
 
-* an authenticated ASGI ``request.user`` object injected by the host
-  (for example through Starlette's ``AuthenticationMiddleware`` or a custom
-  server-side middleware setting ``scope["user"]``) that carries a supported
-  role in its profile,
-* the optional top-level query-body field ``user_role`` selected by the
-  client to express the answer's intended role/emphasis, or
-* the optional single-user local development setting ``OKW_USER_ROLE`` used
-  as the final fallback.
+* 由宿主注入的已认证 ASGI ``request.user`` 对象（例如通过 Starlette 的
+  ``AuthenticationMiddleware`` 或设置 ``scope["user"]`` 的自定义服务端中间件），
+  其资料中带有受支持的岗位，
+* 可选的顶层查询体字段 ``user_role``，由客户端选择以表达答案预期的岗位/侧重点，或
+* 可选的单用户本地开发设置 ``OKW_USER_ROLE``，作为最终回退。
 
-Only the top-level body field ``user_role`` is consulted; nested options,
-other body keys, query parameters and HTTP headers are never used.  Invalid or
-unknown role values are ignored safely.  The role only adjusts the
-presentation emphasis of a generated answer; it never changes permissions,
-legal basis, evidence, retrieval, the user's question, or answer grounding.
-The user's free-text question is never parsed for a role.  Only the normalized
-role token and its presentation hint are sent to the model - never names,
-police numbers, credentials or other profile fields.
+只读取顶层请求体字段 ``user_role``；嵌套选项、其他请求体键、查询参数和
+HTTP 头一律不使用。无效或未知的岗位值会被安全忽略。岗位只调整生成答案的
+呈现侧重点；绝不改变权限、法律依据、证据、检索、用户的问题或答案的证据支撑。
+绝不从用户的自由文本问题中解析岗位。只有规范化后的岗位 token 及其呈现提示
+会发送给模型——绝不发送姓名、警号、凭据或其他资料字段。
 """
 
 from __future__ import annotations
@@ -26,8 +20,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from typing import Any
 
-# Presentation emphasis per role.  These hints describe wording/organization
-# focus only; they must not imply permissions or alter legal conclusions.
+# 各岗位的呈现侧重点。这些提示只描述措辞/组织方式的侧重；
+# 不得暗示权限，也不得改变法律结论。
 ROLE_PRESENTATION_HINTS: dict[str, str] = {
     "police_office_staff": "综合内勤/办公室岗位：侧重条文要点、办理时限和文书流转的简明梳理。",
     "police_case_leader": "案件负责人岗位：侧重审批把关要点、期限节点、程序合规和风险提示。",
@@ -48,7 +42,7 @@ USER_ROLES: frozenset[str] = frozenset(ROLE_PRESENTATION_HINTS)
 
 
 def normalize_user_role(value: Any) -> str | None:
-    """Return a supported role token, or ``None`` for blank/unknown values."""
+    """返回受支持的岗位 token；对空白/未知值返回 ``None``。"""
     if not isinstance(value, str):
         return None
     normalized = value.strip().lower()
@@ -65,17 +59,16 @@ def role_presentation_hint(role: Any) -> str | None:
 
 
 def role_presentation_block(role: Any) -> str:
-    """Prompt block for the answer presentation focus, or ``""`` without a role."""
+    """答案呈现侧重点的提示词块；无岗位时返回 ``""``。"""
     normalized = normalize_user_role(role)
     if normalized is None:
         return ""
     hint = ROLE_PRESENTATION_HINTS[normalized]
     return (
-        "\nAnswer presentation focus (role: "
-        f"{normalized}; derived from the server-side profile when available or the "
-        "user's requested answer role; applies ONLY to emphasis and wording; do not "
-        "change legal basis, evidence, permissions, conclusions, or the user's "
-        f"original question): {hint}"
+        "\n答案呈现侧重（岗位："
+        f"{normalized}；如可用则源自服务端资料，否则源自用户请求的答案岗位；"
+        "仅适用于侧重点和措辞；不得改变法律依据、证据、权限、结论或用户的"
+        f"原始问题）：{hint}"
     )
 
 
@@ -142,7 +135,7 @@ def _role_from_user(user: Any) -> str | None:
 
 
 def role_from_authenticated_user(user: Any) -> tuple[bool, str | None]:
-    """Return ``(is_authenticated, normalized_role)`` for a server-side user."""
+    """为服务端用户返回 ``(is_authenticated, normalized_role)``。"""
     if not _is_authenticated(user):
         return False, None
     return True, _role_from_user(user)
@@ -154,18 +147,16 @@ def resolve_request_user_role(
     requested_role: Any = None,
     fallback_role: Any = None,
 ) -> str | None:
-    """Resolve the presentation role for one ASGI request.
+    """为单个 ASGI 请求解析呈现岗位。
 
-    Priority order:
+    优先级顺序：
 
-    1. a valid role carried by an authenticated ``request.user``
-       (stored in ``request.scope["user"]`` by the host's authentication
-       middleware);
-    2. the optional top-level body field ``user_role`` (``requested_role``);
-    3. the optional local-development ``fallback_role`` (``OKW_USER_ROLE``).
+    1. 已认证的 ``request.user`` 所携带的有效岗位
+       （由宿主的认证中间件存入 ``request.scope["user"]``）；
+    2. 可选的顶层请求体字段 ``user_role``（``requested_role``）；
+    3. 可选的本地开发 ``fallback_role``（``OKW_USER_ROLE``）。
 
-    Invalid or unknown values are ignored at each step.  Returns ``None`` when
-    no source yields a supported role.
+    每一步都会忽略无效或未知的值。当没有任何来源给出受支持的岗位时返回 ``None``。
     """
     scope = getattr(request, "scope", None)
     user = scope.get("user") if isinstance(scope, Mapping) else None

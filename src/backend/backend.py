@@ -1,16 +1,13 @@
-"""Query-side local backend over the currently active published index.
+"""基于当前活动已发布索引的查询侧本地后端。
 
-``LocalBackend(settings=None)`` resolves ``data/indexes/active.json`` at query
-time, opens the real LadybugDB graph store and LanceDB vector tables for that
-immutable index version, and exposes the knowledge-backend protocol consumed by
-``qa.integration`` / ``qa.backend`` / ``qa.cli``.  Wiki pages, raw source text
-and chunks are loaded from the same published snapshot, so Wiki-grounded and
-vector-baseline answers are reproducible against one ``wiki_revision`` /
-``index_version``.
+``LocalBackend(settings=None)`` 在查询时解析 ``data/indexes/active.json``，
+为该不可变索引版本打开真实的 LadybugDB 图存储与 LanceDB 向量表，并暴露供
+``qa.integration`` / ``qa.backend`` / ``qa.cli`` 消费的知识后端协议。Wiki 页面、
+原始来源文本与分块均从同一个已发布快照加载，因此基于 Wiki 的回答与向量基线
+回答可以针对同一个 ``wiki_revision`` / ``index_version`` 复现。
 
-No index is built here: run ``sync`` / ``rebuild`` first.  A missing active
-index raises :class:`NoActiveIndexError` with an actionable message rather than
-silently creating an empty one.
+此处不构建索引：请先运行 ``sync`` / ``rebuild``。缺少活动索引时会抛出带可操作
+提示的 :class:`NoActiveIndexError`，而不是静默创建一个空索引。
 """
 
 from __future__ import annotations
@@ -88,8 +85,8 @@ def _lexical_score(query: str, *, title: str, text: str) -> float:
         score += 1.5
     if not tokens:
         return score
-    # Normalise roughly to 0..4 so vector rank (0..1.5) and lexical overlap
-    # combine predictably without letting long docs dominate.
+    # 大致归一到 0..4，使向量排名（0..1.5）与词法重叠可预期地组合，
+    # 同时避免长文档占据主导。
     return min(4.0, score / max(1.0, len(tokens) * 0.75))
 
 
@@ -192,16 +189,15 @@ def _provisions_match(query_value: str, row_value: Any) -> bool:
         return False
     if q == r:
         return True
-    # Tolerate "Article 2" vs "2" / "第2条" vs "2" style differences while
-    # avoiding accidental substring hits like "1" matching "12".
+    # 容忍 "Article 2" 与 "2" / "第2条" 与 "2" 之类的差异，同时
+    # 避免 "1" 匹配 "12" 这类意外的子串命中。
     q_digits = re.sub(r"[^0-9a-z\u4e00-\u9fff]", "", q)
     r_digits = re.sub(r"[^0-9a-z\u4e00-\u9fff]", "", r)
     if not q_digits or not r_digits:
         return False
     if q_digits == r_digits:
         return True
-    # Chinese numerals are not converted; exact normalized match covers
-    # consistency with parser output.
+    # 中文数字不做转换；精确规范化匹配已覆盖与解析器输出的一致性。
     return False
 
 
@@ -214,18 +210,17 @@ _WIKI_VALIDITY_RANK = {"effective": 0, "amended": 1, "draft": 2, "repealed": 3}
 
 
 def normalize_wiki_page_type_filter(value: Any) -> str | None:
-    """Validate an optional ``page_type`` filter for Wiki page listing.
+    """校验 Wiki 页面列表的可选 ``page_type`` 过滤条件。
 
-    Empty/``None`` means "no type filter".  Non-string or unknown values are
-    rejected with the standard validation error instead of silently matching
-    nothing (records with missing or non-string ``page_type`` are handled
-    defensively by :func:`_record_page_type`).
+    空值/``None`` 表示“不做类型过滤”。非字符串或未知值会以标准校验错误拒绝，
+    而不是静默匹配不到任何内容（缺失或非字符串的 ``page_type`` 记录由
+    :func:`_record_page_type` 作防御性处理）。
     """
     if value is None:
         return None
     if not isinstance(value, str):
         raise ValidationFailure(
-            f"Field 'page_type' must be a string, got {type(value).__name__}.",
+            f"字段 'page_type' 必须为字符串，实际为 {type(value).__name__}。",
             stage="validation",
             field="page_type",
         )
@@ -234,7 +229,7 @@ def normalize_wiki_page_type_filter(value: Any) -> str | None:
         return None
     if text not in WIKI_PAGE_TYPES:
         raise ValidationFailure(
-            f"Unsupported page_type {value!r}; expected one of {', '.join(WIKI_PAGE_TYPES)}.",
+            f"不支持的 page_type {value!r}；应为以下之一：{', '.join(WIKI_PAGE_TYPES)}。",
             stage="validation",
             field="page_type",
         )
@@ -244,7 +239,7 @@ def normalize_wiki_page_type_filter(value: Any) -> str | None:
 def normalize_wiki_list_limit(value: Any) -> int:
     if isinstance(value, bool):
         raise ValidationFailure(
-            f"Field 'limit' must be an integer between 1 and {WIKI_PAGE_LIST_MAX_LIMIT}.",
+            f"字段 'limit' 必须为 1 到 {WIKI_PAGE_LIST_MAX_LIMIT} 之间的整数。",
             stage="validation",
             field="limit",
         )
@@ -252,19 +247,19 @@ def normalize_wiki_list_limit(value: Any) -> int:
         limit = int(value)
     except (TypeError, ValueError) as exc:
         raise ValidationFailure(
-            f"Field 'limit' must be an integer, got {value!r}",
+            f"字段 'limit' 必须为整数，实际为 {value!r}",
             stage="validation",
             field="limit",
         ) from exc
     if isinstance(value, float) and not value.is_integer():
         raise ValidationFailure(
-            f"Field 'limit' must be an integer, got {value!r}",
+            f"字段 'limit' 必须为整数，实际为 {value!r}",
             stage="validation",
             field="limit",
         )
     if limit < 1 or limit > WIKI_PAGE_LIST_MAX_LIMIT:
         raise ValidationFailure(
-            f"Field 'limit' must be between 1 and {WIKI_PAGE_LIST_MAX_LIMIT}, got {limit}.",
+            f"字段 'limit' 必须在 1 到 {WIKI_PAGE_LIST_MAX_LIMIT} 之间，实际为 {limit}。",
             stage="validation",
             field="limit",
             details={"min": 1, "max": WIKI_PAGE_LIST_MAX_LIMIT},
@@ -275,7 +270,7 @@ def normalize_wiki_list_limit(value: Any) -> int:
 def normalize_wiki_list_offset(value: Any) -> int:
     if isinstance(value, bool):
         raise ValidationFailure(
-            "Field 'offset' must be a non-negative integer.",
+            "字段 'offset' 必须为非负整数。",
             stage="validation",
             field="offset",
         )
@@ -283,13 +278,13 @@ def normalize_wiki_list_offset(value: Any) -> int:
         offset = int(value)
     except (TypeError, ValueError) as exc:
         raise ValidationFailure(
-            f"Field 'offset' must be an integer, got {value!r}",
+            f"字段 'offset' 必须为整数，实际为 {value!r}",
             stage="validation",
             field="offset",
         ) from exc
     if offset < 0:
         raise ValidationFailure(
-            f"Field 'offset' must be >= 0, got {offset}.",
+            f"字段 'offset' 必须 >= 0，实际为 {offset}。",
             stage="validation",
             field="offset",
         )
@@ -416,7 +411,7 @@ def _summary_excerpt(record: dict[str, Any]) -> str:
 def wiki_page_summary_from_record(
     record: dict[str, Any], *, fallback_page_id: str = ""
 ) -> dict[str, Any]:
-    """Build the compact list item for a Wiki page (never the full body)."""
+    """构建 Wiki 页面的紧凑列表项（绝不包含完整正文）。"""
     page_id = _record_page_id(record, fallback_page_id)
     page_type = _record_page_type(record)
     item: dict[str, Any] = {
@@ -445,7 +440,7 @@ def wiki_page_detail_from_record(
     *,
     fallback_page_id: str = "",
 ) -> dict[str, Any]:
-    """Build the single-page detail payload from a snapshot page record."""
+    """从快照页面记录构建单页详情载荷。"""
     page_id = _record_page_id(record, fallback_page_id)
     claims = record.get("claims")
     wikilinks = record.get("wikilinks")
@@ -502,7 +497,7 @@ class _SnapshotData:
     _source_chunks_cache: list[dict[str, Any]] | None = None
     _wiki_chunks_cache: list[dict[str, Any]] | None = None
 
-    # --- data access -----------------------------------------------------
+    # --- 数据访问 ---------------------------------------------------------
     def _source_chunks(self) -> list[dict[str, Any]]:
         with self._rows_lock:
             if self._source_chunks_cache is None:
@@ -555,14 +550,14 @@ class _SnapshotData:
         vectors = self.embedder.embed([query])
         if not vectors or len(vectors) != 1:
             raise ProjectionFailure(
-                "Embedder returned an unexpected number of vectors for query.",
+                "嵌入器为查询返回了数量不符合预期的向量。",
                 stage="query",
             )
         vec = [float(x) for x in vectors[0]]
         if self.dimension and len(vec) != self.dimension:
             raise ProjectionFailure(
-                f"Query embedding dimension {len(vec)} does not match active index "
-                f"dimension {self.dimension}; rebuild the index with the current embedder.",
+                f"查询嵌入维度 {len(vec)} 与活动索引维度 {self.dimension} 不一致；"
+                "请使用当前嵌入器重建索引。",
                 stage="query",
             )
         return vec
@@ -591,7 +586,7 @@ class _SnapshotData:
                 ranks[cid] = idx
         return ranks
 
-    # --- protocol retrieval ----------------------------------------------
+    # --- 协议检索 ---------------------------------------------------------
     def search_wiki_pages(
         self, query: str, *, page_types: list[str] | None = None, top_k: int = 5
     ) -> list[dict[str, Any]]:
@@ -624,7 +619,7 @@ class _SnapshotData:
             if rank is not None:
                 vector_score = 1.5 * (1.0 - (rank / max(vector_count, vector_limit)))
             lex = _lexical_score(query, title=title, text="\n".join(body_parts))
-            # Keep exact lexical matches strong; vector rank always contributes.
+            # 保持精确词法匹配的较高权重；向量排名始终参与贡献。
             total = lex + vector_score
             if total <= 0 and rank is None:
                 continue
@@ -648,19 +643,17 @@ class _SnapshotData:
     def _resolve_page_record(
         self, page_id: str
     ) -> tuple[str, dict[str, Any]] | None:
-        """Resolve a user-supplied page identity against snapshot pages only.
+        """仅在快照页面中解析用户提供的页面标识。
 
-        Accepted identities (in priority order), all matched against the
-        in-memory page records loaded from the active index's ``pages.json``;
-        no filesystem path is ever opened:
+        接受的标识（按优先级排序），均与活动索引 ``pages.json`` 中加载的
+        内存页面记录匹配；绝不打开任何文件系统路径：
 
-        1. canonical ``page_id`` (``sources/src_x``, ``concepts/foo``);
-           optional ``.md`` suffix and ``wiki/`` / ``data/wiki/`` prefixes
-           are tolerated;
-        2. exact recorded ``path`` (or a unique trailing path segment);
-        3. page ``id`` / source page ``source_id`` (for example ``src_x``);
-        4. exact page title (case-insensitive fallback).  Ambiguous matches
-           prefer source pages, then effective validity, then ``page_id``.
+        1. 规范 ``page_id``（``sources/src_x``、``concepts/foo``）；
+           允许可选的 ``.md`` 后缀以及 ``wiki/`` / ``data/wiki/`` 前缀；
+        2. 记录中的精确 ``path``（或唯一的末尾路径段）；
+        3. 页面 ``id`` / 来源页面 ``source_id``（例如 ``src_x``）；
+        4. 精确页面标题（回退为大小写不敏感）。歧义匹配优先来源页面，
+           其次是有效效力状态，最后按 ``page_id``。
         """
         if not isinstance(page_id, str):
             return None
@@ -681,13 +674,13 @@ class _SnapshotData:
         if any(part == ".." for part in canonical.split("/")):
             return None
 
-        # 1. Exact canonical page_id.
+        # 1. 精确的规范 page_id。
         for candidate in (canonical, normalized):
             rec = self.pages.get(candidate)
             if isinstance(rec, dict):
                 return _record_page_id(rec, candidate), rec
 
-        # 2. Exact recorded path / trailing segment match.
+        # 2. 精确的记录路径 / 末尾路径段匹配。
         path_candidates: list[tuple[str, dict[str, Any]]] = []
         for key, rec in self.pages.items():
             if not isinstance(rec, dict):
@@ -707,7 +700,7 @@ class _SnapshotData:
             if picked is not None:
                 return picked
 
-        # 3. Page id / source_id match (e.g. bare ``src_xxxxxxxxxxxx``).
+        # 3. 页面 id / source_id 匹配（例如裸 ``src_xxxxxxxxxxxx``）。
         id_candidates: list[tuple[str, dict[str, Any]]] = []
         for key, rec in self.pages.items():
             if not isinstance(rec, dict):
@@ -730,7 +723,7 @@ class _SnapshotData:
             if picked is not None:
                 return picked
 
-        # 4. Exact title (then case-insensitive), scoped to snapshot pages.
+        # 4. 精确标题（再大小写不敏感），范围限于快照页面。
         title_target = raw.strip()
         if title_target:
             title_candidates: list[tuple[str, dict[str, Any]]] = []
@@ -777,14 +770,13 @@ class _SnapshotData:
         limit: int = WIKI_PAGE_LIST_DEFAULT_LIMIT,
         offset: int = 0,
     ) -> dict[str, Any]:
-        """Stable active-snapshot Wiki page listing or search.
+        """基于活动快照的稳定 Wiki 页面列表或搜索。
 
-        Empty ``query``: all pages (optionally filtered by ``page_type``)
-        sorted by ``page_id`` ascending, then sliced by ``offset``/``limit``.
-        Non-empty ``query``: ranked via :meth:`search_wiki_pages` over the
-        same snapshot, filtered by the strict page type, then sliced.  Items
-        are compact summaries (never the full body) and carry snapshot
-        ``index_version``/``wiki_revision``.
+        ``query`` 为空：返回所有页面（可选按 ``page_type`` 过滤），
+        按 ``page_id`` 升序排序，再按 ``offset``/``limit`` 切片。
+        ``query`` 非空：在同一快照上通过 :meth:`search_wiki_pages` 排序，
+        按严格的页面类型过滤，然后切片。条目为紧凑摘要（绝不含完整正文），
+        并携带快照的 ``index_version``/``wiki_revision``。
         """
         limit_value = normalize_wiki_list_limit(limit)
         offset_value = normalize_wiki_list_offset(offset)
@@ -795,14 +787,14 @@ class _SnapshotData:
             text = query.strip()
         else:
             raise ValidationFailure(
-                f"Field 'query' must be a string, got {type(query).__name__}.",
+                f"字段 'query' 必须为字符串，实际为 {type(query).__name__}。",
                 stage="validation",
                 field="query",
             )
 
         if text:
-            # Never fabricate "all pages" through an empty search: only a
-            # non-empty query reaches the active-index search path.
+            # 绝不用空搜索伪造“全部页面”：只有非空查询才会进入
+            # 活动索引搜索路径。
             raw_hits = self.search_wiki_pages(
                 text, page_types=None, top_k=max(1, len(self.pages))
             )
@@ -874,17 +866,16 @@ class _SnapshotData:
         top_k: int = 8,
         filters: dict[str, Any] | None = None,
     ) -> list[dict[str, Any]]:
-        """Pure raw-source vector retrieval for the vector RAG baseline.
+        """面向向量 RAG 基线的纯原始来源向量检索。
 
-        Searches only the ``source_chunks`` LanceDB table using the embedded
-        query and returns rows in LanceDB cosine-distance order.  No Wiki
-        pages/chunks are consulted and no lexical/keyword scoring is mixed in:
-        this is the unmodified vector baseline over raw source text.
+        仅使用嵌入后的查询搜索 ``source_chunks`` LanceDB 表，并按 LanceDB
+        余弦距离顺序返回行。不查询任何 Wiki 页面/分块，也不混入词法/关键词
+        评分：这就是原始来源文本上未经改动的向量基线。
         """
         limit_int = max(1, int(top_k))
         vector = self._embed_query(query)
-        # Filters are applied after the vector search; request a larger
-        # candidate set when filtering so the top_k can still be filled.
+        # 过滤在向量搜索之后应用；过滤时请求更大的候选集，
+        # 以便仍能填满 top_k。
         fetch_limit = limit_int if not filters else max(limit_int * 10, 50)
         raw_rows = self.vectors.search("source_chunks", vector, limit=fetch_limit)
         results: list[dict[str, Any]] = []
@@ -896,8 +887,8 @@ class _SnapshotData:
                     continue
             rank = len(results)
             out = dict(prepared)
-            # Pure vector ordering score (descending by LanceDB rank); no
-            # lexical/title/provision text score contributes to the ordering.
+            # 纯向量排序分数（按 LanceDB 排名降序）；词法/标题/条款文本
+            # 分数不参与排序。
             out["score"] = round(1.0 / (rank + 1), 6)
             out["metadata"] = {
                 **dict(prepared.get("metadata") or {}),
@@ -994,7 +985,7 @@ class _SnapshotData:
                 result = dict(result)
             except Exception as exc:
                 raise ProjectionFailure(
-                    f"Graph query returned unexpected result: {type(result).__name__}",
+                    f"图查询返回了意外结果：{type(result).__name__}",
                     stage="query",
                 ) from exc
         return result
@@ -1049,8 +1040,8 @@ class _SnapshotData:
                     out,
                 )
             )
-        # Also include provision-like Wiki chunks when they carry a matching
-        # provision number in metadata.
+        # 当类似条款的 Wiki 分块在元数据中带有匹配的条款编号时，
+        # 也一并纳入。
         for index, row in enumerate(self._wiki_chunks()):
             meta = row.get("metadata") or {}
             prov = meta.get("provision_number") or row.get("provision_number")
@@ -1067,9 +1058,8 @@ class _SnapshotData:
                     out,
                 )
             )
-        # Rank exact regulation matches ahead of alias matches and source chunks
-        # ahead of Wiki chunks, then cap so an exact target is never pushed out
-        # of the top_k window by unrelated shared-character matches.
+        # 将精确法规匹配排在别名匹配之前，来源分块排在 Wiki 分块之前，
+        # 然后截断，确保精确目标绝不会被无关的共享字符匹配挤出 top_k 窗口。
         ranked.sort(key=lambda item: item[0])
         return [item[1] for item in ranked[: max(1, int(top_k))]]
 
@@ -1077,7 +1067,7 @@ class _SnapshotData:
         result: list[dict[str, Any]] = []
         for doc in self.sources:
             item = dict(doc)
-            # Keep list responses compact but retain metadata fields QA uses.
+            # 保持列表响应紧凑，但保留 QA 使用的元数据字段。
             result.append(item)
         return result
 
@@ -1086,7 +1076,7 @@ class _SnapshotData:
         doc = self.sources_by_id.get(key)
         if doc is not None:
             return dict(doc)
-        # Allow lookup by wiki_page or id field.
+        # 允许按 wiki_page 或 id 字段查找。
         for item in self.sources:
             if key in {str(item.get("source_id")), str(item.get("id")), str(item.get("wiki_page"))}:
                 return dict(item)
@@ -1107,7 +1097,7 @@ class _SnapshotData:
 
 
 class ActiveSnapshot:
-    """Reference-counted live handle to one active index snapshot."""
+    """单个活动索引快照的引用计数实时句柄。"""
 
     def __init__(self, settings: Settings, meta: dict[str, Any], index_dir: Path) -> None:
         self.settings = settings
@@ -1178,7 +1168,7 @@ class ActiveSnapshot:
         with self._lock:
             if self._closed:
                 raise NoActiveIndexError(
-                    "The active index snapshot handle was already closed; retry the query.",
+                    "活动索引快照句柄已关闭；请重试查询。",
                     stage="query",
                 )
             self._refs += 1
@@ -1240,32 +1230,32 @@ def _build_snapshot_embedder(settings: Settings, meta: dict[str, Any]) -> Any:
         return LocalHashEmbedder(dimension=dimension, model=str(model or "local-hash-v1"))
     if provider not in {"openai_compatible", "siliconflow"}:
         raise ConfigurationError(
-            f"Active index uses unsupported embedding provider {provider!r}; "
-            "rebuild the index with 'local_hash', 'openai_compatible' or 'siliconflow'.",
+            f"活动索引使用了不支持的嵌入供应商 {provider!r}；"
+            "请使用 'local_hash'、'openai_compatible' 或 'siliconflow' 重建索引。",
             stage="config",
         )
     configured = normalize_embedding_provider(settings.embedding_provider or "")
     if configured not in {"openai_compatible", "siliconflow"}:
         raise ConfigurationError(
-            "The active index was built with remote embeddings, but current "
-            f"settings use {settings.embedding_provider!r}. Set OKW_EMBEDDING_PROVIDER and "
-            "credentials matching the index, or rebuild the index.",
+            "活动索引使用远程嵌入构建，但当前设置为 "
+            f"{settings.embedding_provider!r}。请设置与索引匹配的 OKW_EMBEDDING_PROVIDER 和"
+            "凭据，或重建索引。",
             stage="config",
         )
     meta_model = meta.get("embedding_model")
     if meta_model and settings.embedding_model and str(meta_model) != str(settings.embedding_model):
         raise ConfigurationError(
-            f"Current embedding model {settings.embedding_model!r} does not match active "
-            f"index model {meta_model!r}; set OKW_EMBEDDING_MODEL to match the index, or "
-            "rebuild the index.",
+            f"当前嵌入模型 {settings.embedding_model!r} 与活动索引模型 {meta_model!r} "
+            "不一致；请将 OKW_EMBEDDING_MODEL 设置为与索引一致，或"
+            "重建索引。",
             stage="config",
         )
     embedder = build_embedder(settings)
     meta_dim = meta.get("embedding_dimension")
     if meta_dim and int(meta_dim) != int(embedder.dimension):
         raise ConfigurationError(
-            f"Current embedding dimension {embedder.dimension} does not match active index "
-            f"dimension {meta_dim}; rebuild the index.",
+            f"当前嵌入维度 {embedder.dimension} 与活动索引维度 {meta_dim} "
+            "不一致；请重建索引。",
             stage="config",
         )
     return embedder
@@ -1291,7 +1281,7 @@ def _snapshot_methods() -> list[str]:
 
 
 class PinnedBackend:
-    """Protocol-compatible view bound to one acquired :class:`ActiveSnapshot`."""
+    """绑定到某个已获取 :class:`ActiveSnapshot` 的协议兼容视图。"""
 
     def __init__(self, snapshot: ActiveSnapshot) -> None:
         self._snapshot = snapshot
@@ -1307,9 +1297,9 @@ class PinnedBackend:
 
 
 class LocalBackend:
-    """Query backend over the active published index for ``Settings``.
+    """针对 ``Settings`` 查询活动已发布索引的后端。
 
-    ``LocalBackend(settings=None)`` uses environment-driven :class:`Settings`.
+    ``LocalBackend(settings=None)`` 使用环境驱动的 :class:`Settings`。
     """
 
     def __init__(self, settings: Settings | None = None) -> None:
@@ -1318,24 +1308,24 @@ class LocalBackend:
         self._current: ActiveSnapshot | None = None
         self._current_key: tuple[str, str] | None = None
 
-    # --- snapshot lifecycle ----------------------------------------------
+    # --- 快照生命周期 ----------------------------------------------------
     def _activation_reference(self) -> tuple[dict[str, Any], Path]:
-        """Resolve metadata + directory from one ``active.json`` read.
+        """从单次 ``active.json`` 读取中解析元数据 + 目录。
 
-        Publication swaps ``active.json`` atomically, so reading metadata and
-        directory separately could observe two different versions during a
-        concurrent sync.  Every snapshot selection goes through this helper.
+        发布过程会原子替换 ``active.json``，因此分别在两次读取中获取元数据与
+        目录可能在并发同步期间观察到两个不同版本。所有快照选择都经过此辅助
+        函数。
         """
         meta, index_dir = active_index_reference(self.settings)
         if not meta or index_dir is None:
             raise NoActiveIndexError(
-                "No active published index is available. Run 'sync' (or 'rebuild') to "
-                "project a merged Git revision before querying.",
+                "没有可用的活动已发布索引。请在查询前运行 'sync'（或 'rebuild'）"
+                "以投影已合并的 Git 修订版本。",
                 stage="query",
             )
         if not str(meta.get("index_version") or ""):
             raise NoActiveIndexError(
-                "Active index pointer is missing index_version; re-run 'sync' or 'rebuild'.",
+                "活动索引指针缺少 index_version；请重新运行 'sync' 或 'rebuild'。",
                 stage="query",
             )
         return meta, index_dir
@@ -1365,15 +1355,15 @@ class LocalBackend:
         if self._current_key != key or self._current is None:
             old = self._current
             snapshot = ActiveSnapshot(self.settings, meta, index_dir_path)
-            # Open eagerly so missing/corrupt storage fails clearly before
-            # individual retrieval calls.
+            # 立即打开，以便缺失/损坏的存储在单个检索调用之前
+            # 就明确失败。
             try:
                 snapshot.data = snapshot._open()
             except BackendError:
                 raise
             except Exception as exc:
                 raise ProjectionFailure(
-                    f"Cannot open active index {version} at {index_dir}: {exc}",
+                    f"无法打开位于 {index_dir} 的活动索引 {version}：{exc}",
                     stage="query",
                 ) from exc
             snapshot.acquire()
@@ -1395,7 +1385,7 @@ class LocalBackend:
             data = snapshot.data
             if data is None:
                 raise NoActiveIndexError(
-                    "The active index snapshot is no longer available.", stage="query"
+                    "活动索引快照已不可用。", stage="query"
                 )
             yield data
         finally:
@@ -1403,7 +1393,7 @@ class LocalBackend:
 
     @contextmanager
     def pin(self) -> Iterator[PinnedBackend]:
-        """Pin the current active snapshot for a multi-step query/comparison."""
+        """为多步查询/比较固定当前活动快照。"""
         with self._lock:
             snapshot = self._ensure_snapshot_locked()
             snapshot.acquire()
@@ -1427,7 +1417,7 @@ class LocalBackend:
     def __exit__(self, exc_type: Any, exc: Any, tb: Any) -> None:
         self.close()
 
-    # --- KnowledgeBackend protocol delegation ----------------------------
+    # --- KnowledgeBackend 协议委托 ---------------------------------------
     def search_wiki_pages(
         self, query: str, *, page_types: list[str] | None = None, top_k: int = 5
     ) -> list[dict[str, Any]]:

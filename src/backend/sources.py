@@ -1,17 +1,15 @@
-"""Source allowlist, discovery, download, local import and manifest handling.
+"""来源白名单、发现、下载、本地导入与清单处理。
 
-Safety and provenance rules:
+安全与溯源规则：
 
-* Automated downloads only fetch URLs on the configured official allowlist
-  (national central + Shaanxi provincial sites).  Initial URLs and every
-  redirect target are checked; IP literals, credentials in URLs and
-  non-allowlisted domains are rejected before any network request.
-* Every imported source is stored under ``data/sources/<source_id>/`` with the
-  original file, normalized extracted text, chunks and metadata.  The source ID
-  is derived from the SHA-256 of the original bytes, so re-importing identical
-  content never creates a duplicate Source record.
-* Failures (download, unsupported type, parse, OCR) are recorded as import
-  jobs with an error stage and reason, and can be retried.
+* 自动下载只抓取配置的官方白名单中的 URL（国家级中央 + 陕西省级站点）。
+  初始 URL 和每一跳重定向目标都会检查；在任何网络请求之前，
+  IP 字面量、URL 中的凭据以及非白名单域名都会被拒绝。
+* 每个导入的来源都存储在 ``data/sources/<source_id>/`` 下，包含
+  原始文件、规范化提取文本、分块和元数据。来源 ID 由原始字节的 SHA-256
+  派生，因此重复导入相同内容绝不会创建重复的来源记录。
+* 失败（下载、不支持的类型、解析、OCR）记录为导入任务，带有错误阶段
+  和原因，并且可以重试。
 """
 
 from __future__ import annotations
@@ -109,11 +107,11 @@ def utcnow_iso() -> str:
 
 
 def validate_effective_date_range(effective_from: Any, effective_to: Any) -> None:
-    """Validate an exclusive-end validity interval.
+    """校验排他上界的效力区间。
 
-    ``effective_to`` is an exclusive upper bound, so when both bounds are
-    present ``effective_to`` must be strictly later than ``effective_from``.
-    One-sided or missing bounds remain valid (validity may be unknown).
+    ``effective_to`` 是排他上界，因此当两个边界都存在时，
+    ``effective_to`` 必须严格晚于 ``effective_from``。
+    单边或缺失边界仍视为有效（效力可能未知）。
     """
     if effective_from in (None, "") or effective_to in (None, ""):
         return
@@ -121,11 +119,11 @@ def validate_effective_date_range(effective_from: Any, effective_to: Any) -> Non
         start = parse_date_value(effective_from)
         end = parse_date_value(effective_to)
     except ValueError as exc:
-        raise ValueError(f"Invalid effective date range: {exc}") from exc
+        raise ValueError(f"无效的生效日期范围：{exc}") from exc
     if start is not None and end is not None and end <= start:
         raise ValueError(
-            "effective_to must be later than effective_from "
-            f"(exclusive end): effective_from={format_date(start)}, "
+            "effective_to 必须晚于 effective_from "
+            f"（排他上界）：effective_from={format_date(start)}，"
             f"effective_to={format_date(end)}"
         )
 
@@ -141,7 +139,7 @@ def _effective_range_invalid(effective_from: Any, effective_to: Any) -> bool:
 
 
 # ---------------------------------------------------------------------------
-# Cross-instance / cross-process file locking and atomic writes
+# 跨实例 / 跨进程文件锁与原子写入
 # ---------------------------------------------------------------------------
 
 _PROCESS_LOCKS: dict[str, threading.RLock] = {}
@@ -165,11 +163,10 @@ def _process_lock_for(path: Path) -> threading.RLock:
 
 
 class FileLock:
-    """Advisory inter-process lock (msvcrt on Windows, fcntl elsewhere).
+    """建议性的进程间锁（Windows 上用 msvcrt，其他平台用 fcntl）。
 
-    Combined with a process-wide per-path RLock so multiple ``SourceService``
-    instances and threads in one process serialize manifest read-modify-write
-    transactions as well as separate processes.
+    与进程内按路径的 RLock 结合使用，使同一进程内多个 ``SourceService``
+    实例和线程，以及不同进程之间，都能串行化清单的读-改-写事务。
     """
 
     def __init__(self, path: str | Path, *, timeout: float = _LOCK_TIMEOUT_SECONDS) -> None:
@@ -230,7 +227,7 @@ class FileLock:
             except OSError:
                 if time.monotonic() >= deadline:
                     raise BackendError(
-                        f"Timed out waiting for lock {self.path}", stage="manifest"
+                        f"等待锁 {self.path} 超时", stage="manifest"
                     )
                 time.sleep(0.01)
 
@@ -264,7 +261,7 @@ class FileLock:
 
 
 def _replace_with_retry(tmp: Path, target: Path, *, attempts: int = 50) -> None:
-    """Atomically replace ``target`` with ``tmp``, retrying transient Windows sharing errors."""
+    """原子地用 ``tmp`` 替换 ``target``，并对临时性的 Windows 共享错误进行重试。"""
     for attempt in range(attempts):
         try:
             os.replace(tmp, target)
@@ -308,7 +305,7 @@ def atomic_write_bytes(path: Path, data: bytes) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Allowlist
+# 白名单
 # ---------------------------------------------------------------------------
 
 
@@ -326,14 +323,14 @@ class Allowlist:
             domain = entry.domain.strip().lower().strip(".")
             if not domain or "://" in domain or "/" in domain:
                 raise BackendError(
-                    f"Invalid allowlist domain {entry.domain!r}; expected a bare hostname",
+                    f"无效的白名单域名 {entry.domain!r}；应为裸主机名",
                     stage="config",
                 )
             jurisdiction = normalize_jurisdiction(entry.jurisdiction)
             if jurisdiction not in {"national", "shaanxi"}:
                 raise BackendError(
-                    f"Allowlist domain {domain!r} must have jurisdiction 'national' or 'shaanxi', "
-                    f"got {entry.jurisdiction!r}",
+                    f"白名单域名 {domain!r} 的 jurisdiction 必须为 'national' 或 'shaanxi'，"
+                    f"实际为 {entry.jurisdiction!r}",
                     stage="config",
                 )
             self.entries[domain] = AllowlistEntry(domain=domain, jurisdiction=jurisdiction, name=entry.name)
@@ -345,7 +342,7 @@ class Allowlist:
             try:
                 raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
             except (OSError, yaml.YAMLError) as exc:
-                raise BackendError(f"Cannot read source allowlist {path}: {exc}", stage="config") from exc
+                raise BackendError(f"无法读取来源白名单 {path}：{exc}", stage="config") from exc
             if isinstance(raw, dict):
                 domains = raw.get("domains")
                 if isinstance(domains, list):
@@ -399,25 +396,25 @@ class Allowlist:
         try:
             parsed = urllib.parse.urlsplit((url or "").strip())
         except ValueError as exc:
-            return False, f"invalid URL: {exc}", None
+            return False, f"无效 URL：{exc}", None
         if parsed.scheme.lower() not in {"http", "https"}:
-            return False, f"unsupported URL scheme {parsed.scheme!r} (expected http or https)", None
+            return False, f"不支持的 URL 协议 {parsed.scheme!r}（应为 http 或 https）", None
         if parsed.username or parsed.password:
-            return False, "URLs containing credentials are not allowed", None
+            return False, "不允许包含凭据的 URL", None
         host = (parsed.hostname or "").strip().lower().rstrip(".")
         if not host:
-            return False, "URL has no hostname", None
+            return False, "URL 没有主机名", None
         try:
             ipaddress.ip_address(host)
-            return False, f"IP-literal host {host!r} is not allowed", None
+            return False, f"不允许 IP 字面量主机 {host!r}", None
         except ValueError:
             pass
         if host in {"localhost", "localhost.localdomain"} or host.endswith((".local", ".internal", ".localhost")):
-            return False, f"local host {host!r} is not allowed", None
+            return False, f"不允许本地主机 {host!r}", None
         for domain, entry in self.entries.items():
             if host == domain or host.endswith("." + domain):
-                return True, f"matched allowlist domain {domain}", entry
-        return False, f"domain {host!r} is not in the official source allowlist", None
+                return True, f"匹配到白名单域名 {domain}", entry
+        return False, f"域名 {host!r} 不在官方来源白名单中", None
 
     def is_allowed(self, url: str) -> tuple[bool, str]:
         allowed, reason, _entry = self._evaluate(url)
@@ -427,7 +424,7 @@ class Allowlist:
         allowed, reason, entry = self._evaluate(url)
         if not allowed or entry is None:
             raise AllowlistError(
-                f"URL rejected by source allowlist: {reason} ({url})",
+                f"来源白名单拒绝了 URL：{reason}（{url}）",
                 stage="download",
                 details={"url": url, "reason": reason},
             )
@@ -441,7 +438,7 @@ class Allowlist:
 
 
 # ---------------------------------------------------------------------------
-# Candidates and discovery
+# 候选与发现
 # ---------------------------------------------------------------------------
 
 
@@ -467,7 +464,7 @@ class SourceCandidate(BaseModel):
     def _strip(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("must not be blank")
+            raise ValueError("不能为空")
         return value
 
     @field_validator("url")
@@ -475,7 +472,7 @@ class SourceCandidate(BaseModel):
     def _url_scheme(cls, value: str) -> str:
         parsed = urllib.parse.urlsplit(value)
         if parsed.scheme.lower() not in {"http", "https"} or not parsed.hostname:
-            raise ValueError("must be an http(s) URL with a hostname")
+            raise ValueError("必须是带主机名的 http(s) URL")
         return value
 
     @field_validator("publication_date", "effective_from", "effective_to", mode="before")
@@ -535,25 +532,25 @@ DISCOVERY_PROMPT_VERSION = "discovery-v1"
 def build_discovery_messages(topic: str, allowlist: Allowlist, max_candidates: int) -> list[dict[str, str]]:
     domains = ", ".join(entry.domain for entry in allowlist.entries.values())
     system = (
-        "You are a legal-source discovery assistant for a local proof-of-concept. "
-        "Find official public legal and procedural material from national (PRC central) "
-        "and Shaanxi provincial authorities only. Exclude prefecture- and city-level sources. "
-        "Do not invent titles, URLs, dates or document numbers; only return candidates you can "
-        "justify. Prefer direct document URLs (PDF/DOCX/TXT) where possible because the "
-        "downloader supports PDF, DOCX, Markdown and TXT. Return ONLY a JSON object."
+        "你是一个本地概念验证用的法律来源发现助手。"
+        "只能从国家级（中国中央）和陕西省级官方机构中查找公开的官方法律与程序材料，"
+        "排除地市级及以下来源。"
+        "不要编造标题、URL、日期或文号；只返回你能给出依据的候选。"
+        "尽量优先返回直接文档 URL（PDF/DOCX/TXT），因为"
+        "下载器支持 PDF、DOCX、Markdown 和 TXT。只返回一个 JSON 对象。"
     )
     user = (
-        f"Topic: {topic}\n"
-        f"Allowed official domains (subdomains permitted): {domains}\n"
-        f"Return at most {max_candidates} candidates as JSON:\n"
+        f"主题：{topic}\n"
+        f"允许的官方域名（允许子域名）：{domains}\n"
+        f"以 JSON 返回至多 {max_candidates} 个候选：\n"
         '{"candidates": [{"title": "...", "url": "https://...", '
-        '"issuing_authority": "...", "publication_date": "YYYY-MM-DD or null", '
+        '"issuing_authority": "...", "publication_date": "YYYY-MM-DD 或 null", '
         '"validity_status": "effective|amended|repealed|draft|unknown", '
         '"jurisdiction": "national|shaanxi", '
         '"document_type": "law|administrative_regulation|local_regulation|regulation|'
         'administrative_normative_document|procedure_guidance|judicial_interpretation|other", '
         '"rationale": "...", "concepts": ["..."], "procedures": ["..."], "tags": ["..."]}]}\n'
-        "Normalize dates to YYYY-MM-DD and validity status to the listed values."
+        "将日期规范为 YYYY-MM-DD，并将 validity_status 规范为所列取值。"
     )
     return [{"role": "system", "content": system}, {"role": "user", "content": user}]
 
@@ -566,9 +563,9 @@ def discover_candidates(
     llm_client: Any | None = None,
     max_candidates: int = 10,
 ) -> DiscoveryResult:
-    """Ask the configured LLM for candidates and filter them through the allowlist."""
+    """向配置的 LLM 请求候选，并通过白名单过滤。"""
     if not topic or not topic.strip():
-        raise ImportFailure("Discovery topic must not be blank", stage="discover")
+        raise ImportFailure("发现主题不能为空", stage="discover")
     allow = allowlist or Allowlist.load(settings.allowlist_path)
     client = llm_client
     if client is None:
@@ -579,14 +576,14 @@ def discover_candidates(
     raw_candidates = parsed.get("candidates")
     if not isinstance(raw_candidates, list):
         raise ImportFailure(
-            "LLM discovery response did not contain a 'candidates' list", stage="discover"
+            "LLM 发现响应中不包含 'candidates' 列表", stage="discover"
         )
     accepted: list[SourceCandidate] = []
     rejected: list[dict[str, Any]] = []
     seen_urls: set[str] = set()
     for index, raw in enumerate(raw_candidates):
         if not isinstance(raw, dict):
-            rejected.append({"index": index, "reason": "candidate entry is not an object"})
+            rejected.append({"index": index, "reason": "候选条目不是对象"})
             continue
         try:
             candidate = SourceCandidate.model_validate(raw)
@@ -596,7 +593,7 @@ def discover_candidates(
                     "index": index,
                     "title": raw.get("title"),
                     "url": raw.get("url"),
-                    "reason": f"invalid candidate: {exc}",
+                    "reason": f"无效候选：{exc}",
                 }
             )
             continue
@@ -607,7 +604,7 @@ def discover_candidates(
                     "index": index,
                     "title": candidate.title,
                     "url": candidate.url,
-                    "reason": f"allowlist: {reason}",
+                    "reason": f"白名单：{reason}",
                 }
             )
             continue
@@ -620,8 +617,8 @@ def discover_candidates(
                     "title": candidate.title,
                     "url": candidate.url,
                     "reason": (
-                        f"jurisdiction {candidate.jurisdiction!r} is outside the first corpus "
-                        "(national and Shaanxi provincial only)"
+                        f"jurisdiction {candidate.jurisdiction!r} 超出首批语料范围"
+                        "（仅限国家级和陕西省级）"
                     ),
                 }
             )
@@ -635,7 +632,7 @@ def discover_candidates(
                     "index": index,
                     "title": candidate.title,
                     "url": candidate.url,
-                    "reason": "duplicate URL in discovery result",
+                    "reason": "发现结果中存在重复 URL",
                 }
             )
             continue
@@ -664,7 +661,7 @@ def load_candidates_file(path: str | Path) -> list[SourceCandidate]:
     elif isinstance(raw, list):
         items = raw
     else:
-        raise ImportFailure("Candidates file must contain a JSON list or {'candidates': [...]}", stage="discover")
+        raise ImportFailure("候选文件必须包含 JSON 列表或 {'candidates': [...]}", stage="discover")
     candidates: list[SourceCandidate] = []
     for item in items:
         candidates.append(SourceCandidate.model_validate(item))
@@ -672,7 +669,7 @@ def load_candidates_file(path: str | Path) -> list[SourceCandidate]:
 
 
 # ---------------------------------------------------------------------------
-# HTTP transport and downloader
+# HTTP 传输与下载器
 # ---------------------------------------------------------------------------
 
 
@@ -685,7 +682,7 @@ class HttpResponse:
 
 
 class UrllibTransport:
-    """Default transport: single HTTP request, no automatic redirect following."""
+    """默认传输：单次 HTTP 请求，不自动跟随重定向。"""
 
     def request(
         self,
@@ -723,7 +720,7 @@ class UrllibTransport:
                 url=url,
             )
         except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
-            raise DownloadFailure(f"HTTP request failed for {url}: {exc}", stage="download") from exc
+            raise DownloadFailure(f"{url} 的 HTTP 请求失败：{exc}", stage="download") from exc
 
 
 @dataclass
@@ -754,7 +751,7 @@ class Downloader:
         }
 
     def fetch(self, url: str) -> DownloadResult:
-        """Fetch an allowlisted URL, validating every redirect hop."""
+        """获取白名单中的 URL，并校验每一跳重定向。"""
         self.allowlist.check(url)
         current = url.strip()
         max_redirects = int(self.settings.http_max_redirects)
@@ -771,7 +768,7 @@ class Downloader:
                 location = response.headers.get("location") or response.headers.get("Location")
                 if not location:
                     raise DownloadFailure(
-                        f"HTTP {response.status} redirect from {current} has no Location header",
+                        f"来自 {current} 的 HTTP {response.status} 重定向缺少 Location 响应头",
                         stage="download",
                     )
                 next_url = urllib.parse.urljoin(current, location)
@@ -779,7 +776,7 @@ class Downloader:
                     self.allowlist.check(next_url)
                 except AllowlistError as exc:
                     raise AllowlistError(
-                        f"Redirect target rejected by source allowlist: {exc.message}",
+                        f"重定向目标被来源白名单拒绝：{exc.message}",
                         stage="download",
                         details={"url": next_url, "redirected_from": current},
                     ) from exc
@@ -788,7 +785,7 @@ class Downloader:
             if 200 <= response.status < 300:
                 if len(response.body) > max_bytes:
                     raise DownloadFailure(
-                        f"Response exceeds maximum size of {max_bytes} bytes ({current})",
+                        f"响应超过 {max_bytes} 字节的最大大小（{current}）",
                         stage="download",
                     )
                 content_type = response.headers.get("content-type")
@@ -804,12 +801,12 @@ class Downloader:
                     filename_hint=filename_hint,
                 )
             raise DownloadFailure(
-                f"HTTP {response.status} while downloading {current}",
+                f"下载 {current} 时返回 HTTP {response.status}",
                 stage="download",
                 details={"status": response.status, "url": current},
             )
         raise DownloadFailure(
-            f"Too many redirects (>{max_redirects}) while downloading {url}",
+            f"下载 {url} 时重定向过多（>{max_redirects}）",
             stage="download",
         )
 
@@ -825,7 +822,7 @@ def _filename_from_disposition(value: str | None) -> str | None:
 
 
 # ---------------------------------------------------------------------------
-# Manifest models / store
+# 清单模型 / 存储
 # ---------------------------------------------------------------------------
 
 
@@ -903,7 +900,7 @@ def _new_job_id() -> str:
 
 
 class SourceStore:
-    """File-backed source snapshots, chunks, metadata and import manifest."""
+    """基于文件的来源快照、分块、元数据与导入清单。"""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -914,7 +911,7 @@ class SourceStore:
         self.markdown_manifest_path = self.manifests_path / "import_manifest.md"
         self.lock_path = self.manifests_path / ".imports.lock"
 
-    # --- locking / manifest ----------------------------------------------
+    # --- 加锁 / 清单 ----------------------------------------------
     def lock(self) -> FileLock:
         return FileLock(self.lock_path)
 
@@ -926,16 +923,16 @@ class SourceStore:
                 data = json.loads(self.manifest_path.read_text(encoding="utf-8"))
             except (OSError, json.JSONDecodeError) as exc:
                 raise BackendError(
-                    f"Import manifest {self.manifest_path} is unreadable or corrupt: {exc}",
+                    f"导入清单 {self.manifest_path} 不可读或已损坏：{exc}",
                     stage="manifest",
                 ) from exc
             if not isinstance(data, dict):
-                raise BackendError("Import manifest must be a JSON object", stage="manifest")
+                raise BackendError("导入清单必须是 JSON 对象", stage="manifest")
             data.setdefault("schema_version", 1)
             data.setdefault("sources", {})
             data.setdefault("jobs", [])
             if not isinstance(data["sources"], dict) or not isinstance(data["jobs"], list):
-                raise BackendError("Import manifest has invalid 'sources'/'jobs' structure", stage="manifest")
+                raise BackendError("导入清单的 'sources'/'jobs' 结构无效", stage="manifest")
             return data
 
     def save_manifest(self, manifest: dict[str, Any]) -> None:
@@ -951,13 +948,13 @@ class SourceStore:
 
     def _write_manifest_markdown(self, manifest: dict[str, Any]) -> None:
         lines = [
-            "# Import manifest",
+            "# 导入清单",
             "",
-            f"Updated: {manifest.get('updated_at')}",
+            f"更新时间：{manifest.get('updated_at')}",
             "",
-            "## Sources",
+            "## 来源",
             "",
-            "| Source ID | Title | Authority | Published | Validity | Jurisdiction | Origin | URL / File | SHA-256 | Parse | OCR | Chunks | Imported |",
+            "| 来源 ID | 标题 | 发布机构 | 发布日期 | 效力 | 辖区 | 来源类型 | URL / 文件 | SHA-256 | 解析 | OCR | 分块数 | 导入时间 |",
             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
         ]
 
@@ -989,11 +986,11 @@ class SourceStore:
             )
         jobs = list(manifest.get("jobs", []))
         failed = [job for job in jobs if job.get("status") == "failed"]
-        lines.extend(["", "## Recent failed import jobs", ""])
+        lines.extend(["", "## 最近失败的导入任务", ""])
         if not failed:
-            lines.append("None.")
+            lines.append("无。")
         else:
-            lines.append("| Job ID | Filename | Origin | Stage | Error | Attempts | Updated |")
+            lines.append("| 任务 ID | 文件名 | 来源类型 | 阶段 | 错误 | 尝试次数 | 更新时间 |")
             lines.append("| --- | --- | --- | --- | --- | --- | --- |")
             for job in list(reversed(failed))[:50]:
                 lines.append(
@@ -1014,7 +1011,7 @@ class SourceStore:
         lines.append("")
         atomic_write_text(self.markdown_manifest_path, "\n".join(lines))
 
-    # --- sources ----------------------------------------------------------
+    # --- 来源 ----------------------------------------------------------
     def source_dir(self, source_id: str) -> Path:
         return self.sources_path / source_id
 
@@ -1093,11 +1090,11 @@ class SourceStore:
     def read_original(self, source_id: str, fmt: str) -> bytes:
         path = self.original_path(source_id, fmt)
         if not path.exists():
-            # Try any original.* file if the canonical extension is missing.
+            # 如果规范扩展名缺失，则尝试任意 original.* 文件。
             matches = sorted(self.source_dir(source_id).glob("original.*"))
             if matches:
                 return matches[0].read_bytes()
-            raise NotFoundError(f"Original file for source {source_id!r} is not stored", stage="retry")
+            raise NotFoundError(f"来源 {source_id!r} 的原始文件未存储", stage="retry")
         return path.read_bytes()
 
     def remove_source(self, source_id: str) -> None:
@@ -1121,7 +1118,7 @@ class SourceStore:
                     break
             if not replaced:
                 jobs.append(data)
-            # Bound history size for local POC.
+            # 限制本地 POC 的历史大小。
             if len(jobs) > 500:
                 manifest["jobs"] = jobs[-500:]
             self.save_manifest(manifest)
@@ -1145,7 +1142,7 @@ class SourceStore:
 
 
 # ---------------------------------------------------------------------------
-# Source service (import, retry, download)
+# 来源服务（导入、重试、下载）
 # ---------------------------------------------------------------------------
 
 
@@ -1164,7 +1161,7 @@ class SourceService:
         self.ocr_engine = ocr_engine
         self.store = SourceStore(settings)
 
-    # --- metadata helpers -------------------------------------------------
+    # --- 元数据辅助函数 -------------------------------------------------
     def _normalize_overrides(self, metadata: dict[str, Any] | None) -> dict[str, Any]:
         raw = dict(metadata or {})
         out: dict[str, Any] = {}
@@ -1178,7 +1175,7 @@ class SourceService:
                     out[key] = format_date(parse_date_value(raw[key]))
                 except ValueError as exc:
                     raise ImportFailure(
-                        f"Invalid {key}: {raw[key]!r}",
+                        f"无效的 {key}：{raw[key]!r}",
                         stage="import",
                         field=f"metadata.{key}",
                     ) from exc
@@ -1202,7 +1199,7 @@ class SourceService:
             jurisdiction = normalize_jurisdiction(raw["jurisdiction"])
             if jurisdiction not in {"national", "shaanxi"}:
                 raise ImportFailure(
-                    f"Invalid jurisdiction {raw['jurisdiction']!r}; expected 'national' or 'shaanxi'",
+                    f"无效的 jurisdiction {raw['jurisdiction']!r}；应为 'national' 或 'shaanxi'",
                     stage="import",
                     field="metadata.jurisdiction",
                 )
@@ -1231,12 +1228,12 @@ class SourceService:
                 return "markdown"
             if fmt in {"pdf", "docx", "txt"}:
                 return fmt
-            raise ImportFailure(f"Unsupported format {fmt!r}", stage="import")
+            raise ImportFailure(f"不支持的格式 {fmt!r}", stage="import")
         lowered = (data or b"").lstrip()[:1024].lower()
         if lowered.startswith(b"<!doctype html") or lowered.startswith(b"<html"):
             raise ImportFailure(
-                "Downloaded/imported content is HTML, which is not a supported input format "
-                "(supported: PDF, DOCX, Markdown, TXT)",
+                "下载/导入的内容是 HTML，不是受支持的输入格式"
+                "（支持：PDF、DOCX、Markdown、TXT）",
                 stage="import",
                 file=filename,
             )
@@ -1244,8 +1241,8 @@ class SourceService:
             ct = content_type.split(";")[0].strip().lower()
             if ct in {"text/html", "application/xhtml+xml"}:
                 raise ImportFailure(
-                    "Content-Type is HTML, which is not a supported input format "
-                    "(supported: PDF, DOCX, Markdown, TXT)",
+                    "Content-Type 是 HTML，不是受支持的输入格式"
+                    "（支持：PDF、DOCX、Markdown、TXT）",
                     stage="import",
                     file=filename,
                 )
@@ -1270,9 +1267,9 @@ class SourceService:
         final_url: str | None = None,
         existing_job: dict[str, Any] | ImportJob | None = None,
     ) -> ImportJob:
-        # Serialize the manifest/source check-and-write transaction across
-        # threads and processes so concurrent imports cannot lose jobs/sources
-        # and identical SHA-256 content is deduplicated reliably.
+        # 跨线程和跨进程串行化清单/来源的检查与写入事务，
+        # 使并发导入既不会丢失任务/来源，
+        # 又能可靠地对相同 SHA-256 内容去重。
         with self.store.lock():
             return self._ingest_bytes_locked(
                 data,
@@ -1302,7 +1299,7 @@ class SourceService:
         existing_job: dict[str, Any] | ImportJob | None = None,
     ) -> ImportJob:
         if not data:
-            raise ImportFailure("File is empty", stage="import", file=filename)
+            raise ImportFailure("文件为空", stage="import", file=filename)
         resolved_fmt = self._resolve_format(filename, data, content_type=content_type, fmt=fmt)
         overrides = self._normalize_overrides(metadata)
         sha = sha256_bytes(data)
@@ -1332,7 +1329,7 @@ class SourceService:
             if latest_raw is not None:
                 latest = ImportJob.model_validate(latest_raw)
                 if latest.status != "failed" and latest.parse_status in {"ok", "partial"} and latest.source_id == source_id:
-                    # Another concurrent retry already succeeded; stay idempotent.
+                    # 另一个并发重试已经成功；保持幂等。
                     return latest
                 existing_job_model = latest
 
@@ -1341,11 +1338,10 @@ class SourceService:
             for meta in (existing_meta, disk_meta)
             if isinstance(meta, dict)
         )
-        # Duplicate of a successfully parsed source: never create a second
-        # record.  An existing record with an invalid effective-date range
-        # (persisted by an older buggy import) is the exception: it may be
-        # repaired through the same shared ingestion path below, but only with
-        # a valid date range; valid records stay protected as duplicates.
+        # 已成功解析来源的重复项：绝不创建第二条记录。
+        # 已存在但生效日期范围无效的记录（由旧版有缺陷的导入持久化）
+        # 是例外：它可以通过下面相同的共享摄取路径修复，但
+        # 只能使用有效的日期范围；有效记录仍作为重复项受到保护。
         if (
             existing_meta
             and existing_meta.get("parse_status") in {"ok", "partial"}
@@ -1362,8 +1358,8 @@ class SourceService:
                 url=overrides.get("official_url") or existing_meta.get("official_url"),
                 sha256=sha,
                 duplicate=True,
-                # A Wiki page existing is not proof of indexing; report parsed
-                # and leave index_status pending until a projection publishes it.
+                # Wiki 页面存在并不能证明已建立索引；报告 parsed，
+                # 并将 index_status 保持为 pending，直到投影发布它。
                 status="parsed",
                 parse_status=existing_meta.get("parse_status"),
                 ocr_status=existing_meta.get("ocr_status"),
@@ -1384,7 +1380,7 @@ class SourceService:
             existing_meta and existing_invalid_dates and existing_job_model is None
         )
 
-        # Determine metadata for a new (or retried failed/repaired) source.
+        # 为新来源（或重试失败/修复的来源）确定元数据。
         if existing_meta and (
             (existing_meta.get("parse_status") == "failed" and existing_job_model is not None)
             or repair_invalid_dates
@@ -1435,7 +1431,7 @@ class SourceService:
         jurisdiction = jurisdiction or "national"
         title = overrides.get("title") or (existing_meta or {}).get("title") or Path(filename).stem or source_id
 
-        # Store the original snapshot first so failed parses remain retryable.
+        # 先存储原始快照，使解析失败仍可重试。
         directory = self.store.source_dir(source_id)
         directory.mkdir(parents=True, exist_ok=True)
         original_path = self.store.original_path(source_id, resolved_fmt)
@@ -1473,11 +1469,11 @@ class SourceService:
             extra_meta = parsed.metadata
             if parse_status == "failed":
                 error_stage = "ocr" if any(e.get("stage") == "ocr" for e in errors) else "parse"
-                parse_error = "; ".join(str(e.get("message")) for e in errors) or "Parsing failed"
+                parse_error = "; ".join(str(e.get("message")) for e in errors) or "解析失败"
         else:
             parse_status = "failed"
             ocr_status = "failed" if resolved_fmt == "pdf" else "not_needed"
-            errors = [{"stage": error_stage or "parse", "message": parse_error or "Parsing failed"}]
+            errors = [{"stage": error_stage or "parse", "message": parse_error or "解析失败"}]
             extracted_text = ""
             chunks = []
             chunk_count = 0
@@ -1574,7 +1570,7 @@ class SourceService:
         }
         if parse_status == "failed":
             job.status = "failed"
-            job.error = parse_error or "Parsing failed"
+            job.error = parse_error or "解析失败"
             job.error_stage = error_stage or "parse"
         else:
             job.status = "parsed"
@@ -1597,7 +1593,7 @@ class SourceService:
     ) -> ImportJob:
         file_path = Path(path)
         if not file_path.exists() or not file_path.is_file():
-            raise NotFoundError(f"Local file not found: {file_path}", stage="import")
+            raise NotFoundError(f"未找到本地文件：{file_path}", stage="import")
         data = file_path.read_bytes()
         return self._ingest_bytes(data, file_path.name, origin="local_file", metadata=metadata)
 
@@ -1676,7 +1672,7 @@ class SourceService:
         except ImportFailure as exc:
             return fail(exc.message, "download")
         if not overrides.get("title"):
-            # Use a readable fallback title from the URL/filename; never invent legal content.
+            # 使用来自 URL/文件名的可读回退标题；绝不编造法律内容。
             stem = Path(filename).stem or "download"
             overrides["title"] = stem
         try:
@@ -1693,9 +1689,9 @@ class SourceService:
                 existing_job=existing_model,
             )
         except ImportFailure as exc:
-            # Metadata/date-range validation failures are request validation
-            # errors, not transient import failures: reject them consistently
-            # with local uploads instead of persisting a failed job.
+            # 元数据/日期范围校验失败属于请求校验错误，
+            # 而不是瞬时的导入失败：与本地上传一致地拒绝它们，
+            # 而不是持久化一个失败任务。
             if exc.field and str(exc.field).startswith("metadata."):
                 raise
             return fail(exc.message, "import")
@@ -1709,11 +1705,11 @@ class SourceService:
         }
         return self.store.record_job(job)
 
-    # --- retry ------------------------------------------------------------
+    # --- 重试 ------------------------------------------------------------
     def retry_job(self, job_id: str) -> ImportJob:
-        # Hold the cross-process lock for the whole retry so attempts/history
-        # and the resulting source/job manifest update are one consistent
-        # transaction (FileLock is reentrant within a thread).
+        # 在整个重试期间持有跨进程锁，使尝试次数/历史
+        # 以及由此产生的来源/任务清单更新成为一个一致的事务
+        # （FileLock 在线程内可重入）。
         with self.store.lock():
             return self._retry_job_locked(job_id)
 
@@ -1721,7 +1717,7 @@ class SourceService:
         manifest = self.store.load_manifest()
         raw_job = self.store.get_job(job_id, manifest)
         if raw_job is None:
-            raise NotFoundError(f"Import job {job_id!r} was not found", stage="retry")
+            raise NotFoundError(f"未找到导入任务 {job_id!r}", stage="retry")
         job = ImportJob.model_validate(raw_job)
         if job.status != "failed":
             return job
@@ -1730,7 +1726,7 @@ class SourceService:
             url = job.url or candidate_meta.get("official_url") or (job.metadata or {}).get("requested_url")
             if not url:
                 job.status = "failed"
-                job.error = "Cannot retry download job: URL is not recorded"
+                job.error = "无法重试下载任务：未记录 URL"
                 job.error_stage = "retry"
                 return self.store.record_job(job, manifest)
             try:
@@ -1745,7 +1741,7 @@ class SourceService:
                 job.error_stage = "download"
                 job.updated_at = utcnow_iso()
                 return self.store.record_job(job, manifest)
-        # Local/upload retry: re-parse the stored original snapshot.
+        # 本地/上传重试：重新解析已存储的原始快照。
         source_id = job.source_id
         meta = self.store.load_source_meta(source_id) if source_id else None
         if not source_id or not meta:
@@ -1754,7 +1750,7 @@ class SourceService:
                 {"attempt": job.attempts - 1, "error": job.error, "error_stage": job.error_stage, "at": job.updated_at}
             ]
             job.status = "failed"
-            job.error = "Cannot retry import: original source snapshot is not available"
+            job.error = "无法重试导入：原始来源快照不可用"
             job.error_stage = "retry"
             job.updated_at = utcnow_iso()
             return self.store.record_job(job, manifest)
@@ -1815,7 +1811,7 @@ class SourceService:
                 continue
         return results
 
-    # --- listing ----------------------------------------------------------
+    # --- 列表 ----------------------------------------------------------
     def list_jobs(self, limit: int = 50) -> list[ImportJob]:
         return [ImportJob.model_validate(job) for job in self.store.list_jobs(limit)]
 

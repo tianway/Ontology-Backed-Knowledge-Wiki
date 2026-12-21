@@ -1,0 +1,1466 @@
+{
+  "runId": "7c83635ba0ec",
+  "startedAt": "2026-12-19T20:39:05.236857+08:00",
+  "finishedAt": "2026-12-19T21:08:24.271521+08:00",
+  "questionCount": 40,
+  "summaries": {
+    "wiki": {
+      "approach": "wiki_ssot",
+      "question_count": 40,
+      "error_count": 34,
+      "error_category_counts": {
+        "retrieval_miss": 28,
+        "none": 6,
+        "reasoning_error": 3,
+        "citation_error": 2,
+        "uncertainty_error": 1
+      },
+      "average_scores": {
+        "factual_correctness": 0.425,
+        "cross_document_coverage": 0.6021,
+        "evidence_support": 0.8985,
+        "citation_location": 0.5692,
+        "uncertainty_handling": 0.6813,
+        "procedure_coverage": 1.0,
+        "scenario_fit": 0.6331
+      },
+      "total_runtime_ms": 877719.285,
+      "average_runtime_ms": 21942.982,
+      "status_counts": {
+        "answered_with_caveats": 15,
+        "answered": 12,
+        "conflict": 1,
+        "insufficient_evidence": 12
+      }
+    },
+    "vector": {
+      "approach": "vector_rag",
+      "question_count": 40,
+      "error_count": 38,
+      "error_category_counts": {
+        "retrieval_miss": 33,
+        "none": 2,
+        "reasoning_error": 2,
+        "citation_error": 3
+      },
+      "average_scores": {
+        "factual_correctness": 0.4053,
+        "cross_document_coverage": 0.5312,
+        "evidence_support": 0.8902,
+        "citation_location": 0.4126,
+        "uncertainty_handling": 0.6312,
+        "procedure_coverage": 0.8958,
+        "scenario_fit": 0.5589
+      },
+      "total_runtime_ms": 877527.241,
+      "average_runtime_ms": 21938.181,
+      "status_counts": {
+        "answered_with_caveats": 15,
+        "answered": 10,
+        "insufficient_evidence": 15
+      }
+    }
+  },
+  "questions": [
+    {
+      "id": "eval-001",
+      "category": "概念理解",
+      "question": "行政许可申请被受理后，是否就等于已经取得许可、可以开展相关活动了？受理后还需要经过哪些程序？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 1 条。",
+        "summary": "受理不等于取得许可，行政机关仍应对申请材料进行审查并依法作出书面决定。；申请属于本机关职权范围且材料齐全、符合法定形式，或经补正后提交的，应当受理并出具书面凭证。；材料不齐全或不符合法定形式的，应当场或五日内一次性告知需补正的全部内容，逾期不告知视为受理。…",
+        "scores": {
+          "factual_correctness": 0.225,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.3333,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 2 条。",
+        "summary": "行政许可须经行政机关依法审查后准予，方取得从事特定活动的资格。；受理或不予受理申请应出具盖章并注明日期的书面凭证。；申请材料不齐或不符合法定形式，应一次告知需补正的全部内容。…",
+        "scores": {
+          "factual_correctness": 0.275,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.6667,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-002",
+      "category": "条文查询",
+      "question": "行政许可申请材料不齐全的，行政机关最晚应当在几日内一次性告知申请人补正？逾期不告知的，受理日期从哪天算起？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "申请材料不齐全或不符合法定形式的，行政机关应当当场或在五日内一次性告知申请人需要补正的全部内容；逾期不告知的，自收到申请材料之日起即为受理。",
+        "scores": {
+          "factual_correctness": 0.6,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "行政许可申请材料不齐全或不符合法定形式的，行政机关应当当场或者在五日内一次性告知申请人需要补正的全部内容；逾期不告知的，自收到申请材料之日起视为受理。",
+        "scores": {
+          "factual_correctness": 0.6111,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-003",
+      "category": "条文查询",
+      "question": "行政机关应当自受理行政许可申请之日起多少日内作出决定？需要延长期限的，应当经谁批准、最长延长多久？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "除可以当场作出行政许可决定的情形外，行政机关应当自受理申请之日起二十日内作出许可决定。；二十日内不能作出决定的，须经本行政机关负责人批准，可以延长十日，并应告知申请人延长期限的理由。；法律、法规对期限另有规定的，依照该规定。…",
+        "scores": {
+          "factual_correctness": 0.3115,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 0 条。",
+        "summary": "除当场作出决定及法律、法规另有规定外，行政机关应自受理之日起二十日内作出行政许可决定。不能按期决定的，经本行政机关负责人批准可延长十日；统一、联合或集中办理的，期限和延长规则另有规定。",
+        "scores": {
+          "factual_correctness": 0.2951,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-004",
+      "category": "条文查询",
+      "question": "行政许可直接涉及申请人与他人重大利益关系的，行政机关是否应当告知利害关系人享有要求听证的权利？利害关系人在被告知后几日内提出听证申请？行政机关应当在几日内组织听证、听证费用由谁承担？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 1 条。",
+        "summary": "行政许可直接涉及申请人与他人重大利益关系的，行政机关在作出决定前应告知申请人和利害关系人享有要求听证的权利。；申请人、利害关系人应自被告知听证权利之日起5日内提出听证申请。；行政机关应在接到听证申请后20日内组织听证。…",
+        "scores": {
+          "factual_correctness": 0.5809,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.25,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 2 条。",
+        "summary": "行政机关在作出许可决定前应告知申请人、利害关系人听证权利；利害关系人被告知后5日内申请，行政机关应在20日内组织听证，且申请人、利害关系人不承担组织听证费用。",
+        "scores": {
+          "factual_correctness": 0.5851,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.25,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-005",
+      "category": "条文查询",
+      "question": "行政机关在作出行政处罚决定之前，应当告知当事人哪些内容？当事人提出陈述、申辩的，行政机关应当如何处理？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "无明显错误",
+        "reason": null,
+        "summary": "作出处罚决定前，应告知拟处罚的内容、事实、理由和依据。；同时告知当事人依法享有陈述、申辩、要求听证等权利。；对当事人提出的事实、理由和证据应复核；成立的应当采纳。…",
+        "scores": {
+          "factual_correctness": 0.525,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 2 条。",
+        "summary": "作出处罚决定前，行政机关须告知拟处罚内容及事实、理由、依据和陈述、申辩、听证权利；对陈述申辩应充分听取并复核，成立则采纳，且不得因此加重处罚。",
+        "scores": {
+          "factual_correctness": 0.625,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.6667,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-006",
+      "category": "条文查询",
+      "question": "行政机关拟作出吊销许可证的行政处罚决定，是否应当告知当事人有要求听证的权利？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "无明显错误",
+        "reason": null,
+        "summary": "吊销许可证件属于应当告知听证权的法定情形之一，行政机关拟作出时必须告知当事人有权要求听证。；作出处罚决定前应告知当事人拟处罚内容、事实、理由、依据，并告知其陈述、申辩及要求听证等权利。；当事人要求听证的，应当在告知后五日内提出；行政机关应在举行听证七日前通知当事人及有关人员时间、地点。…",
+        "scores": {
+          "factual_correctness": 0.7368,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "无明显错误",
+        "reason": null,
+        "summary": "拟作出吊销许可证件等较重处罚决定的，行政机关应当告知当事人有要求听证的权利。；当事人要求听证的，行政机关应当组织听证，且当事人不承担组织听证的费用。；作出处罚决定前，应一并告知拟处罚内容及事实、理由、依据和陈述、申辩、要求听证等权利。",
+        "scores": {
+          "factual_correctness": 0.5789,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-007",
+      "category": "条文查询",
+      "question": "听证告知书是2026年4月8日（周三）签收的，当事人2026年4月15日（周三）才来交听证申请，还来不来得及？领导想2026年4月17日（周五）就开听证会，只留两天准备够不够？通知得提前几天发？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "当事人要求听证的，应当自行政机关告知后五日内提出申请。；行政许可听证中，自被告知听证权利之日起五日内提出书面申请；逾期未提交书面申请的，视为放弃听证要求。；行政机关须在举行听证七日前，将听证时间、地点通知当事人及有关人员。…",
+        "scores": {
+          "factual_correctness": 0.3333,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "行政许可或行政处罚听证中，当事人应在被告知听证权利后5日内提出听证申请。；行政机关应在举行听证7日前书面通知当事人及有关人员听证时间、地点。",
+        "scores": {
+          "factual_correctness": 0.4222,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 0.5,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-008",
+      "category": "条文查询",
+      "question": "现在查到一件事，三年前就开始了，上个月才停下来。追究期限从第一次算，还是从上个月算？现在还能不能处罚？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "推理偏差",
+        "reason": "事实正确性评分 0.48 低于阈值 0.50。",
+        "summary": "有连续或继续状态的，追责期限从行为终了之日起算，本案应从上个月起算；一般期限为二年，涉及公民生命健康安全、金融安全且有危害后果的为五年，据此期限通常尚未届满，仍可依法处罚。",
+        "scores": {
+          "factual_correctness": 0.4805,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "推理偏差",
+        "reason": "事实正确性评分 0.42 低于阈值 0.50。",
+        "summary": "行政处罚追究期限一般为二年，涉及公民生命健康安全、金融安全且有危害后果的延长至五年。；期限从违法行为发生之日起算；有连续或继续状态的，从行为终了之日起算。；若该行为属连续或继续状态，期限自上月终了之日起算，二年内仍可处罚。",
+        "scores": {
+          "factual_correctness": 0.4156,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-009",
+      "category": "条文查询",
+      "question": "行政机关作出行政行为时未告知申请行政复议的权利、行政复议机关和申请期限的，行政复议申请期限从哪天起算？最长保护期限是多久？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "引用位置不准确",
+        "reason": "回答包含缺少有效支持证据的断言。",
+        "summary": "该申请期限自知道或应当知道行政行为内容之日起最长不得超过一年。；行政机关对可能产生不利影响的行政行为应告知复议权利、机关和期限；事后补充告知的，自收到补充告知通知之日起算。",
+        "scores": {
+          "factual_correctness": 0.6176,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 0.6667,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "引用位置不准确",
+        "reason": "回答包含缺少有效支持证据的断言。",
+        "summary": "上述情形下，自知道或应当知道行政行为内容之日起，复议申请期限最长不得超过一年（E1）。；一般情形下，复议申请期限为自知道或应当知道行政行为之日起六十日内，除非法律规定的期限超过六十日（E1）。；法制审核时应核查行为文书是否载明复议权利、复议机关和申请期限，并据此确定期限起算点与一年上限（E1）。",
+        "scores": {
+          "factual_correctness": 0.6324,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 0.75,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-010",
+      "category": "条文查询",
+      "question": "对当场作出的行政处罚决定、政府信息公开答复中不予公开的决定，以及认为行政机关不履行法定职责不服的，是否应当先申请行政复议？",
+      "wiki": {
+        "status": "证据存在冲突",
+        "error": "不确定性处理不当",
+        "reason": "回答报告了题目未预期的冲突。",
+        "summary": "对当场作出的行政处罚决定不服，应当先申请行政复议，对复议决定不服再可起诉。；对申请政府信息公开不予公开的决定不服，行政复议法及实施条例规定应先申请行政复议。；司法解释规定对政府信息公开答复或逾期不予答复不服可申请复议或起诉，与上述复议前置规定存在冲突。…",
+        "scores": {
+          "factual_correctness": 0.4923,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 1 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.4769,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-011",
+      "category": "条文查询",
+      "question": "法院把起诉状副本送来了，答辩状我正在写。卷宗里的证据和当时依据的文件，得什么时候交，要跟答辩状一起吗？要是拖过了期限会怎么样？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "无明显错误",
+        "reason": null,
+        "summary": "证据、规范性文件和答辩状均应在收到起诉状副本之日起十五日内提交；逾期提供证据可能被视为没有相应证据，但不提出答辩状本身不影响法院审理。",
+        "scores": {
+          "factual_correctness": 0.8491,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "被告须在收到起诉状副本之日起十五日内一并提交证据、所依据的规范性文件和答辩状；逾期提交证据的，视为被诉行政行为没有相应证据。",
+        "scores": {
+          "factual_correctness": 0.6604,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-012",
+      "category": "条文查询",
+      "question": "我在翻2020年6月的一份许可卷，收件后隔了两周才第一次通知申请人补材料。那时候对通知补材料有没有期限要求？这份卷的受理日期该怎么认定？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "材料不齐全或不符合法定形式的许可申请，应当当场或在五日内一次性告知需补正的全部内容。；逾期不告知补正的，自行政机关收到申请材料之日起即为受理，受理日期据此回溯认定。；受理或不予受理均应出具加盖本行政机关专用印章、注明日期的书面凭证。…",
+        "scores": {
+          "factual_correctness": 0.3953,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.1628,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-013",
+      "category": "版本对比",
+      "question": "整理培训材料时翻出一张旧告知书，上面印着“3日内提出听证”；新样张改成了“5日”。现在该按哪版讲，新旧规定有什么不同？这个“5日”要不要注明怎么算？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 2 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.2083,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.6667,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.0625,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-014",
+      "category": "版本对比",
+      "question": "我在改培训课件，旧版写的是“违法行为过了两年没发现就不再处罚”。新版要跟现行法对照着讲，这一页该怎么改才准确？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "无明显错误",
+        "reason": null,
+        "summary": "旧课件所据旧版第二十九条仅规定“二年未被发现不再处罚”，该版本已被修改取代。；现行第三十六条仍以二年为基本期限，但涉及公民生命健康安全、金融安全且有危害后果的延长至五年。；该条还设有“法律另有规定的除外”的例外，课件应提示单行法另有期限的情形。…",
+        "scores": {
+          "factual_correctness": 0.6364,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "引用位置不准确",
+        "reason": "引用的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "现行法规定：违法行为在二年内未被发现的，不再给予行政处罚，法律另有规定的除外。；涉及公民生命健康安全、金融安全且有危害后果的，二年期限延长至五年。；期限自违法行为发生之日起算；违法行为有连续或继续状态的，自行为终了之日起算。…",
+        "scores": {
+          "factual_correctness": 0.6182,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 0.6667,
+          "citation_location": 0.5,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-015",
+      "category": "版本对比",
+      "question": "我在审核新版行政复议申请登记表的填写说明时，发现起算口径和老版不一样：新说明里多了一种实际情形——机关作出决定时没告诉当事人可以申请行政复议、该向哪个复议机关提出、多久内要提出。基层经办问这一情形是不是多写的、要不要保留；这次改版还要把哪些申请期限规则核对进去？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.0073,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 1 条。",
+        "summary": "未告知复议权利、复议机关或申请期限的，申请期限自知道上述内容之日起算，最长不超过一年。；现行实施条例第二十条列明当场、直接送达（含拒签）、邮寄、电子送达、公告等起算规则。；该条还规定事后补充告知起算，以及被申请人证明知道或应当知道行政行为的起算。…",
+        "scores": {
+          "factual_correctness": 0.5273,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 0.6667,
+          "citation_location": 0.3333,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-016",
+      "category": "版本对比",
+      "question": "路检开完当场处罚决定书后，当事人拿着单子只问不服该往哪儿办、接下来找谁。我回头翻了下用了多年的告知模板，怀疑一直沿用的旧写法可能没跟上现在的规定，要不要重新核对一下告知口径？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.0,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 2 条预期证据中的 0 条。",
+        "summary": "当场处罚决定书须载明复议、诉讼途径和期限，以及违法行为、处罚依据、时间地点和机关名称等。；法律文书式样由公安部制定；未制定式样可由省级公安机关交通管理部门制定。",
+        "scores": {
+          "factual_correctness": 0.2075,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.6667,
+          "citation_location": 0.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-017",
+      "category": "跨文件综合",
+      "question": "行政许可的办结期限和行政复议申请期限分别是多少？两者从哪天起算、时间计算规则有什么不同？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.371,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.3333,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.3548,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.3333,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-018",
+      "category": "跨文件综合",
+      "question": "行政许可听证和行政处罚听证，行政机关分别应当提前几日通知？通知对象分别是谁？这两个期限都按工作日计算吗？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 2 条。",
+        "summary": "行政许可听证：行政机关应于举行听证七日前通知申请人、利害关系人，必要时予以公告。；陕西实施行政许可听证办法要求七日前书面通知申请人、利害关系人，无法送达可公告送达。；行政处罚听证：行政机关应在举行听证七日前通知当事人及有关人员听证的时间、地点。",
+        "scores": {
+          "factual_correctness": 0.52,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.3,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-019",
+      "category": "跨文件综合",
+      "question": "对当场作出的行政处罚决定不服申请行政复议后，复议机关逾期不作决定或者当事人收到复议决定书的，应当在多少日内提起行政诉讼？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 2 条。",
+        "summary": "对当场作出的行政处罚决定不服申请行政复议后，当事人不服复议决定的，应自收到复议决定书之日起十五日内起诉；如果复议机关逾期不作决定，则应自复议期满之日起十五日内起诉，法律另有规定的除外。",
+        "scores": {
+          "factual_correctness": 0.5246,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.6667,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 2 条。",
+        "summary": "不服复议决定的，自收到复议决定书之日起15日内起诉；复议机关逾期不作决定的，自复议期满之日起15日内起诉，法律另有规定除外。",
+        "scores": {
+          "factual_correctness": 0.5738,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.6667,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-020",
+      "category": "跨文件综合",
+      "question": "有人递了申请，要公开我们办过的一整本执法案卷。同事说在答复里写一句“属于内部资料”就行了。这样答复行不行？万一对方起诉，我们得拿什么出来说明？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "无明显错误",
+        "reason": null,
+        "summary": "不能只用“属于内部资料”作答：行政执法案卷信息与内部事务信息是《条例》中并列的两类，前者可以不予公开，但答复须说明理由；涉诉时，行政机关须对不予公开的合法性承担举证责任，并证明该信息属于执法案卷信息。",
+        "scores": {
+          "factual_correctness": 0.6103,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.4338,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.25,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-021",
+      "category": "跨文件综合",
+      "question": "这批扣押的物品是上个月初扣的，鉴定结果到现在还没出来。办案队把延长扣押期限的审批单拿来让我签，能签吗？要延的话还得办什么手续？鉴定这段时间怎么算？库里还磕坏了一件，又该怎么处理？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.4717,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.3333,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.4717,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.3333,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-022",
+      "category": "跨文件综合",
+      "question": "重大行政决策公开征求意见的期限一般不少于多少日？因情况紧急需要缩短期限的应当如何处理？公告还应当公布哪些事项？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "推理偏差",
+        "reason": "事实正确性评分 0.46 低于阈值 0.50。",
+        "summary": "重大行政决策公开征求意见期限一般不少于30日；因情况紧急等需缩短的，公开征求意见时应予说明。公告还应公布决策草案及说明、意见提交途径方式和期限、联系部门及联系方式等事项。",
+        "scores": {
+          "factual_correctness": 0.4561,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "推理偏差",
+        "reason": "事实正确性评分 0.49 低于阈值 0.50。",
+        "summary": "重大行政决策公开征求意见期限一般不少于30日；情况紧急等需缩短的，应在公开征求意见时说明。公告应公布决策草案及说明、意见方式和期限，陕西省规定还包括联系部门、联系方式及其他事项。",
+        "scores": {
+          "factual_correctness": 0.4912,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-023",
+      "category": "跨文件综合",
+      "question": "行政执法监督机关开展监督时可以采取哪些措施？是否可以调阅、复制行政执法案卷材料或者询问行政相对人？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 2 条。",
+        "summary": "行政执法监督机关可采取检查、访谈、暗访、询问、调阅复制材料、组织座谈听证评估等措施。其可以询问行政相对人，并可调阅、复制行政执法案卷或与监督事项有关的资料。",
+        "scores": {
+          "factual_correctness": 0.2639,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 2 条。",
+        "summary": "可以。行政执法监督机关可检查、访谈、暗访，询问行政执法人员、行政相对人或其他有关人员，并可调取、查阅、复制行政执法案卷和其他有关材料。国家层面的《行政执法监督条例》也列举了要求行政执法机关自查说明情况、调阅复制有关资料、约谈负责人等措施。",
+        "scores": {
+          "factual_correctness": 0.3611,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-024",
+      "category": "跨文件综合",
+      "question": "设立涉企保证金需要什么依据？没有列入公开目录清单的涉企保证金能否收取？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "无明显错误",
+        "reason": null,
+        "summary": "设立涉企保证金须有法律、行政法规依据或经国务院批准，并实行目录清单管理向社会公开；目录清单之外的涉企保证金一律不得执行或收取，违法设立或清单外执行的将被追责。",
+        "scores": {
+          "factual_correctness": 0.6544,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "无明显错误",
+        "reason": null,
+        "summary": "设立涉企保证金须有法律、行政法规依据或经国务院批准，并实行目录清单管理；未列入公开目录清单的涉企保证金一律不得执行或收取。",
+        "scores": {
+          "factual_correctness": 0.5882,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-025",
+      "category": "多步推理",
+      "question": "我翻一份2026年的许可卷：收件回执是2026年3月2日（周一），第一次通知补材料是2026年3月11日（周三），申请人2026年3月20日（周五）补齐。系统按3月20日算受理，办结期限也跟着往后推了。这样处理对吗？这份卷的受理日该按哪天认定？要是最后超过期限没办完，申请人来问能走什么救济？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 5 条预期证据中的 2 条。",
+        "summary": "申请材料不齐全的，应当场或五日内一次告知全部补正内容；逾期不告知的，自收到申请材料之日起即为受理。；办结期限自受理之日起二十日；经负责人批准可延长十日，并应告知延长理由。；受理后在法定期限内不予答复的，申请人可向法院起诉，法院应依法受理；法定期限自受理之日起算。",
+        "scores": {
+          "factual_correctness": 0.3833,
+          "cross_document_coverage": 0.3333,
+          "evidence_support": 0.6,
+          "citation_location": 0.4,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 5 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.3333,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-026",
+      "category": "多步推理",
+      "question": "收到一份公开申请，内容就一句“把那次处理的材料给我”，连哪次都对不上。这种情况得先让他说清楚吗，多久内要通知他？答复期限从哪天算？要是查完确实没有这份材料，怎么留痕才能说明我们找过了？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 3 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.6439,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.75,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 2 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.4892,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-027",
+      "category": "多步推理",
+      "question": "刚开完当场处罚决定书，当事人不肯签收，又把一份复议申请直接递给我。决定书上怎么记？这份申请我能接吗，接了之后该怎么办？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 2 条。",
+        "summary": "拒绝签收应在当场处罚决定书注明；对当场处罚的复议申请可收下转交作出决定的行政机关，该机关应按五日内转送或五个工作日内自行纠正等规定处理。",
+        "scores": {
+          "factual_correctness": 0.662,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 2 条。",
+        "summary": "拒签收应在当场处罚决定书上注明；对当场处罚不服的复议申请可通过作出决定的行政机关提交，机关应及时处理并在需维持时五日内转送。",
+        "scores": {
+          "factual_correctness": 0.6056,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-028",
+      "category": "多步推理",
+      "question": "案子还没结，扣押期限先到了。库里有一台设备摔坏了，我能等赔偿谈妥再退吗？当事人要是要求赔，该走什么程序？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 1 条。",
+        "summary": "扣押期限届满属于应当及时解除扣押并立即退还财物的情形，不能以赔偿未谈妥为由拖延退还。延长扣押须经负责人批准并书面告知；但扣押期间财物损坏的赔偿程序在所提供证据中未作规定。",
+        "scores": {
+          "factual_correctness": 0.4389,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.25,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.4167,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 0.8571,
+          "citation_location": 0.25,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-029",
+      "category": "多步推理",
+      "question": "咱们陕西这边一份市政府重大决策草案，各部门会签页都签满了。经办人说不用再走别的环节，马上直接报市政府会议讨论，让我在报会材料上签字。卷里除了草案和会签单，没有别的把关材料。光凭会签能不能报会？要补的话该找谁、送哪些材料，时间上要预留多久？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 1 条。",
+        "summary": "仅凭部门会签不能直接报会；需由决策承办单位补齐合法性审查意见等报会材料，并预留合法性审查一般不少于7个工作日。",
+        "scores": {
+          "factual_correctness": 0.4801,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.25,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.2022,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.8333,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-030",
+      "category": "多步推理",
+      "question": "别的部门发来一份政务数据共享申请，要的是一批有条件共享的数据，还顺带列了一些个人信息。他们催着说最好今天就能同意、今天就把数据给过去。我这边答复和提供各要多久？顺带那些个人信息能一起给吗？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 3 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.2239,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 2 条。",
+        "summary": "有条件共享数据，提供部门应在收到申请后10个工作日内答复；同意共享的，应在作出同意答复后20个工作日内共享数据。当天同意并当天提供数据与法定期限不符。",
+        "scores": {
+          "factual_correctness": 0.3582,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-031",
+      "category": "多步推理",
+      "question": "咱们陕西这边局里有个工程3月中旬验收合格了，财务说内部付款流程还没走完。施工方是陕西一家民营小企业，人家来催款了。还能拿流程没走完当理由让人家继续等吗？付款期限该从哪天算起？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 3 条。",
+        "summary": "机关不得以履行内部付款流程为由拒绝或迟延支付中小企业款项。；约定以检验或验收合格作为付款条件的，付款期限自验收合格之日起算。；机关从中小企业采购应自交付之日起30日内付款，合同另有约定的最长不超过60日。…",
+        "scores": {
+          "factual_correctness": 0.4286,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.75,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 3 条。",
+        "summary": "机关不得以履行内部付款流程为由，拒绝或迟延支付中小企业款项。；约定以工程验收合格作为付款条件的，付款期限自验收合格之日起算。；机关从中小企业采购，原则上自交付起30日内付款；合同另约最长不得超过60日。",
+        "scores": {
+          "factual_correctness": 0.3929,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.75,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-032",
+      "category": "多步推理",
+      "question": "给我们做系统运维的公司提出，要把局里的数据拷回去排查问题，说用完就删。让他们签一份保密承诺，我这边就能放行吗？还得办什么手续？",
+      "wiki": {
+        "status": "有依据作答",
+        "error": "引用位置不准确",
+        "reason": "引用的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "不能仅凭保密承诺放行；委托存储、加工政务数据须履行批准程序、在合同中明确安全保护义务并监督受托方，同时采取必要技术措施。",
+        "scores": {
+          "factual_correctness": 0.4206,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "引用位置不准确",
+        "reason": "引用的证据覆盖了 2 条预期证据中的 1 条。",
+        "summary": "仅让对方签保密承诺不能作为放行依据：国家机关委托他人存储、加工政务数据须经过严格批准程序，并监督受托方履行数据安全保护义务。还应明确工作规范和标准、采取必要技术措施，并对敏感个人信息等脱敏、加密；受托方不得擅自留存或使用政务数据。",
+        "scores": {
+          "factual_correctness": 0.496,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.5,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": null,
+          "scenario_fit": null
+        }
+      }
+    },
+    {
+      "id": "eval-033",
+      "category": "虚构案例",
+      "question": "刚才路检查了一辆小车，司机吹气显示 0.45 mg/L，说驾照忘带了，我还没查系统核实。人和车都还在现场，接下来该怎么处理？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 5 条预期证据中的 2 条。",
+        "summary": "对涉嫌醉酒驾驶的，应当检验体内酒精含量；血样由两名交警或一名交警带辅警送医，或由有资质人员现场提取。；提取血样后五日内送检，收到结果后五日内书面告知，并通知家属，无法通知的除外。；驾驶人对检验结果有异议，可在收到结果之日起三日内申请重新检验；符合法定情形应重新检验。…",
+        "scores": {
+          "factual_correctness": 0.2505,
+          "cross_document_coverage": 0.25,
+          "evidence_support": 0.8,
+          "citation_location": 0.4,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.5208
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 5 条预期证据中的 2 条。",
+        "summary": "本案适用呼气酒精换算、涉嫌醉酒抽血检验及未随车携带驾驶证扣车规则。；涉嫌醉酒驾驶应检验体内酒精含量；对呼气结果无异议应签字确认，事后异议不采纳。；呼气显示血液酒精达80 mg/100mL以上，应及时提取血样送检，醉酒主要以血液鉴定意见认定。…",
+        "scores": {
+          "factual_correctness": 0.2959,
+          "cross_document_coverage": 0.25,
+          "evidence_support": 0.8333,
+          "citation_location": 0.4,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.5477
+        }
+      }
+    },
+    {
+      "id": "eval-034",
+      "category": "虚构案例",
+      "question": "我查了系统，开车的从没领过驾照。坐副驾的车主也承认，车是他交给对方开的。这两个人分别该怎么处理？车要不要一起扣？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.2667,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.875,
+          "citation_location": 0.25,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.79
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.2556,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.8,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.65
+        }
+      }
+    },
+    {
+      "id": "eval-035",
+      "category": "虚构案例",
+      "question": "司机当场说吹气结果不准，不肯签字。我要带他去抽血，可现场就我和一名辅警。这样去行不行？抽血的时候还要注意什么？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 3 条。",
+        "summary": "可以：一名交警带领辅警送医抽血符合程序；当场对呼气结果提出异议应进行体内酒精检验，并须通知家属、按期送检告知及告知重新检验权利。",
+        "scores": {
+          "factual_correctness": 0.2176,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.75,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.7375
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 4 条预期证据中的 3 条。",
+        "summary": "对呼气测试结果有异议并当场提出的，应当检验其体内酒精含量。；提取血样须由两名交通警察，或由一名交通警察带领警务辅助人员带至医疗机构进行；也可由现场法医等有资质人员提取。；由一名交通警察带领警务辅助人员带驾驶人到医疗机构提取血样，符合程序要求。…",
+        "scores": {
+          "factual_correctness": 0.3194,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 0.9167,
+          "citation_location": 0.75,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.7083
+        }
+      }
+    },
+    {
+      "id": "eval-036",
+      "category": "虚构案例",
+      "question": "昨晚那起追尾，为了取证把货车扣了，车上的货还在。今天刚收到鉴定意见，司机就催着来提车。货怎么处理？车现在能放吗，领车期限从哪天算？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 5 条预期证据中的 1 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.3269,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.2,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.6889
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 5 条预期证据中的 2 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.0288,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": 0.1667,
+          "scenario_fit": 0.3
+        }
+      }
+    },
+    {
+      "id": "eval-037",
+      "category": "虚构案例",
+      "question": "货车因为超载被扣了，货已经卸了，复磅也合格，就是司机罚款还没交。现在能放车吗？卸货的费用该谁出？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "推理偏差",
+        "reason": "尽管已检索到支持证据，回答仍报告证据不足。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.4706,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 1.0,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.8353
+        }
+      },
+      "vector": {
+        "status": "有依据作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 2 条。",
+        "summary": "超载货车被扣留至违法状态消除，消除违法状态费用由违法行为人承担；违法状态消除后应立即退还车辆，罚款按决定书规定期限另行缴纳。",
+        "scores": {
+          "factual_correctness": 0.4559,
+          "cross_document_coverage": 0.5,
+          "evidence_support": 1.0,
+          "citation_location": 0.6667,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.7529
+        }
+      }
+    },
+    {
+      "id": "eval-038",
+      "category": "虚构案例",
+      "question": "行政机关实施查封、扣押等行政强制措施应当由几名执法人员实施、履行哪些程序？情况紧急当场实施后应当在多长时间内补办批准手续？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 5 条预期证据中的 2 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.386,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.4,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.4615
+        }
+      },
+      "vector": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 5 条预期证据中的 2 条。",
+        "summary": "实施行政强制措施前，须向行政机关负责人报告并经批准。；行政强制措施须由两名以上行政执法人员实施，并出示执法身份证件。；须通知当事人到场，当场告知采取强制措施的理由、依据，以及当事人依法享有的权利和救济途径，并听取其陈述申辩。…",
+        "scores": {
+          "factual_correctness": 0.4123,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.9167,
+          "citation_location": 0.4,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.5154
+        }
+      }
+    },
+    {
+      "id": "eval-039",
+      "category": "虚构案例",
+      "question": "咱们陕西这边局里代拟的一份市政府方案马上要报会。网上只挂了3天征求意见，公告里没解释为什么这么短。送审袋里只有方案、起草说明和会签单，经办人说缺的材料现在补一张情况说明塞进去就行。这样能报吗？按程序还得补哪些东西、找谁把关？",
+      "wiki": {
+        "status": "附条件作答",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 7 条预期证据中的 2 条。",
+        "summary": "重大行政决策公开征求意见一般不少于30日；因情况紧急等缩短期限的，公开时须说明。；省法制机构对未按规定公开征求意见或未按规定报送送审稿、说明及有关材料的，可缓办或退回。；公开征求意见应公布决策草案及说明、提交意见的途径方式和期限、联系部门及联系方式等。…",
+        "scores": {
+          "factual_correctness": 0.2876,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 1.0,
+          "citation_location": 0.2857,
+          "uncertainty_handling": 0.75,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.5534
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 7 条预期证据中的 2 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.2513,
+          "cross_document_coverage": 1.0,
+          "evidence_support": 0.4,
+          "citation_location": 0.2857,
+          "uncertainty_handling": 0.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.5655
+        }
+      }
+    },
+    {
+      "id": "eval-040",
+      "category": "虚构案例",
+      "question": "刚有人来所里报案，说健身房关门了，年卡还剩大半年，老板不退钱。他急着问能不能立案、钱还能不能要回来。按现有规定，我该怎么答复他？",
+      "wiki": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.2406,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.0,
+          "citation_location": 0.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.4771
+        }
+      },
+      "vector": {
+        "status": "证据不足",
+        "error": "证据召回不全",
+        "reason": "检索到的证据覆盖了 3 条预期证据中的 0 条。",
+        "summary": "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        "scores": {
+          "factual_correctness": 0.1692,
+          "cross_document_coverage": 0.0,
+          "evidence_support": 0.8,
+          "citation_location": 0.0,
+          "uncertainty_handling": 1.0,
+          "procedure_coverage": 1.0,
+          "scenario_fit": 0.4312
+        }
+      }
+    }
+  ]
+}

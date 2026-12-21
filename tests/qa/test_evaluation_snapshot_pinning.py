@@ -1,7 +1,7 @@
-"""Snapshot-pinning regressions for official evaluation runs.
+"""官方评测运行的快照固定回归测试。
 
-These tests use the real Git-backed storage/projection stack with synthetic
-test fixtures only.  They are not real legal source material.
+这些测试仅使用真实 Git 支撑的存储/投影栈以及合成测试夹具，
+并非真实法律来源材料。
 """
 
 from __future__ import annotations
@@ -78,7 +78,7 @@ def _syncing_scripted_llm(manager: Any) -> ScriptedLLM:
 
 
 class _LegacyNoPinBackend:
-    """An older backend that exposes retrieval but no snapshot pin()."""
+    """较旧的后端：提供检索能力，但没有快照 pin()。"""
 
     def __init__(self, inner: Any) -> None:
         self._inner = inner
@@ -125,12 +125,12 @@ def test_pinned_evaluation_uses_one_snapshot_when_sync_publishes_mid_run(
     runner = EvaluationRunner(wiki_engine, vector_engine, today=date(2026, 12, 17))
     report = runner.run([_approved_question(env["source_id"])])
 
-    # The fake generation call published a newer Git revision mid-run.
+    # 伪生成调用在运行中途发布了更新的 Git 修订版本。
     active_meta = env["manager"].status()["active_index"]
     assert active_meta["wiki_revision"] == new_commit
 
-    # Both approaches, all report metadata and the config record stay on the
-    # single snapshot pinned before the first question ran.
+    # 两种方案、全部报告元数据以及配置记录都保持在第一个问题运行前
+    # 固定的同一个快照上。
     assert {r.approach for r in report.results} == {"wiki_ssot", "vector_rag"}
     for result in report.results:
         assert result.answer is not None
@@ -148,7 +148,7 @@ def test_pinned_evaluation_uses_one_snapshot_when_sync_publishes_mid_run(
     )
     assert report.config["corpus_source_count"] == 1
 
-    # Pinning state and per-run baseline caches are released/restored.
+    # 固定状态和每次运行的基线缓存会被释放/恢复。
     assert adapter.backend is local_backend
     assert vector_engine.retriever._auto_index is None
     local_backend.close()
@@ -175,9 +175,9 @@ def test_legacy_backend_without_pin_refuses_mixed_revision_evaluation(
     with pytest.raises(EvaluationConfigurationError) as exc_info:
         runner.run([_approved_question(env["source_id"])])
     message = str(exc_info.value)
-    assert "drifted" in message
+    assert "漂移" in message
     assert "pin()" in message
-    assert "mixed evaluation" in message
+    assert "混合评测报告" in message
     assert old_commit in message
     assert new_commit in message
 
@@ -199,8 +199,8 @@ def test_auto_index_is_rebuilt_across_runs_and_cleared_after_failure(
     config = QAConfig()
     question = _approved_question(env["source_id"])
 
-    # First run: stable pinned snapshot, auto_index built from 1 source, then
-    # cleared at the end so it cannot leak into a later run.
+    # 第一次运行：固定的稳定快照，auto_index 基于 1 个来源构建，并在结束时
+    # 清除，防止泄漏到后续运行。
     llm = ScriptedLLM()
     wiki_engine = WikiQAEngine(adapter, llm, config)
     vector_engine = VectorRAGEngine(
@@ -218,7 +218,7 @@ def test_auto_index_is_rebuilt_across_runs_and_cleared_after_failure(
     assert vector_engine.retriever._auto_index is None
     assert adapter.backend is local_backend
 
-    # Publish the edited concept plus a second raw source in one new snapshot.
+    # 在一个新快照中发布编辑后的概念以及第二个原始来源。
     service = SourceService(env["settings"])
     service.import_upload(
         "second.txt",
@@ -247,10 +247,9 @@ def test_auto_index_is_rebuilt_across_runs_and_cleared_after_failure(
     )
     assert vector_engine.retriever._auto_index is None
 
-    # Failure path: vector runs first and builds auto_index; the wiki answer
-    # metadata is then detected as a mixed snapshot and the run is refused.
-    # The exception must still release the pin, restore adapters and clear the
-    # cached baseline index.
+    # 失败路径：向量方案先运行并构建 auto_index；随后检测到 wiki 答案
+    # 元数据来自混合快照，从而拒绝本次运行。异常仍必须释放固定、恢复
+    # 适配器并清除缓存的基线索引。
     original_wiki_answer = wiki_engine.answer
 
     def tampered_answer(request, *, today=None):
@@ -262,7 +261,7 @@ def test_auto_index_is_rebuilt_across_runs_and_cleared_after_failure(
     monkeypatch.setattr(wiki_engine, "answer", tampered_answer)
     with pytest.raises(EvaluationConfigurationError) as exc_info:
         runner.run([question], approaches=["vector_rag", "wiki_ssot"])
-    assert "different index snapshot" in str(exc_info.value)
+    assert "不同的索引快照" in str(exc_info.value)
     assert adapter.backend is local_backend
     assert vector_engine.retriever._auto_index is None
 

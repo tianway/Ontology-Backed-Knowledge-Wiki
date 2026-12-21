@@ -1,7 +1,7 @@
-"""Regression tests for the Wiki page listing/detail REST API.
+"""Wiki 页面列表/详情 REST API 的回归测试。
 
-Uses only temporary Git repositories and synthetic fixtures with the real
-LocalBackend / active-snapshot stack; no production index is read or modified.
+仅使用临时 Git 仓库和合成夹具，搭配真实的 LocalBackend / 活动快照栈；
+不会读取或修改任何生产索引。
 """
 
 from __future__ import annotations
@@ -102,7 +102,7 @@ def test_wiki_pages_default_listing_pagination_and_validation(tmp_path):
         assert direct["index_version"] == active["index_version"]
         assert direct["wiki_revision"] == env["commit"]
 
-        # Default listing: page_id order, compact summaries, snapshot metadata.
+        # 默认列表：按 page_id 排序、精简摘要、快照元数据。
         default = client.get("/api/wiki/pages")
         assert default.status_code == 200, default.text
         body = default.json()
@@ -120,7 +120,7 @@ def test_wiki_pages_default_listing_pagination_and_validation(tmp_path):
         source_item = next(i for i in body["items"] if i["page_type"] == "source")
         assert source_item["source_id"] == env["source_id"]
 
-        # Stable limit/offset pagination keeps the unfiltered total.
+        # 稳定的 limit/offset 分页会保留未过滤的总数。
         page1 = client.get("/api/wiki/pages", params={"limit": 1}).json()
         assert page1["total"] == 3
         assert [i["page_id"] for i in page1["items"]] == expected_ids[:1]
@@ -140,12 +140,12 @@ def test_wiki_pages_default_listing_pagination_and_validation(tmp_path):
         assert beyond["total"] == 3
         assert beyond["items"] == []
 
-        # Whitespace-only query is an empty query, never a fabricated search.
+        # 仅含空白的查询视为空查询，绝不会伪造搜索结果。
         blank = client.get("/api/wiki/pages", params={"query": "   "}).json()
         assert [i["page_id"] for i in blank["items"]] == expected_ids
         assert blank["total"] == 3
 
-        # limit/offset validation uses the standard validation envelope.
+        # limit/offset 校验使用标准的校验错误信封。
         for bad_limit in (0, -1, WIKI_PAGE_LIST_MAX_LIMIT + 1, "not-an-int"):
             response = client.get("/api/wiki/pages", params={"limit": bad_limit})
             assert response.status_code == 422, (bad_limit, response.text)
@@ -157,7 +157,7 @@ def test_wiki_pages_default_listing_pagination_and_validation(tmp_path):
         assert bad_offset.json()["error_code"] == "VALIDATION_FAILED"
         assert bad_offset.json()["field"] == "query.offset"
 
-        # Snapshot-level limit validation mirrors the API contract.
+        # 快照层的 limit 校验与 API 约定保持一致。
         with pytest.raises(ValidationFailure):
             backend.list_wiki_pages(limit=0)
         with pytest.raises(ValidationFailure):
@@ -184,7 +184,7 @@ def test_wiki_pages_page_type_filter_and_search(tmp_path):
         assert concept_body["items"][0]["summary"]
         assert concept_body["items"][0]["source_id"] == env["source_id"]
 
-        # Case-insensitive / whitespace-tolerant page_type filter.
+        # page_type 过滤不区分大小写且容忍空白。
         source = client.get("/api/wiki/pages", params={"page_type": " SOURCE "})
         assert source.status_code == 200, source.text
         assert source.json()["total"] == 1
@@ -196,13 +196,13 @@ def test_wiki_pages_page_type_filter_and_search(tmp_path):
             "procedures/licensing-procedure"
         ]
 
-        # Unknown/invalid page_type is rejected by validation.
+        # 未知/无效的 page_type 会被校验拒绝。
         bad_type = client.get("/api/wiki/pages", params={"page_type": "bogus"})
         assert bad_type.status_code == 422
         assert bad_type.json()["error_code"] == "VALIDATION_FAILED"
         assert bad_type.json()["field"] == "page_type"
 
-        # Non-empty query searches the active snapshot (ranked, compact items).
+        # 非空查询会在活动快照中搜索（按相关度排序、精简条目）。
         searched = client.get(
             "/api/wiki/pages",
             params={"query": "Licensing Application", "limit": WIKI_PAGE_LIST_MAX_LIMIT},
@@ -217,7 +217,7 @@ def test_wiki_pages_page_type_filter_and_search(tmp_path):
             assert LIST_ITEM_KEYS.issubset(item)
             assert "body" not in item
 
-        # Search + strict page_type filter.
+        # 搜索 + 严格的 page_type 过滤。
         filtered = client.get(
             "/api/wiki/pages",
             params={
@@ -234,7 +234,7 @@ def test_wiki_pages_page_type_filter_and_search(tmp_path):
         ]
         assert all(i["page_type"] == "procedure" for i in filtered_body["items"])
 
-        # Search result pagination: total is the full match count.
+        # 搜索结果分页：total 是完整匹配数。
         limited = client.get(
             "/api/wiki/pages", params={"query": "Licensing Application", "limit": 1}
         ).json()
@@ -251,7 +251,7 @@ def test_wiki_pages_page_type_filter_and_search(tmp_path):
                 searched_body["items"][1]["page_id"]
             ]
 
-        # LocalBackend exposes the same stable listing/search result.
+        # LocalBackend 暴露相同的稳定列表/搜索结果。
         direct = backend.list_wiki_pages(
             "Licensing Application", page_type="procedure", limit=50
         )
@@ -292,8 +292,8 @@ def test_wiki_page_detail_chinese_body_and_page_identities(tmp_path):
         assert detail["index_version"] == active["index_version"]
         assert detail["wiki_revision"] == active["wiki_revision"]
 
-        # Canonical page_id, path, source id, title and wiki-prefixed paths all
-        # resolve to the same snapshot page.
+        # 规范的 page_id、路径、来源 ID、标题以及带 wiki 前缀的路径
+        # 都会解析到同一个快照页面。
         for identity in (
             f"sources/{sid}.md",
             sid,
@@ -307,7 +307,7 @@ def test_wiki_page_detail_chinese_body_and_page_identities(tmp_path):
             assert resolved.json()["body"] == detail["body"]
             assert resolved.json()["wiki_revision"] == detail["wiki_revision"]
 
-        # LocalBackend detail matches the API payload.
+        # LocalBackend 详情与 API 响应载荷一致。
         assert backend.get_wiki_page_detail(page_id) == detail
         legacy = backend.get_wiki_page("测试行政许可条例")
         assert legacy is not None and legacy["page_id"] == page_id
@@ -318,7 +318,7 @@ def test_wiki_page_detail_chinese_body_and_page_identities(tmp_path):
         assert listed["items"][0]["source_id"] == sid
         assert "body" not in listed["items"][0]
 
-        # Unknown pages and arbitrary filesystem paths return the standard 404.
+        # 未知页面和任意文件系统路径会返回标准的 404。
         repo_file = root / "data" / "manifests" / "import_manifest.md"
         assert repo_file.is_file()
         for unknown in (
@@ -337,7 +337,7 @@ def test_wiki_page_detail_chinese_body_and_page_identities(tmp_path):
             assert error["detail"]
             assert set(error) <= {"detail", "error_code", "stage", "field", "file", "details"}
 
-        # Missing/blank page_id is a validation failure, not a filesystem read.
+        # 缺失/空白的 page_id 属于校验失败，而不是读取文件系统。
         for params in ({}, {"page_id": ""}, {"page_id": "   "}):
             invalid = client.get("/api/wiki/page", params=params)
             assert invalid.status_code == 422
@@ -361,7 +361,7 @@ def test_wiki_routes_return_no_active_index_error_without_pointer(tmp_path):
             payload = response.json()
             assert payload["error_code"] == "NO_ACTIVE_INDEX"
             assert payload["detail"]
-        # Parameter validation still happens before touching the index.
+        # 参数校验仍会在访问索引之前进行。
         invalid = client.get("/api/wiki/pages", params={"limit": 0})
         assert invalid.status_code == 422
     finally:
@@ -373,7 +373,7 @@ def test_wiki_page_summary_and_filter_helpers_are_defensive():
     assert normalize_wiki_page_type_filter("  ") is None
     assert normalize_wiki_page_type_filter(" CONCEPT ") == "concept"
     with pytest.raises(ValidationFailure):
-        normalize_wiki_page_type_filter(["concept"])  # non-string type
+        normalize_wiki_page_type_filter(["concept"])  # 非字符串类型
 
     malformed = {
         "page_id": "sources/src_bad",
@@ -419,7 +419,7 @@ def test_wiki_pages_and_detail_consistent_across_concurrent_index_switch(
     )
     old_version = old_pointer["index_version"]
 
-    # Publish a second version with one additional source page.
+    # 发布第二个版本，额外增加一个来源页面。
     service = SourceService(settings)
     job2 = service.import_upload(
         "reg2.txt",
@@ -460,8 +460,8 @@ def test_wiki_pages_and_detail_consistent_across_concurrent_index_switch(
             state["calls"] = 0
             listing = client.get("/api/wiki/pages", params={"limit": 500})
             assert listing.status_code == 200, listing.text
-            # One pointer read per request: metadata and pages come from the
-            # same pinned snapshot and can never mix two versions.
+            # 每个请求只读取一次指针：元数据与页面来自
+            # 同一个固定快照，绝不会混合两个版本。
             assert state["calls"] == 1
             body = listing.json()
             version = body["index_version"]
@@ -476,9 +476,9 @@ def test_wiki_pages_and_detail_consistent_across_concurrent_index_switch(
             else:
                 assert sid2_page in page_ids
 
-            # Detail endpoint follows the same one-read active revision: the
-            # second source page is either present with the new metadata or
-            # absent with 404, never returned alongside mismatched metadata.
+            # 详情端点遵循同样的单次读取活动修订版本原则：
+            # 第二个来源页面要么存在并带有新元数据，要么
+            # 不存在并返回 404，绝不会与不匹配的元数据一起返回。
             state["calls"] = 0
             detail = client.get("/api/wiki/page", params={"page_id": sid2_page})
             assert state["calls"] == 1
@@ -493,7 +493,7 @@ def test_wiki_pages_and_detail_consistent_across_concurrent_index_switch(
                 assert detail.status_code == 404
                 assert detail.json()["error_code"] == "NOT_FOUND"
 
-        # A pinned snapshot keeps list and detail on the same revision.
+        # 固定快照会让列表与详情保持在同一个修订版本上。
         state["start"] = 0
         with backend.pin() as pinned:
             pinned_list = pinned.list_wiki_pages(limit=500)

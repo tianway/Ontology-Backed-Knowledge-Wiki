@@ -40,7 +40,7 @@ settings = Settings(
 deadline = time.monotonic() + 20
 while not (root / "go").exists():
     if time.monotonic() > deadline:
-        raise SystemExit("timed out waiting for start barrier")
+        raise SystemExit("等待启动屏障超时")
     time.sleep(0.005)
 job = SourceService(settings).import_upload(
     f"process-{index}.txt",
@@ -48,7 +48,7 @@ job = SourceService(settings).import_upload(
     metadata={"title": f"Process Regulation {index}", "jurisdiction": "national"},
 )
 if job.parse_status != "ok" or job.status != "parsed":
-    raise SystemExit(f"unexpected job status: {job}")
+    raise SystemExit(f"意外的任务状态: {job}")
 print(job.source_id)
 """
 
@@ -74,7 +74,7 @@ def test_six_threads_with_independent_source_services_import_distinct_files(work
             )
             with lock:
                 results.append((index, job.source_id or "", job.status))
-        except BaseException as exc:  # pragma: no cover - asserted below
+        except BaseException as exc:  # pragma: no cover - 见下方断言
             with lock:
                 errors.append(exc)
 

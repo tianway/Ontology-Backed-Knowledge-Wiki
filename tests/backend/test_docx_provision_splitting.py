@@ -1,8 +1,7 @@
-"""Independent DOCX provision-splitting regressions.
+"""独立的 DOCX 条款切分回归测试。
 
-Covers soft line breaks inside one DOCX paragraph (provision + chapter +
-in-paragraph list items), spaced article/chapter numbers, multi-paragraph
-provisions/list paragraphs, and location traceability.
+覆盖同一 DOCX 段落内的软换行（条款 + 章节 + 段内列表项）、
+带空格的条/章编号、多段落条款/列表段落，以及位置可追溯性。
 """
 
 from __future__ import annotations
@@ -63,28 +62,28 @@ def test_docx_soft_breaks_split_provisions_chapters_and_lists(tmp_path: Path):
     ]
 
     by_number = {p.number: p for p in doc.provisions}
-    # The intra-paragraph soft break must not let 第三条 leak into 第二条.
+    # 段落内软换行不得让第三条混入第二条。
     assert "第 三 条" not in by_number["第二条"].text
     assert "第三条" not in by_number["第二条"].text
     assert "第三条" not in by_number["第二条"].heading
     assert by_number["第二条"].text.startswith("第二条")
     assert by_number["第三条"].text.startswith("第 三 条")
-    # In-paragraph list items stay with their own provision.
+    # 段内列表项归属于各自所属的条款。
     assert "（一）对公民设定的罚款不得超过一千元" in by_number["第三条"].text
     assert "（二）对法人或者其他组织设定的罚款不得超过三万元" in by_number["第三条"].text
     assert "第四条" not in by_number["第三条"].text
 
-    # Chapter heading in the same DOCX paragraph is separated from both
-    # neighboring provisions, and sets the heading for what follows.
+    # 同一 DOCX 段落中的章节标题会与前后两个条款分离，
+    # 并作为后续内容的标题。
     assert "第 四 章 法律责任" not in by_number["第三条"].text
     assert "第 四 章 法律责任" not in by_number["第四条"].text
     assert by_number["第四条"].location.get("heading") == "第 四 章 法律责任"
     assert by_number["第四条"].text.startswith("第 四 条")
-    # Multi-paragraph list items remain part of 第四条.
+    # 多段落列表项仍属于第四条。
     assert "（一）责令限期改正；" in by_number["第四条"].text
     assert "（二）给予警告。" in by_number["第四条"].text
 
-    # Spaced 附 则 heading is standalone and does not join 第四条.
+    # 带空格的“附 则”标题独立存在，不会并入第四条。
     assert "附 则" not in by_number["第四条"].text
     assert by_number["第五条"].location.get("heading") == "附 则"
 
@@ -98,8 +97,8 @@ def test_docx_soft_breaks_split_provisions_chapters_and_lists(tmp_path: Path):
     assert ending_chunks[0].provision_number is None
     assert ending_chunks[0].text == "附 则"
 
-    # Locations remain traceable to the original DOCX paragraph and chars.
-    # 第二条 and 第三条 came from the same original DOCX paragraph.
+    # 位置仍可追溯到原始 DOCX 段落与字符范围。
+    # 第二条与第三条来自同一个原始 DOCX 段落。
     assert by_number["第二条"].location["paragraph"] == by_number["第三条"].location["paragraph"]
     assert by_number["第四条"].location["paragraph"] == chapter_chunks[0].location["paragraph"]
     assert by_number["第四条"].location["paragraph"] != by_number["第五条"].location["paragraph"]
@@ -111,8 +110,8 @@ def test_docx_soft_breaks_split_provisions_chapters_and_lists(tmp_path: Path):
         assert 0 <= loc["char_start"] < loc["char_end"] <= len(doc.text)
         assert _norm(doc.text[loc["char_start"] : loc["char_end"]]) == _norm(provision.text)
 
-    # Every chunk maps to its declared extracted-text character range and the
-    # chunks cover the text in order without non-whitespace gaps.
+    # 每个分块都映射到其声明的提取文本字符范围，且各分块按顺序
+    # 覆盖全文，不存在非空白字符的间隙。
     cursor = 0
     for chunk in doc.chunks:
         loc = chunk.location
@@ -133,8 +132,8 @@ def test_docx_soft_break_regression_is_deterministic_across_reparse(tmp_path: Pa
         ],
     )
     settings = make_settings(tmp_path)
-    # Same source id re-parsed from the stored original produces identical
-    # chunks and provisions (stable IDs and locations).
+    # 同一来源 ID 从存储的原始文件重新解析时，会产生完全相同的
+    # 分块与条款（稳定的 ID 与位置）。
     first = parse_document(path, "src_docxsplit02", settings=settings)
     second = parse_document(path, "src_docxsplit02", settings=settings)
     assert [p.number for p in first.provisions] == ["Article 1", "Article 2", "Article 3", "Article 4"]

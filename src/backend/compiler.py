@@ -1,20 +1,18 @@
-"""Wiki compiler: source pages, cross-source concept/procedure pages.
+"""Wiki 编译器：来源页面与跨来源概念/流程页面。
 
-Design rules:
+设计规则：
 
-* One source page per successfully parsed imported document; provisions stay
-  structured inside the regulation source page.
-* Cross-source concept/procedure/scenario pages come from an explicit entity
-  catalog (``data/catalog/entities.yaml``) and/or source metadata
-  ``concepts``/``procedures`` entries.  The compiler never invents legal text:
-  every claim is copied verbatim from a source provision/chunk with evidence
-  (source_id + location + excerpt).
-* Conflicting claims are kept separate and marked with ``status: conflict``
-  and ``conflicts_with``; they are never merged into one statement.
-* Generated sections are wrapped in ``<!-- okw:generated:start:NAME -->``
-  blocks.  Human edits outside generated blocks (for example ``## Notes``) are
-  preserved on recompile.  Pages whose inputs did not change are not rewritten.
-* All resulting pages are validated before anything is written.
+* 每个成功解析的已导入文档对应一个来源页面；条款结构化地保留在该法规来源页面内。
+* 跨来源的概念/流程/场景页面来自显式实体目录（``data/catalog/entities.yaml``）
+  和/或来源元数据中的 ``concepts``/``procedures`` 条目。编译器绝不编造法律文本：
+  每条断言都逐字复制自来源条款/分块，并附带证据
+  （source_id + 位置 + 摘录）。
+* 相互冲突的断言分别保留，并标记 ``status: conflict`` 和 ``conflicts_with``；
+  绝不合并为一条陈述。
+* 生成的章节包裹在 ``<!-- okw:generated:start:NAME -->`` 块中。
+  生成块之外的人工编辑（例如 ``## 备注``）在重新编译时保留。
+  输入未变化的页面不会被重写。
+* 写入任何内容之前，所有生成的页面都会经过校验。
 """
 
 from __future__ import annotations
@@ -80,7 +78,7 @@ def _hash(value: Any) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Catalog models
+# 目录模型
 # ---------------------------------------------------------------------------
 
 
@@ -162,21 +160,21 @@ def load_catalog(path: Path) -> Catalog:
     try:
         raw = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError) as exc:
-        raise CompileFailure(f"Cannot read entity catalog {path}: {exc}", stage="compile", file=str(path)) from exc
+        raise CompileFailure(f"无法读取实体目录 {path}：{exc}", stage="compile", file=str(path)) from exc
     if not isinstance(raw, dict):
-        raise CompileFailure("Entity catalog must be a YAML mapping", stage="compile", file=str(path))
+        raise CompileFailure("实体目录必须是 YAML 映射", stage="compile", file=str(path))
     try:
         return Catalog.model_validate(raw)
     except PydanticValidationError as exc:
         raise CompileFailure(
-            f"Invalid entity catalog {path}: {exc}",
+            f"实体目录 {path} 无效：{exc}",
             stage="compile",
             file=str(path),
         ) from exc
 
 
 # ---------------------------------------------------------------------------
-# Helpers
+# 辅助函数
 # ---------------------------------------------------------------------------
 
 
@@ -193,8 +191,8 @@ def _validity_text(validity: dict[str, Any]) -> str:
     start = validity.get("effective_from") or "unknown"
     end = validity.get("effective_to")
     if end:
-        return f"{status}; effective {start} to {end}"
-    return f"{status}; effective from {start}"
+        return f"{status}；有效期 {start} 至 {end}"
+    return f"{status}；自 {start} 起生效"
 
 
 def _location_for_storage(location: dict[str, Any] | None, provision_number: str | None) -> dict[str, Any]:
@@ -217,7 +215,7 @@ def _location_for_storage(location: dict[str, Any] | None, provision_number: str
             "description",
         )
     ):
-        loc["description"] = "document"
+        loc["description"] = "文档"
     return loc
 
 
@@ -225,7 +223,7 @@ def _location_text(loc: dict[str, Any]) -> str:
     try:
         return SourceLocation.model_validate(loc).location_text()
     except Exception:
-        return ", ".join(f"{k}={v}" for k, v in loc.items()) or "document"
+        return ", ".join(f"{k}={v}" for k, v in loc.items()) or "文档"
 
 
 def _slug_page_path(kind: str, title: str) -> str:
@@ -291,12 +289,12 @@ def _merge_specs(catalog: Catalog, metas: dict[str, dict[str, Any]]) -> tuple[li
     for spec in catalog.concepts:
         key = normalize_key(spec.title)
         if key in concepts:
-            raise CompileFailure(f"Duplicate concept title in catalog: {spec.title!r}", stage="compile")
+            raise CompileFailure(f"目录中存在重复的概念标题：{spec.title!r}", stage="compile")
         concepts[key] = spec.model_copy(deep=True)
     for spec in catalog.procedures:
         key = normalize_key(spec.title)
         if key in procedures:
-            raise CompileFailure(f"Duplicate procedure title in catalog: {spec.title!r}", stage="compile")
+            raise CompileFailure(f"目录中存在重复的流程标题：{spec.title!r}", stage="compile")
         procedures[key] = spec.model_copy(deep=True)
 
     for source_id, meta in metas.items():
@@ -365,7 +363,7 @@ def _merge_specs(catalog: Catalog, metas: dict[str, dict[str, Any]]) -> tuple[li
 
 
 # ---------------------------------------------------------------------------
-# Compiler
+# 编译器
 # ---------------------------------------------------------------------------
 
 
@@ -396,44 +394,44 @@ class CompileResult:
 
     def summary_markdown(self) -> str:
         lines = [
-            "# Wiki compile change summary",
+            "# Wiki 编译变更摘要",
             "",
-            f"Compiled at: {self.compiled_at}",
+            f"编译时间：{self.compiled_at}",
             "",
-            f"- Added: {len(self.added)}",
-            f"- Updated: {len(self.updated)}",
-            f"- Unchanged: {len(self.unchanged)}",
-            f"- Removed: {len(self.removed)}",
-            f"- Skipped failed sources: {len(self.skipped_sources)}",
+            f"- 新增：{len(self.added)}",
+            f"- 更新：{len(self.updated)}",
+            f"- 未变更：{len(self.unchanged)}",
+            f"- 删除：{len(self.removed)}",
+            f"- 跳过的失败来源：{len(self.skipped_sources)}",
             "",
         ]
         for title, items in (
-            ("Added pages", self.added),
-            ("Updated pages", self.updated),
-            ("Removed pages", self.removed),
+            ("新增页面", self.added),
+            ("更新页面", self.updated),
+            ("删除页面", self.removed),
         ):
             lines.append(f"## {title}")
             lines.append("")
             if not items:
-                lines.append("None.")
+                lines.append("无。")
             else:
                 for path in items:
                     reason = self.reasons.get(path)
                     lines.append(f"- `{path}`" + (f" — {reason}" if reason else ""))
             lines.append("")
-        lines.append("## Skipped sources")
+        lines.append("## 跳过的来源")
         lines.append("")
         if not self.skipped_sources:
-            lines.append("None.")
+            lines.append("无。")
         else:
             for item in self.skipped_sources:
                 lines.append(
                     f"- `{item.get('source_id')}` ({item.get('title')}) — parse_status="
-                    f"{item.get('parse_status')}: {item.get('error') or 'failed'}"
+                    f"{item.get('parse_status')}：{item.get('error') or '失败'}"
                 )
         lines.append("")
         if self.warnings:
-            lines.append("## Warnings")
+            lines.append("## 警告")
             lines.append("")
             for warning in self.warnings:
                 lines.append(f"- {warning}")
@@ -442,12 +440,43 @@ class CompileResult:
 
 
 class WikiCompiler:
-    def __init__(self, settings: Any) -> None:
+    def __init__(self, settings: Any, *, active_ontology: dict[str, Any] | None = None) -> None:
         self.settings = settings
         self.store = SourceStore(settings)
         self.wiki_dir = settings.wiki_path
+        self.active_ontology = active_ontology if active_ontology is not None else self._load_active_ontology()
 
-    # --- loading ----------------------------------------------------------
+    def _load_active_ontology(self) -> dict[str, Any]:
+        path = getattr(self.settings, "ontologies_path", None)
+        if path is None:
+            return {}
+        active_path = path / "active.json"
+        try:
+            raw = json.loads(active_path.read_text(encoding="utf-8"))
+        except (FileNotFoundError, OSError, ValueError):
+            return {}
+        return raw if isinstance(raw, dict) else {}
+
+    def _ontology_metadata(self) -> dict[str, Any]:
+        ontology_id = self.active_ontology.get("ontology_id")
+        ontology_version = self.active_ontology.get("version")
+        return {
+            "scenario_ontology_id": ontology_id if isinstance(ontology_id, str) else None,
+            "scenario_ontology_version": ontology_version
+            if isinstance(ontology_version, str)
+            else None,
+        }
+
+    def _ontology_fingerprint(self) -> dict[str, Any]:
+        return {
+            **self._ontology_metadata(),
+            "schema_version": self.active_ontology.get("schema_version"),
+            "entity_types": self.active_ontology.get("entity_types", []),
+            "relations": self.active_ontology.get("relations", []),
+            "core_entity_types": self.active_ontology.get("core_entity_types", []),
+        }
+
+    # --- 加载 --------------------------------------------------------------
     def _load_sources(self) -> tuple[dict[str, dict[str, Any]], dict[str, list[dict]], dict[str, list[dict]], dict[str, str], dict[str, list[dict]]]:
         manifest = self.store.load_manifest()
         metas: dict[str, dict[str, Any]] = {}
@@ -479,7 +508,7 @@ class WikiCompiler:
             pages[rel] = path.read_text(encoding="utf-8")
         return pages
 
-    # --- source page construction ----------------------------------------
+    # --- 来源页面构建 ------------------------------------------------------
     def _source_claims(
         self,
         meta: dict[str, Any],
@@ -603,6 +632,7 @@ class WikiCompiler:
             "type": "source",
             "title": title,
             "ontology_version": ONTOLOGY_VERSION,
+            **self._ontology_metadata(),
             "source_id": source_id,
             "regulation_id": regulation_id,
             "regulation_title": title,
@@ -638,6 +668,7 @@ class WikiCompiler:
             {
                 "kind": "source",
                 "ontology_version": ONTOLOGY_VERSION,
+                "scenario_ontology": self._ontology_fingerprint(),
                 "compiler_version": COMPILER_VERSION,
                 "meta": {
                     k: meta.get(k)
@@ -672,16 +703,16 @@ class WikiCompiler:
         frontmatter["input_hash"] = input_hash
 
         metadata_lines = [
-            f"- **Issuing authority**: {meta.get('issuing_authority') or 'unknown'}",
-            f"- **Publication date**: {meta.get('publication_date') or 'unknown'}",
-            f"- **Validity**: {_validity_text(validity)}",
-            f"- **Official URL**: {meta.get('official_url') or 'N/A (local import)'}",
-            f"- **Local snapshot**: `{meta.get('local_file')}`",
-            f"- **SHA-256**: `{meta.get('sha256')}`",
-            f"- **Parse / OCR**: {meta.get('parse_status')} / {meta.get('ocr_status')}",
+            f"- **发文机关**：{meta.get('issuing_authority') or '未知'}",
+            f"- **发布日期**：{meta.get('publication_date') or '未知'}",
+            f"- **效力**：{_validity_text(validity)}",
+            f"- **官方 URL**：{meta.get('official_url') or '暂无（本地导入）'}",
+            f"- **本地快照**：`{meta.get('local_file')}`",
+            f"- **SHA-256**：`{meta.get('sha256')}`",
+            f"- **解析 / OCR**：{meta.get('parse_status')} / {meta.get('ocr_status')}",
         ]
         if meta.get("rationale"):
-            metadata_lines.append(f"- **Discovery rationale**: {meta.get('rationale')}")
+            metadata_lines.append(f"- **发现理由**：{meta.get('rationale')}")
 
         prov_lines: list[str] = []
         if provisions:
@@ -689,7 +720,7 @@ class WikiCompiler:
                 heading = f" — {prov['heading']}" if prov.get("heading") else ""
                 prov_lines.append(f"### {prov['number']}{heading}\n\n{prov['text']}\n")
         else:
-            prov_lines.append("_No structured provisions were detected; claims are chunk-level._\n")
+            prov_lines.append("_未检测到结构化条款；断言为分块级别。_\n")
 
         claim_lines: list[str] = []
         for claim in claims:
@@ -698,33 +729,33 @@ class WikiCompiler:
                 f"- `{claim['id']}` {claim['text']} — [[sources/{source_id}|{title}]] ({loc_text})"
             )
         if not claim_lines:
-            claim_lines.append("_No claims extracted._")
+            claim_lines.append("_未提取到断言。_")
 
         related_lines: list[str] = []
         for label, target in related_concepts + related_procedures + related_scenarios:
             related_lines.append(f"- [[{target}|{label}]]")
         if not related_lines:
-            related_lines.append("_No cross-source concept or procedure pages yet._")
+            related_lines.append("_暂无跨来源概念或流程页面。_")
 
         body = "\n\n".join(
             [
                 f"# {title}",
                 replace_generated_block("", "metadata", "\n".join(metadata_lines)),
-                replace_generated_block("", "provisions", "## Provisions\n\n" + "\n".join(prov_lines)),
-                replace_generated_block("", "claims", "## Claims\n\n" + "\n".join(claim_lines)),
-                replace_generated_block("", "related", "## Related pages\n\n" + "\n".join(related_lines)),
-                "## Notes\n\n<!-- Human notes go here; text outside okw:generated blocks is preserved on recompile. -->",
+                replace_generated_block("", "provisions", "## 条款\n\n" + "\n".join(prov_lines)),
+                replace_generated_block("", "claims", "## 断言\n\n" + "\n".join(claim_lines)),
+                replace_generated_block("", "related", "## 相关页面\n\n" + "\n".join(related_lines)),
+                "## 备注\n\n<!-- 在此填写人工备注；okw:generated 块之外的文本会在重新编译时保留。 -->",
             ]
         )
         blocks = {
             "metadata": "\n".join(metadata_lines),
-            "provisions": "## Provisions\n\n" + "\n".join(prov_lines),
-            "claims": "## Claims\n\n" + "\n".join(claim_lines),
-            "related": "## Related pages\n\n" + "\n".join(related_lines),
+            "provisions": "## 条款\n\n" + "\n".join(prov_lines),
+            "claims": "## 断言\n\n" + "\n".join(claim_lines),
+            "related": "## 相关页面\n\n" + "\n".join(related_lines),
         }
         return frontmatter, body, blocks, input_hash
 
-    # --- concept / procedure / scenario construction ----------------------
+    # --- 概念 / 流程 / 场景构建 ------------------------------------------
     def _collect_claims_for_refs(
         self,
         refs: list[ProvisionRefSpec],
@@ -739,7 +770,7 @@ class WikiCompiler:
             sid = ref.source_id
             if sid not in source_metas:
                 raise CompileFailure(
-                    f"Catalog references unknown or failed source_id {sid!r}",
+                    f"目录引用了未知或失败的 source_id {sid!r}",
                     stage="compile",
                     field="provision_refs.source_id",
                 )
@@ -754,7 +785,7 @@ class WikiCompiler:
                     prov = source_provisions.get(sid, {}).get(norm)
                     if prov is None:
                         raise CompileFailure(
-                            f"Provision {number!r} was not found in source {sid!r}",
+                            f"在来源 {sid!r} 中未找到条款 {number!r}",
                             stage="compile",
                             field="provision_refs.provision_number",
                         )
@@ -779,12 +810,12 @@ class WikiCompiler:
         source_provisions: dict[str, dict[str, dict]],
         source_metas: dict[str, dict[str, Any]],
     ) -> list[dict]:
-        """Mark conflicting claims without merging them."""
+        """标记相互冲突的断言，但不合并它们。"""
         conflict_summaries: list[dict[str, Any]] = []
         claim_by_id = {claim["id"]: claim for claim in claims}
         for topic in conflict_topics:
             topic_claims, _ = self._collect_claims_for_refs(topic.provision_refs, source_claims, source_provisions, source_metas)
-            # Include topic claims on the page as well.
+            # 同时把主题相关的断言也加入页面。
             for claim in topic_claims:
                 if claim["id"] not in claim_by_id:
                     claims.append(claim)
@@ -818,7 +849,7 @@ class WikiCompiler:
         source_metas: dict[str, dict[str, Any]],
         conflicts: list[dict[str, Any]],
     ) -> str:
-        lines: list[str] = ["## Claims and evidence", ""]
+        lines: list[str] = ["## 断言与证据", ""]
         conflict_claim_ids = {cid for item in conflicts for cid in item["claim_ids"]}
         for meta, source_claims in self._claim_groups_by_source(claims, source_metas):
             sid = str(meta.get("source_id") or "")
@@ -826,11 +857,11 @@ class WikiCompiler:
             validity = _validity_text(_validity_dict(meta))
             lines.append(f"### {title}")
             lines.append("")
-            lines.append(f"_Validity: {validity} · Source: [[sources/{sid}|{title}]]_")
+            lines.append(f"_效力：{validity} · 来源：[[sources/{sid}|{title}]]_")
             lines.append("")
             normal_claims = [c for c in source_claims if c["id"] not in conflict_claim_ids]
             if not normal_claims:
-                lines.append("_No non-conflicting claims from this source._")
+                lines.append("_该来源暂无无冲突断言。_")
             for claim in normal_claims:
                 ev = (claim.get("evidence") or [{}])[0]
                 loc_text = _location_text(ev.get("location") or {})
@@ -839,14 +870,14 @@ class WikiCompiler:
                 )
             lines.append("")
         if conflicts:
-            lines.append("## Conflicting claims")
+            lines.append("## 冲突断言")
             lines.append("")
             lines.append(
-                "The following claims conflict and are preserved separately; do not merge them into one statement."
+                "以下断言相互冲突，已分别保留；请勿合并为一条陈述。"
             )
             lines.append("")
             for item in conflicts:
-                lines.append(f"### Conflict topic: {item['topic']} (`{item['key']}`)")
+                lines.append(f"### 冲突主题：{item['topic']}（`{item['key']}`）")
                 lines.append("")
                 for cid in item["claim_ids"]:
                     claim = next((c for c in claims if c["id"] == cid), None)
@@ -859,11 +890,11 @@ class WikiCompiler:
                     loc_text = _location_text(ev.get("location") or {})
                     validity = _validity_text(_validity_dict(meta)) if meta else "unknown"
                     lines.append(
-                        f"- `{claim['id']}` {claim['text']} — [[sources/{sid}|{title}]] ({loc_text}); validity: {validity}"
+                        f"- `{claim['id']}` {claim['text']} — [[sources/{sid}|{title}]] ({loc_text})；效力：{validity}"
                     )
                 lines.append("")
         if not claims:
-            lines.append("_No claims available._")
+            lines.append("_暂无可用的断言。_")
         return "\n".join(lines).rstrip()
 
     def _build_concept_page(
@@ -879,13 +910,14 @@ class WikiCompiler:
     ) -> tuple[str, dict[str, Any], str, dict[str, str], str]:
         page_path = _slug_page_path("concept", spec.title)
         concept_id = stable_concept_id(spec.title)
-        summary = spec.summary or f"Cross-source concept compiled from {len(source_ids)} source(s)."
+        summary = spec.summary or f"基于 {len(source_ids)} 个来源编译的跨来源概念。"
         jurisdiction = normalize_jurisdiction(spec.jurisdiction, default="both") or "both"
         frontmatter: dict[str, Any] = {
             "id": concept_id,
             "type": "concept",
             "title": spec.title,
             "ontology_version": ONTOLOGY_VERSION,
+            **self._ontology_metadata(),
             "summary": summary,
             "jurisdiction": jurisdiction,
             "aliases": list(spec.aliases),
@@ -903,6 +935,7 @@ class WikiCompiler:
             {
                 "kind": "concept",
                 "ontology_version": ONTOLOGY_VERSION,
+                "scenario_ontology": self._ontology_fingerprint(),
                 "compiler_version": COMPILER_VERSION,
                 "spec": spec.model_dump(mode="json"),
                 "claims": claims,
@@ -915,11 +948,11 @@ class WikiCompiler:
         claims_block = self._render_claims_block(claims, source_metas, conflicts)
         related_lines = [f"- [[{target}|{label}]]" for label, target in related_concepts + related_procedures]
         if not related_lines:
-            related_lines.append("_No related pages._")
+            related_lines.append("_暂无相关页面。_")
         blocks = {
             "summary": summary,
             "claims": claims_block,
-            "related": "## Related pages\n\n" + "\n".join(related_lines),
+            "related": "## 相关页面\n\n" + "\n".join(related_lines),
         }
         body = "\n\n".join(
             [
@@ -927,7 +960,7 @@ class WikiCompiler:
                 replace_generated_block("", "summary", blocks["summary"]),
                 replace_generated_block("", "claims", blocks["claims"]),
                 replace_generated_block("", "related", blocks["related"]),
-                "## Notes\n\n<!-- Human notes go here; text outside okw:generated blocks is preserved on recompile. -->",
+                "## 备注\n\n<!-- 在此填写人工备注；okw:generated 块之外的文本会在重新编译时保留。 -->",
             ]
         )
         return page_path, frontmatter, body, blocks, input_hash
@@ -944,13 +977,14 @@ class WikiCompiler:
     ) -> tuple[str, dict[str, Any], str, dict[str, str], str]:
         page_path = _slug_page_path("procedure", spec.title)
         procedure_id = stable_procedure_id(spec.title)
-        summary = spec.summary or f"Cross-source procedure compiled from {len(source_ids)} source(s)."
+        summary = spec.summary or f"基于 {len(source_ids)} 个来源编译的跨来源流程。"
         jurisdiction = normalize_jurisdiction(spec.jurisdiction, default="both") or "both"
         frontmatter: dict[str, Any] = {
             "id": procedure_id,
             "type": "procedure",
             "title": spec.title,
             "ontology_version": ONTOLOGY_VERSION,
+            **self._ontology_metadata(),
             "summary": summary,
             "jurisdiction": jurisdiction,
             "source_ids": sorted(source_ids),
@@ -969,6 +1003,7 @@ class WikiCompiler:
             {
                 "kind": "procedure",
                 "ontology_version": ONTOLOGY_VERSION,
+                "scenario_ontology": self._ontology_fingerprint(),
                 "compiler_version": COMPILER_VERSION,
                 "spec": spec.model_dump(mode="json"),
                 "claims": claims,
@@ -978,17 +1013,17 @@ class WikiCompiler:
             }
         )
         frontmatter["input_hash"] = input_hash
-        steps_lines = [f"{i}. {step}" for i, step in enumerate(spec.steps, start=1)] or ["_No steps recorded._"]
-        req_lines = [f"- {req}" for req in spec.requirements] or ["_No requirements recorded._"]
+        steps_lines = [f"{i}. {step}" for i, step in enumerate(spec.steps, start=1)] or ["_未记录步骤。_"]
+        req_lines = [f"- {req}" for req in spec.requirements] or ["_未记录要求。_"]
         claims_block = self._render_claims_block(claims, source_metas, conflicts)
         related_lines = [f"- [[{target}|{label}]]" for label, target in related_concepts]
         if not related_lines:
-            related_lines.append("_No related pages._")
+            related_lines.append("_暂无相关页面。_")
         blocks = {
             "summary": summary,
-            "steps": "## Steps\n\n" + "\n".join(steps_lines) + "\n\n## Requirements\n\n" + "\n".join(req_lines),
+            "steps": "## 步骤\n\n" + "\n".join(steps_lines) + "\n\n## 要求\n\n" + "\n".join(req_lines),
             "claims": claims_block,
-            "related": "## Related pages\n\n" + "\n".join(related_lines),
+            "related": "## 相关页面\n\n" + "\n".join(related_lines),
         }
         body = "\n\n".join(
             [
@@ -997,7 +1032,7 @@ class WikiCompiler:
                 replace_generated_block("", "steps", blocks["steps"]),
                 replace_generated_block("", "claims", blocks["claims"]),
                 replace_generated_block("", "related", blocks["related"]),
-                "## Notes\n\n<!-- Human notes go here; text outside okw:generated blocks is preserved on recompile. -->",
+                "## 备注\n\n<!-- 在此填写人工备注；okw:generated 块之外的文本会在重新编译时保留。 -->",
             ]
         )
         return page_path, frontmatter, body, blocks, input_hash
@@ -1020,7 +1055,8 @@ class WikiCompiler:
             "type": "scenario",
             "title": spec.title,
             "ontology_version": ONTOLOGY_VERSION,
-            "description": spec.description or f"Fictional scenario compiled from {len(source_ids)} source(s).",
+            **self._ontology_metadata(),
+            "description": spec.description or f"基于 {len(source_ids)} 个来源编译的虚构场景。",
             "facts": list(spec.facts),
             "jurisdiction": jurisdiction,
             "concept_titles": [t for t, _ in related_concepts],
@@ -1037,6 +1073,7 @@ class WikiCompiler:
             {
                 "kind": "scenario",
                 "ontology_version": ONTOLOGY_VERSION,
+                "scenario_ontology": self._ontology_fingerprint(),
                 "compiler_version": COMPILER_VERSION,
                 "spec": spec.model_dump(mode="json"),
                 "claims": claims,
@@ -1046,16 +1083,16 @@ class WikiCompiler:
             }
         )
         frontmatter["input_hash"] = input_hash
-        facts_lines = [f"- {fact}" for fact in spec.facts] or ["_No facts recorded._"]
+        facts_lines = [f"- {fact}" for fact in spec.facts] or ["_未记录事实。_"]
         claims_block = self._render_claims_block(claims, source_metas, [])
         related_lines = [f"- [[{target}|{label}]]" for label, target in related_concepts + related_procedures]
         if not related_lines:
-            related_lines.append("_No related pages._")
+            related_lines.append("_暂无相关页面。_")
         blocks = {
             "description": spec.description or "",
-            "facts": "## Facts\n\n" + "\n".join(facts_lines),
+            "facts": "## 事实\n\n" + "\n".join(facts_lines),
             "claims": claims_block,
-            "related": "## Related pages\n\n" + "\n".join(related_lines),
+            "related": "## 相关页面\n\n" + "\n".join(related_lines),
         }
         body = "\n\n".join(
             [
@@ -1064,12 +1101,12 @@ class WikiCompiler:
                 replace_generated_block("", "facts", blocks["facts"]),
                 replace_generated_block("", "claims", blocks["claims"]),
                 replace_generated_block("", "related", blocks["related"]),
-                "## Notes\n\n<!-- Human notes go here; text outside okw:generated blocks is preserved on recompile. -->",
+                "## 备注\n\n<!-- 在此填写人工备注；okw:generated 块之外的文本会在重新编译时保留。 -->",
             ]
         )
         return page_path, frontmatter, body, blocks, input_hash
 
-    # --- merging human edits ----------------------------------------------
+    # --- 合并人工编辑 ------------------------------------------------------
     def _merge_page(
         self,
         existing_text: str | None,
@@ -1077,9 +1114,9 @@ class WikiCompiler:
         new_body: str,
         blocks: dict[str, str],
     ) -> tuple[str, bool]:
-        """Merge generated content into an existing page preserving human edits.
+        """将生成内容合并到现有页面，并保留人工编辑。
 
-        Returns (rendered_text, human_edits_preserved).
+        返回 (rendered_text, human_edits_preserved)。
         """
         if existing_text is None:
             body = new_body
@@ -1091,7 +1128,7 @@ class WikiCompiler:
             parsed = parse_markdown_text(existing_text)
         except FrontmatterParseError as exc:
             raise CompileFailure(
-                f"Cannot merge generated page into existing page with invalid frontmatter: {exc}",
+                f"无法将生成页面合并到 frontmatter 无效的现有页面：{exc}",
                 stage="compile",
             ) from exc
         existing_fm = dict(parsed.frontmatter)
@@ -1100,7 +1137,7 @@ class WikiCompiler:
         stored_human_hash = existing_fm.get("human_hash")
         human_modified = stored_human_hash is not None and stored_human_hash != compute_human_hash(existing_body)
         human_edits = generated_modified or human_modified
-        # Preserve human-owned frontmatter keys and extras.
+        # 保留人工维护的 frontmatter 键及额外字段。
         merged_fm = dict(new_frontmatter)
         for key, value in existing_fm.items():
             if key in {"generated_hash", "human_hash", "input_hash"}:
@@ -1114,7 +1151,7 @@ class WikiCompiler:
         else:
             merged_fm.pop("human_edited", None)
         merged_body = existing_body
-        # Remove stale generated blocks that are no longer produced.
+        # 移除不再生成的历史生成块。
         new_names = set(blocks)
         for match in list(GENERATED_BLOCK_RE.finditer(merged_body)):
             name = match.group(1)
@@ -1127,7 +1164,7 @@ class WikiCompiler:
         merged_fm["human_hash"] = compute_human_hash(merged_body)
         return render_markdown_page(merged_fm, merged_body), human_edits
 
-    # --- compile ----------------------------------------------------------
+    # --- 编译 --------------------------------------------------------------
     def compile(self, *, force: bool = False) -> CompileResult:
         result = CompileResult()
         metas, provisions_by_source, chunks_by_source, source_texts, skipped = self._load_sources()
@@ -1146,7 +1183,7 @@ class WikiCompiler:
         catalog = load_catalog(self.settings.catalog_path)
         concept_specs, procedure_specs, scenario_specs = _merge_specs(catalog, metas)
 
-        # Build source-level provisions and claims in memory.
+        # 在内存中构建来源级条款与断言。
         source_provisions: dict[str, list[dict]] = {}
         source_claims: dict[str, list[dict]] = {}
         source_provision_index: dict[str, dict[str, dict]] = {}
@@ -1158,17 +1195,17 @@ class WikiCompiler:
                 normalize_provision_number(p["number"]): p for p in provs
             }
 
-        # Desired pages: path -> (frontmatter, body, blocks, input_hash, reason, is_generated)
+        # 目标页面：path -> (frontmatter, body, blocks, input_hash, reason, is_generated)
         desired: dict[str, dict[str, Any]] = {}
 
-        # Pre-compute concept/procedure paths for related links.
+        # 预先计算概念/流程路径，用于生成相关链接。
         concept_paths: dict[str, str] = {}
         concept_titles_by_key: dict[str, str] = {}
         for spec in concept_specs:
             path = _slug_page_path("concept", spec.title)
             if path in concept_paths.values():
                 raise CompileFailure(
-                    f"Concept page path collision for {spec.title!r} ({path}); rename the concept title",
+                    f"概念页面路径冲突：{spec.title!r}（{path}）；请重命名该概念标题",
                     stage="compile",
                 )
             concept_paths[normalize_key(spec.title)] = path
@@ -1178,7 +1215,7 @@ class WikiCompiler:
             path = _slug_page_path("procedure", spec.title)
             if path in procedure_paths.values():
                 raise CompileFailure(
-                    f"Procedure page path collision for {spec.title!r} ({path}); rename the procedure title",
+                    f"流程页面路径冲突：{spec.title!r}（{path}）；请重命名该流程标题",
                     stage="compile",
                 )
             procedure_paths[normalize_key(spec.title)] = path
@@ -1187,12 +1224,12 @@ class WikiCompiler:
             path = _slug_page_path("scenario", spec.title)
             scenario_paths[normalize_key(spec.title)] = path
 
-        # Map source -> related concept/procedure/scenario pages.
+        # 将来源映射到相关概念/流程/场景页面。
         related_for_source: dict[str, dict[str, list[tuple[str, str]]]] = {
             sid: {"concepts": [], "procedures": [], "scenarios": []} for sid in metas
         }
 
-        # Build concept pages.
+        # 构建概念页面。
         for spec in concept_specs:
             claims, ref_source_ids = self._collect_claims_for_refs(
                 spec.provision_refs, source_claims, source_provision_index, metas
@@ -1202,7 +1239,7 @@ class WikiCompiler:
             for sid in source_ids:
                 if sid not in metas:
                     raise CompileFailure(
-                        f"Concept {spec.title!r} references unknown source_id {sid!r}",
+                        f"概念 {spec.title!r} 引用了未知的 source_id {sid!r}",
                         stage="compile",
                         field="concept.source_ids",
                     )
@@ -1211,7 +1248,7 @@ class WikiCompiler:
                 key = normalize_key(title)
                 if key not in concept_paths:
                     raise CompileFailure(
-                        f"Concept {spec.title!r} references unknown related concept {title!r}",
+                        f"概念 {spec.title!r} 引用了未知的相关概念 {title!r}",
                         stage="compile",
                         field="concept.related_concepts",
                     )
@@ -1221,7 +1258,7 @@ class WikiCompiler:
                 key = normalize_key(title)
                 if key not in procedure_paths:
                     raise CompileFailure(
-                        f"Concept {spec.title!r} references unknown related procedure {title!r}",
+                        f"概念 {spec.title!r} 引用了未知的相关流程 {title!r}",
                         stage="compile",
                         field="concept.related_procedures",
                     )
@@ -1241,14 +1278,14 @@ class WikiCompiler:
                 "body": body,
                 "blocks": blocks,
                 "input_hash": input_hash,
-                "reason": f"concept {spec.title!r}",
+                "reason": f"概念 {spec.title!r}",
                 "generated": True,
             }
             for sid in source_ids:
                 if sid in related_for_source:
                     related_for_source[sid]["concepts"].append((spec.title, _link_target(page_path)))
 
-        # Build procedure pages.
+        # 构建流程页面。
         for spec in procedure_specs:
             claims, ref_source_ids = self._collect_claims_for_refs(
                 spec.provision_refs, source_claims, source_provision_index, metas
@@ -1258,7 +1295,7 @@ class WikiCompiler:
             for sid in source_ids:
                 if sid not in metas:
                     raise CompileFailure(
-                        f"Procedure {spec.title!r} references unknown source_id {sid!r}",
+                        f"流程 {spec.title!r} 引用了未知的 source_id {sid!r}",
                         stage="compile",
                         field="procedure.source_ids",
                     )
@@ -1267,7 +1304,7 @@ class WikiCompiler:
                 key = normalize_key(title)
                 if key not in concept_paths:
                     raise CompileFailure(
-                        f"Procedure {spec.title!r} references unknown related concept {title!r}",
+                        f"流程 {spec.title!r} 引用了未知的相关概念 {title!r}",
                         stage="compile",
                         field="procedure.related_concepts",
                     )
@@ -1286,14 +1323,14 @@ class WikiCompiler:
                 "body": body,
                 "blocks": blocks,
                 "input_hash": input_hash,
-                "reason": f"procedure {spec.title!r}",
+                "reason": f"流程 {spec.title!r}",
                 "generated": True,
             }
             for sid in source_ids:
                 if sid in related_for_source:
                     related_for_source[sid]["procedures"].append((spec.title, _link_target(page_path)))
 
-        # Build scenario pages.
+        # 构建场景页面。
         for spec in scenario_specs:
             claims, ref_source_ids = self._collect_claims_for_refs(
                 spec.provision_refs, source_claims, source_provision_index, metas
@@ -1304,7 +1341,7 @@ class WikiCompiler:
                 key = normalize_key(title)
                 if key not in concept_paths:
                     raise CompileFailure(
-                        f"Scenario {spec.title!r} references unknown concept {title!r}",
+                        f"场景 {spec.title!r} 引用了未知的概念 {title!r}",
                         stage="compile",
                         field="scenario.concept_titles",
                     )
@@ -1314,7 +1351,7 @@ class WikiCompiler:
                 key = normalize_key(title)
                 if key not in procedure_paths:
                     raise CompileFailure(
-                        f"Scenario {spec.title!r} references unknown procedure {title!r}",
+                        f"场景 {spec.title!r} 引用了未知的流程 {title!r}",
                         stage="compile",
                         field="scenario.procedure_titles",
                     )
@@ -1333,14 +1370,14 @@ class WikiCompiler:
                 "body": body,
                 "blocks": blocks,
                 "input_hash": input_hash,
-                "reason": f"scenario {spec.title!r}",
+                "reason": f"场景 {spec.title!r}",
                 "generated": True,
             }
             for sid in source_ids:
                 if sid in related_for_source:
                     related_for_source[sid]["scenarios"].append((spec.title, _link_target(page_path)))
 
-        # Build source pages.
+        # 构建来源页面。
         for sid, meta in metas.items():
             related = related_for_source.get(sid, {"concepts": [], "procedures": [], "scenarios": []})
             fm, body, blocks, input_hash = self._build_source_page(
@@ -1357,11 +1394,11 @@ class WikiCompiler:
                 "body": body,
                 "blocks": blocks,
                 "input_hash": input_hash,
-                "reason": f"source {sid}",
+                "reason": f"来源 {sid}",
                 "generated": True,
             }
 
-        # Determine changed pages and merge with existing pages.
+        # 判断发生变化的页面并与现有页面合并。
         final_pages: dict[str, str] = dict(existing_pages)
         to_write: dict[str, str] = {}
         to_remove: list[str] = []
@@ -1387,12 +1424,12 @@ class WikiCompiler:
                 result.updated.append(page_path)
                 reason = item["reason"]
                 if human_edits:
-                    reason += " (human edits outside generated blocks preserved)"
+                    reason += "（已保留生成块之外的人工编辑）"
                 result.reasons[page_path] = reason
             final_pages[page_path] = rendered
             to_write[page_path] = rendered
 
-        # Stale generated pages no longer produced by the compiler.
+        # 编译器不再生成的过期页面。
         stale_pages: dict[str, tuple[str, dict[str, Any]]] = {}
         for page_path, text in existing_pages.items():
             if page_path in desired:
@@ -1418,10 +1455,10 @@ class WikiCompiler:
             if unmodified:
                 removable.add(page_path)
             else:
-                kept_stale[page_path] = "contains human edits outside generated blocks"
+                kept_stale[page_path] = "包含生成块之外的人工编辑"
 
-        # A stale page that is still linked from a remaining page must be kept,
-        # otherwise the resulting Wiki would contain broken Wikilinks.
+        # 仍被其他保留页面链接的过期页面必须保留，
+        # 否则生成的 Wiki 会出现损坏的 Wikilink。
         if removable:
             target_map: dict[str, str] = {}
             for page_path in removable:
@@ -1451,20 +1488,20 @@ class WikiCompiler:
                         stale_target = target_map.get(target)
                         if stale_target and stale_target in removable:
                             removable.discard(stale_target)
-                            kept_stale[stale_target] = f"still linked from {page_path}"
+                            kept_stale[stale_target] = f"仍被 {page_path} 链接"
                             changed = True
 
         for page_path in sorted(kept_stale):
             result.warnings.append(
-                f"Kept stale generated page {page_path} because it {kept_stale[page_path]}"
+                f"保留过期生成页面 {page_path}，原因：{kept_stale[page_path]}"
             )
         for page_path in sorted(removable):
             final_pages.pop(page_path, None)
             to_remove.append(page_path)
             result.removed.append(page_path)
-            result.reasons[page_path] = "no longer generated from current sources/catalog"
+            result.reasons[page_path] = "不再由当前来源/目录生成"
 
-        # Validate the complete resulting Wiki before writing anything.
+        # 写入任何内容之前，先校验完整的最终 Wiki。
         validation = validate_wiki(
             None,
             pages_text=final_pages,
@@ -1474,7 +1511,7 @@ class WikiCompiler:
         if not validation.ok:
             raise WikiValidationError(validation.issues)
 
-        # Write changed pages atomically.
+        # 原子写入发生变化的页面。
         self.wiki_dir.mkdir(parents=True, exist_ok=True)
         for page_path, text in to_write.items():
             target = self.wiki_dir / page_path
@@ -1487,7 +1524,7 @@ class WikiCompiler:
             if target.exists():
                 target.unlink()
 
-        # Write human-readable change summary.
+        # 写入人类可读的变更摘要。
         self.settings.manifests_path.mkdir(parents=True, exist_ok=True)
         summary_md = result.summary_markdown()
         summary_path = self.settings.manifests_path / "compile_summary.md"
@@ -1499,5 +1536,10 @@ class WikiCompiler:
         return result
 
 
-def compile_wiki(settings: Any, *, force: bool = False) -> CompileResult:
-    return WikiCompiler(settings).compile(force=force)
+def compile_wiki(
+    settings: Any,
+    *,
+    force: bool = False,
+    active_ontology: dict[str, Any] | None = None,
+) -> CompileResult:
+    return WikiCompiler(settings, active_ontology=active_ontology).compile(force=force)

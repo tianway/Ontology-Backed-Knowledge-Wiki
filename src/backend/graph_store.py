@@ -1,24 +1,21 @@
-"""LadybugDB graph projection store.
+"""LadybugDB 图投影存储。
 
-Uses the official ``real-ladybug`` package (import name ``real_ladybug``).
-Integration notes recorded on the local Windows dev host:
+使用官方 ``real-ladybug`` 包（导入名 ``real_ladybug``）。
+本地 Windows 开发主机上记录的集成说明：
 
-* ``ladybug==0.23.1`` (import name ``ladybug``) fails to load its native
-  extension here (``DLL load failed while importing _lbug``; its import table
-  requires OpenSSL 3 runtime DLLs ``libssl-3-x64.dll`` / ``libcrypto-3-x64.dll``
-  which are not present on this machine).
-* ``ladybugdb==0.1.0`` on PyPI is an unrelated analytical package, not a graph
-  database.
-* ``real-ladybug==0.15.3`` works: Cypher DDL/DML, MERGE/SET, variable-length
-  paths, parameterised queries (params must be a dict passed as the second
-  positional argument) and persistence across reopen were all verified.
+* ``ladybug==0.23.1``（导入名 ``ladybug``）在此处无法加载其原生扩展
+  （``DLL load failed while importing _lbug``；其导入表需要 OpenSSL 3 运行时 DLL
+  ``libssl-3-x64.dll`` / ``libcrypto-3-x64.dll``，而本机不存在这些 DLL）。
+* PyPI 上的 ``ladybugdb==0.1.0`` 是与图数据库无关的分析类包。
+* ``real-ladybug==0.15.3`` 可用：Cypher DDL/DML、MERGE/SET、变长路径、
+  参数化查询（params 必须作为第二个位置参数传入 dict）以及重新打开后的
+  持久化均已验证。
 
-Schema: one node table per ontology entity type (``ENTITY_TYPES``) and one
-relationship table per allowed ontology relation (``RELATION_SPECS``).  Every
-node and relationship stores the owning Wiki ``page_id`` so an incremental
-projection update can delete and replace one page's records without touching
-other pages.  Node primary keys are page-scoped (``uid``) so shared entities
-projected from multiple pages stay independent and deletion is exact.
+Schema：每个本体实体类型（``ENTITY_TYPES``）对应一张节点表，每个允许的本体关系
+（``RELATION_SPECS``）对应一张关系表。每个节点和关系都存储所属 Wiki
+``page_id``，因此增量投影更新可以删除并替换单个页面的记录而不触碰其他页面。
+节点主键按页面作用域划分（``uid``），因此从多个页面投影出的共享实体保持独立，
+删除也是精确的。
 """
 
 from __future__ import annotations
@@ -35,12 +32,11 @@ _EDGE_COLUMNS = ("page_id", "evidence", "source_id", "provision_number", "metada
 
 
 def _cypher_literal(value: Any) -> str:
-    """Render a value as a safely escaped Cypher literal.
+    """将值渲染为安全转义的 Cypher 字面量。
 
-    real-ladybug 0.15.3 mis-infers parameter types for CREATE/MERGE/SET with
-    bound parameters (``Trying to a create a vector with ANY type``,
-    especially for JSON strings containing ``null`` and all relationship
-    writes).  Inline escaped literals avoid that driver bug entirely.
+    real-ladybug 0.15.3 在 CREATE/MERGE/SET 使用绑定参数时会错误推断参数类型
+    （``Trying to a create a vector with ANY type``，尤其是包含 ``null`` 的
+    JSON 字符串以及所有关系写入）。内联转义字面量可完全规避该驱动缺陷。
     """
     if value is None:
         return "null"
@@ -138,13 +134,11 @@ _ACTIVE_STATUSES = {
 
 
 def _date_active(evidence: list[dict[str, Any]], query_date: str) -> bool:
-    """Return True when any evidence item was in force on ``query_date``.
+    """当任一证据条目在 ``query_date`` 当日生效时返回 True。
 
-    A recorded complete effective interval (``effective_from`` through
-    ``effective_to``) is authoritative for dates inside it, even when the
-    document's *current* status is ``repealed`` or ``amended``: a historical
-    query must still see the version that was in force then.  Dates outside the
-    recorded interval are never in force.  Draft material is never in force.
+    已记录的完整生效区间（``effective_from`` 到 ``effective_to``）对其中的日期
+    具有权威性，即使文档的*当前*状态是 ``repealed`` 或 ``amended``：历史查询
+    仍应看到当时生效的版本。已记录区间之外的日期永不生效。草案材料永不生效。
     """
     query = str(query_date)[:10]
     if not evidence:
@@ -163,33 +157,33 @@ def _date_active(evidence: list[dict[str, Any]], query_date: str) -> bool:
         if status in _DRAFT_STATUSES:
             continue
         if start and end:
-            # Query date falls inside the recorded complete interval.
+            # 查询日期落在已记录的完整区间内。
             return True
         if status in _INACTIVE_STATUSES:
-            # Repealed/amended without a complete interval: its validity on
-            # the requested date cannot be established from the record.
+            # 已废止/已修订但没有完整区间：无法根据记录确定其在
+            # 请求日期上的效力。
             continue
         if status in _ACTIVE_STATUSES:
             return True
         if start or end:
             return True
-        # Status unknown and no dates: keep the evidence (caller surfaces the
-        # unknown validity caveat) rather than silently dropping it.
+        # 状态未知且无日期：保留该证据（由调用方提示效力未知），
+        # 而不是静默丢弃。
         return True
     return False
 
 
 class GraphStore:
-    """Thin wrapper around a LadybugDB database file."""
+    """LadybugDB 数据库文件的薄封装。"""
 
     def __init__(self, path: str | Path) -> None:
         try:
             import real_ladybug as lb  # type: ignore
         except Exception as exc:  # pragma: no cover - environment specific
             raise ProjectionFailure(
-                "LadybugDB driver 'real-ladybug' is not available. Install real-ladybug==0.15.3 "
-                "(the PyPI 'ladybug' wheel requires OpenSSL 3 DLLs that are missing on this host; "
-                "'ladybugdb' is an unrelated package).",
+                "LadybugDB 驱动 'real-ladybug' 不可用。请安装 real-ladybug==0.15.3 "
+                "（PyPI 上的 'ladybug' wheel 需要本机缺失的 OpenSSL 3 DLL；"
+                "'ladybugdb' 是无关的包）。",
                 stage="projection",
             ) from exc
         self._lb = lb
@@ -199,10 +193,10 @@ class GraphStore:
             self._db = lb.Database(str(self.path))
             self._conn = lb.Connection(self._db)
         except Exception as exc:
-            raise ProjectionFailure(f"Cannot open LadybugDB database at {self.path}: {exc}", stage="projection") from exc
+            raise ProjectionFailure(f"无法打开位于 {self.path} 的 LadybugDB 数据库：{exc}", stage="projection") from exc
         self._ensure_schema()
 
-    # --- lifecycle --------------------------------------------------------
+    # --- 生命周期 --------------------------------------------------------
     def close(self) -> None:
         try:
             self._db.close()
@@ -220,21 +214,21 @@ class GraphStore:
         version = getattr(self._lb, "__version__", None) or getattr(self._lb, "version", None)
         return f"real-ladybug {version}" if version else "real-ladybug"
 
-    # --- low level --------------------------------------------------------
+    # --- 底层操作 --------------------------------------------------------
     def _exec(self, query: str, params: dict[str, Any] | None = None) -> Any:
         try:
             if params:
                 return self._conn.execute(query, params)
             return self._conn.execute(query)
         except Exception as exc:
-            raise ProjectionFailure(f"LadybugDB query failed: {exc}\nQuery: {query}", stage="projection") from exc
+            raise ProjectionFailure(f"LadybugDB 查询失败：{exc}\n查询语句：{query}", stage="projection") from exc
 
     def _rows(self, query: str, params: dict[str, Any] | None = None) -> list[list[Any]]:
         result = self._exec(query, params)
         try:
             return list(result.get_all())
         except Exception as exc:
-            raise ProjectionFailure(f"LadybugDB result read failed: {exc}", stage="projection") from exc
+            raise ProjectionFailure(f"LadybugDB 结果读取失败：{exc}", stage="projection") from exc
 
     def _ensure_schema(self) -> None:
         for label in ENTITY_TYPES:
@@ -249,7 +243,7 @@ class GraphStore:
                 "page_id STRING, evidence STRING, source_id STRING, provision_number STRING, metadata STRING)"
             )
 
-    # --- writes -----------------------------------------------------------
+    # --- 写入 -----------------------------------------------------------
     def delete_page(self, page_id: str) -> None:
         page_lit = _cypher_literal(page_id)
         for label in ENTITY_TYPES:
@@ -263,20 +257,20 @@ class GraphStore:
         nodes: list[dict[str, Any]],
         edges: list[dict[str, Any]],
     ) -> None:
-        """Atomically (per page) replace all graph records owned by ``page_id``."""
+        """（按页面）原子地替换 ``page_id`` 拥有的所有图记录。"""
         self.delete_page(page_id)
         seen: set[tuple[str, str]] = set()
         for node in nodes:
             node_type = node["type"]
             if node_type not in ENTITY_TYPES:
-                raise ProjectionFailure(f"Unknown ontology entity type {node_type!r}", stage="projection")
+                raise ProjectionFailure(f"未知的本体实体类型 {node_type!r}", stage="projection")
             key = (node_type, node["uid"])
             if key in seen:
                 continue
             seen.add(key)
-            # Page scope was deleted above, so the node is always fresh.
-            # Inline escaped literals are used because bound parameters in
-            # CREATE/MERGE/SET trigger a real-ladybug 0.15.3 ANY-type bug.
+            # 上面已删除该页面作用域，因此节点总是全新的。
+            # 这里使用内联转义字面量，因为 CREATE/MERGE/SET 中的绑定参数
+            # 会触发 real-ladybug 0.15.3 的 ANY 类型缺陷。
             self._exec(
                 f"CREATE (n:{node_type} {{"
                 f"uid: {_cypher_literal(node['uid'])}, "
@@ -292,10 +286,10 @@ class GraphStore:
             subject_type = edge["subject_type"]
             object_type = edge["object_type"]
             if not spec:
-                raise ProjectionFailure(f"Relation {relation!r} is not in the ontology", stage="projection")
+                raise ProjectionFailure(f"关系 {relation!r} 不在本体中", stage="projection")
             if spec != (subject_type, object_type):
                 raise ProjectionFailure(
-                    f"Relation {relation} must connect {spec[0]} -> {spec[1]}, got {subject_type} -> {object_type}",
+                    f"关系 {relation} 必须连接 {spec[0]} -> {spec[1]}，实际得到 {subject_type} -> {object_type}",
                     stage="projection",
                 )
             self._exec(
@@ -309,7 +303,7 @@ class GraphStore:
                 f"e.metadata = {_cypher_literal(json.dumps(edge.get('metadata') or {}, ensure_ascii=False, default=str))}"
             )
 
-    # --- reads ------------------------------------------------------------
+    # --- 读取 ------------------------------------------------------------
     def all_nodes(self) -> list[dict[str, Any]]:
         nodes: list[dict[str, Any]] = []
         for label in ENTITY_TYPES:
@@ -398,7 +392,7 @@ class GraphStore:
             edge_count += int(rows[0][0]) if rows else 0
         return {"nodes": node_count, "edges": edge_count, "nodes_by_type": per_type}
 
-    # --- graph query ------------------------------------------------------
+    # --- 图查询 ------------------------------------------------------
     def _fact(self, edge: dict[str, Any]) -> dict[str, Any]:
         subject = edge["subject"]
         obj = edge["object"]
@@ -488,7 +482,7 @@ class GraphStore:
         }
 
     def graph_query(self, query: Any) -> dict[str, Any]:
-        """Execute a controlled graph query (relations / multi_hop / entity / provision_lookup)."""
+        """执行受控的图查询（relations / multi_hop / entity / provision_lookup）。"""
         query_type = str(_qget(query, "query_type", "relations") or "relations")
         entity = str(_qget(query, "entity", "") or "").strip()
         entity_type = _qget(query, "entity_type")
@@ -507,9 +501,8 @@ class GraphStore:
         except (TypeError, ValueError):
             limit = 25
         filters = dict(_qget(query, "filters", {}) or {})
-        # Accept a top-level query_date/as_of as well as filters.query_date so
-        # direct callers and the QA adapter both get historical validity
-        # filtering.
+        # 同时接受顶层的 query_date/as_of 以及 filters.query_date，
+        # 使直接调用方和 QA 适配器都能获得历史效力过滤。
         for date_key in ("query_date", "as_of", "as_of_date"):
             date_value = _qget(query, date_key, None)
             if date_value not in (None, "") and not filters.get("query_date"):
@@ -560,7 +553,7 @@ class GraphStore:
                     if needle in hay:
                         filtered.append(node)
                         continue
-                    # Fall back to the connected Regulation node title/id.
+                    # 回退到所连接的 Regulation 节点的标题/id。
                     for edge in edges:
                         if edge["object"]["uid"] == node["uid"] and edge["relation"] == "HAS_PROVISION":
                             reg = edge["subject"]
@@ -587,7 +580,7 @@ class GraphStore:
                     if key not in seen:
                         seen.add(key)
                         facts.append(fact)
-            # Ensure a provision node with no projected edges still yields a fact.
+            # 确保没有投影边的条款节点仍能产出一条事实。
             touched = {str(edge["subject"]["uid"]) for edge in edges} | {str(edge["object"]["uid"]) for edge in edges}
             for node in matched:
                 if node["uid"] in touched:
@@ -621,7 +614,7 @@ class GraphStore:
                 },
             }
 
-        # relations / entity / multi_hop: locate seed nodes.
+        # relations / entity / multi_hop：定位种子节点。
         exact = [n for n in nodes if self._node_exact(n, entity, entity_type)]
         seeds = exact or [n for n in nodes if self._node_matches(n, entity, entity_type)]
         seed_uids = [n["uid"] for n in seeds]
@@ -650,7 +643,7 @@ class GraphStore:
                 if edge["subject"]["uid"] in seed_set or edge["object"]["uid"] in seed_set:
                     add_fact(edge)
         else:
-            # Multi-hop breadth-first traversal from the seed nodes.
+            # 从种子节点开始的多跳广度优先遍历。
             adjacency: dict[str, list[dict[str, Any]]] = {}
             for edge in edges:
                 if not edge_allowed(edge):

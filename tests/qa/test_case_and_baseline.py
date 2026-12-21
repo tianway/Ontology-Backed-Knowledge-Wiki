@@ -27,17 +27,13 @@ def test_fictional_case_returns_required_sections_and_verification_flags():
     assert answer.status == "answered"
     assert answer.case_analysis is not None
     for section in CASE_SECTIONS:
-        assert getattr(answer.case_analysis, section), f"missing case section {section}"
+        assert getattr(answer.case_analysis, section), f"缺少案例部分 {section}"
     assert all(
         claim.requires_verification for claim in answer.case_analysis.facts_to_verify
     )
-    # Unverified scenario facts in key_facts must be marked for verification.
-    unverified_key_facts = [
-        claim for claim in answer.case_analysis.key_facts if not claim.evidence
-    ]
-    assert unverified_key_facts
-    assert all(claim.requires_verification for claim in unverified_key_facts)
-    # Legal conclusions carry evidence.
+    # 题目给定的场景事实是分析前提，不因缺少外部来源而要求核实。
+    assert all(not claim.requires_verification for claim in answer.case_analysis.key_facts)
+    # 法律结论须附带证据。
     for section in (
         "applicable_basis",
         "procedure_requirements",
@@ -49,7 +45,11 @@ def test_fictional_case_returns_required_sections_and_verification_flags():
             assert claim.evidence
             assert claim.evidence[0].official_url
     prompt = llm.calls[0][-1]["content"]
-    assert "fictional case scenario" in prompt
+    assert "虚构案例场景" in prompt
+    assert "视为题设前提" in prompt
+    assert "题目中的条件句和假设句也视为题设前提" in prompt
+    assert "法律法规是否规定例外属于适用依据" in prompt
+    assert "没有待补充查明的事实时返回空数组" in prompt
     for section in CASE_SECTIONS:
         assert section in prompt
 
@@ -81,8 +81,7 @@ def test_case_analysis_missing_sections_are_reported_not_fabricated():
         assert hasattr(answer.case_analysis, section)
     assert answer.case_analysis.procedure_requirements == []
     assert answer.case_analysis.available_courses_of_action == []
-    assert answer.case_analysis.facts_to_verify
-    assert answer.case_analysis.facts_to_verify[0].requires_verification
+    assert answer.case_analysis.facts_to_verify == []
     assert any(
         n.kind == "evidence_gap" and "procedure_requirements" in n.message
         for n in answer.notices
@@ -134,7 +133,7 @@ def test_case_analysis_accepts_explicit_case_analysis_object():
     assert answer.case_analysis.applicable_basis
     assert answer.case_analysis.procedure_requirements
     assert answer.case_analysis.facts_to_verify[0].requires_verification
-    assert answer.case_analysis.key_facts[0].requires_verification
+    assert not answer.case_analysis.key_facts[0].requires_verification
     assert answer.status == "answered"
 
 
@@ -154,7 +153,7 @@ def test_case_with_no_evidence_returns_insufficient_evidence_without_model_call(
     assert answer.status == "insufficient_evidence"
     assert llm.calls == []
     assert answer.case_analysis is not None
-    assert answer.case_analysis.facts_to_verify
+    assert answer.case_analysis.facts_to_verify == []
 
 
 def test_chunk_text_produces_overlapping_chunks():
@@ -215,8 +214,8 @@ def test_vector_baseline_uses_same_prompt_format_and_records_chunking():
     assert all(ev.location.get("char_start") is not None for ev in answer.citations)
     assert answer.prompt_version == "qa-vector-v1"
     assert llm.calls[0][0]["content"] == SYSTEM_PROMPT
-    assert "Return valid JSON only" in llm.calls[0][0]["content"]
-    assert "Approach: vector_rag" in llm.calls[0][-1]["content"]
+    assert "仅返回合法的 JSON" in llm.calls[0][0]["content"]
+    assert "方法：vector_rag" in llm.calls[0][-1]["content"]
 
 
 def test_vector_baseline_auto_builds_index_from_shared_source_documents():
@@ -273,9 +272,9 @@ def test_wiki_and_vector_prompts_share_system_prompt_and_answer_format():
     assert wiki_llm.calls[0][0] == vector_llm.calls[0][0] == {"role": "system", "content": SYSTEM_PROMPT}
     for call in (wiki_llm.calls[0], vector_llm.calls[0]):
         user = call[-1]["content"]
-        assert "Query date: 2026-12-17" in user
-        assert "Evidence (cite these IDs only)" in user
-        assert "Produce the JSON answer now." in user
+        assert "查询日期：2026-12-17" in user
+        assert "证据（仅引用以下 ID）" in user
+        assert "现在输出 JSON 答案。" in user
     assert wiki_llm.calls[0][-1]["content"] != vector_llm.calls[0][-1]["content"]
 
 

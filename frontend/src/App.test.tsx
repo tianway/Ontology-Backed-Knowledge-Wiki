@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import { WikiApiClient, normalizeAnswerResponse } from "./api";
+import { CompareOverview } from "./components/CompareOverview";
 import { AnswerView } from "./components/AnswerView";
 import { EXAMPLE_QUESTIONS } from "./components/QuestionPanel";
 import { ImportPanel } from "./components/ImportPanel";
@@ -57,14 +58,26 @@ function makeMockClient(overrides: Partial<WikiApiClient> = {}): WikiApiClient {
       wiki_revision: null,
     }),
     getWikiPage: vi.fn(),
+    getActiveOntology: vi.fn().mockResolvedValue({
+      active: false,
+      ontology: null,
+      active_ontology_id: null,
+      core_ontology_version: "0.1.0",
+      core_entity_types: ["Scenario", "Procedure", "Concept"],
+      core_relations: [],
+    }),
+    listOntologyCandidates: vi.fn().mockResolvedValue({
+      items: [],
+      active_ontology_id: null,
+    }),
     ...overrides,
   } as unknown as WikiApiClient;
 
   return client;
 }
 
-describe("Ontology-Backed Knowledge Wiki UI", () => {
-  it("renders active index version, wiki revision, and claim-level evidence for questions", async () => {
+describe("本体驱动知识 Wiki 界面", () => {
+  it("为问题渲染活动索引版本、Wiki 修订和逐条结论证据", async () => {
     const mockAnswer: AnswerResponse = {
       question: "What are the filing requirements for administrative licensing?",
       approach: "wiki_ssot",
@@ -153,7 +166,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByTestId("answer-index-provenance")).toHaveTextContent("f3ffb4d999");
   });
 
-  it("surfaces upload parse/index failures and allows retrying failed import jobs", async () => {
+  it("展示上传解析/索引失败并允许重试失败的导入任务", async () => {
     const failedJob: ImportJobRecord = {
       job_id: "imp-fail-1",
       filename: "scanned-policy.pdf",
@@ -206,7 +219,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     });
   });
 
-  it("displays sync failures while keeping previous index visible and triggers retry", async () => {
+  it("显示同步失败并保留上一版索引可见，同时触发重试", async () => {
     const failedStatus: SystemStatus = {
       service_status: "degraded",
       reachable: true,
@@ -264,7 +277,62 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     });
   });
 
-  it("renders vector_baseline historical insufficient_evidence repro accurately without Wiki, Current effective, or Evidenced (0)", () => {
+  it("将没有来源引用的题设事实标为前提，不显示待核实或无证据缺口", () => {
+    const answer = normalizeAnswerResponse({
+      question: "如何处理这个案例？",
+      status: "answered_with_caveats",
+      case_analysis: {
+        key_facts: ["申请公开整个行政执法案卷，案卷同时可能含有可公开内容。"],
+      },
+    });
+
+    render(<AnswerView answer={answer} />);
+
+    expect(screen.getByText("题设前提")).toBeInTheDocument();
+    expect(screen.queryByText("需核实")).not.toBeInTheDocument();
+    expect(screen.queryByText("无证据支持 / 存在缺口")).not.toBeInTheDocument();
+    expect(screen.queryByText(/请视为未经核实/)).not.toBeInTheDocument();
+  });
+
+  it("将问题中明确给出的条件句视为题设前提", () => {
+    const question =
+      '有人申请公开一整本行政执法案卷，机关准备统一答复“内部资料”。如果案卷里既有执法过程中形成的材料，也有可能可以公开的部分，能否整本都拒绝？如果内容可以区分处理，答复时应如何处理，诉讼中又要提交什么证据？';
+    const answer = normalizeAnswerResponse({
+      question,
+      status: "answered_with_caveats",
+      claims: [
+        {
+          claim_id: "C1",
+          statement: "需核实案卷各项内容及其是否属于执法案卷、过程性信息或可公开信息。",
+          section: "facts_to_verify",
+          requires_verification: true,
+          evidence: [{ source_id: "src-regulation", excerpt: "相关公开规则" }],
+        },
+        {
+          claim_id: "C2",
+          statement: "需核实具体申请日期及是否曾通知补正。",
+          section: "facts_to_verify",
+          requires_verification: true,
+          evidence: [],
+        },
+      ],
+    });
+
+    render(<CompareOverview wiki={answer} baseline={answer} />);
+
+    const points = screen.getAllByTestId("compare-key-point");
+    expect(points).toHaveLength(4);
+    for (const point of [points[0], points[2]]) {
+      expect(point).toHaveTextContent("题设前提");
+      expect(point).not.toHaveTextContent("未受支持");
+    }
+    for (const point of [points[1], points[3]]) {
+      expect(point).toHaveTextContent("需核实");
+      expect(point).not.toHaveTextContent("题设前提");
+    }
+  });
+
+  it("准确渲染 vector_baseline 历史 insufficient_evidence 复现用例，不显示 Wiki、现行有效或“有证据（0）”", () => {
     const answer = normalizeAnswerResponse({
       mode: "vector_baseline",
       as_of_date: "2020-06-01",
@@ -297,7 +365,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getAllByText("无证据支持 / 存在缺口").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("does not show Current effective for error or insufficient_evidence, and surfaces conflict/unknown_validity claims", () => {
+  it("错误或 insufficient_evidence 时不显示“现行有效”，并展示 conflict/unknown_validity 结论", () => {
     const errorAnswer = normalizeAnswerResponse({
       mode: "wiki",
       status: "error",
@@ -389,7 +457,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByTestId("answer-conflicts")).toHaveTextContent("Rule B");
   });
 
-  it("renders unknown, uninitialized, and first-time failed sync states accurately in StatusBar and SyncPanel", async () => {
+  it("在 StatusBar 和 SyncPanel 中准确渲染未知、未初始化和首次失败同步状态", async () => {
     const uninitStatus: SystemStatus = {
       service_status: "ok",
       reachable: true,
@@ -459,7 +527,44 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     );
   });
 
-  it("offers optional answer focus roles, preserves selection across option switches, sends userRole, and omits after clearing", async () => {
+  it("状态栏优先展示活动场景本体版本，并在无活动场景本体时回退到核心版本", () => {
+    const status: SystemStatus = {
+      service_status: "ok",
+      reachable: true,
+      active_index: { ontology_version: "0.1.0" },
+      sync: { status: "succeeded" },
+      sync_history: [],
+      config_warnings: [],
+    };
+    const { rerender } = render(
+      <StatusBar
+        status={status}
+        scenarioOntologyVersion="0.1.1"
+        loading={false}
+        onRefresh={vi.fn()}
+        onOpenSyncTab={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByTestId("ontology-version-pill")).toHaveTextContent("场景本体0.1.1");
+    expect(screen.getByTestId("ontology-version-pill")).toHaveAttribute(
+      "title",
+      "当前生效场景本体 v0.1.1（核心结构 v0.1.0）",
+    );
+
+    rerender(
+      <StatusBar
+        status={status}
+        scenarioOntologyVersion={null}
+        loading={false}
+        onRefresh={vi.fn()}
+        onOpenSyncTab={vi.fn()}
+      />,
+    );
+    expect(screen.getByTestId("ontology-version-pill")).toHaveTextContent("核心本体0.1.0");
+  });
+
+  it("提供可选的回答岗位侧重点，切换选项时保留选择，发送 userRole，清空后省略", async () => {
     const answer = normalizeAnswerResponse({
       question: "Role focus question",
       mode: "wiki",
@@ -531,7 +636,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(clearedSubmission.userRole).toBeUndefined();
   });
 
-  it("offers example questions that only fill the question box without submitting or resetting state", async () => {
+  it("提供示例问题，仅填充问题输入框而不提交或重置状态", async () => {
     const answer = normalizeAnswerResponse({
       question: "Existing question",
       mode: "wiki",
@@ -566,25 +671,43 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     fetchSpy.mockClear();
 
     const group = screen.getByRole("group", { name: "试试这些问题" });
-    const buttons = within(group).getAllByRole("button");
-    expect(buttons.length).toBeGreaterThanOrEqual(4);
-    expect(buttons.length).toBeLessThanOrEqual(6);
-    expect(buttons.map((button) => button.textContent)).toEqual([...EXAMPLE_QUESTIONS]);
+    const buttons = within(group).getAllByTestId("example-question-btn");
+    expect(buttons.length).toBe(2);
+    expect(buttons.map((button) => button.textContent)).toEqual(
+      EXAMPLE_QUESTIONS.map((example) => `${example.tag}${example.question}`),
+    );
 
-    const allExamples = EXAMPLE_QUESTIONS.join("\n");
-    expect(allExamples).toMatch(/许可/);
-    expect(allExamples).toMatch(/补正|受理/);
-    expect(allExamples).toMatch(/酒精|饮酒|醉酒/);
-    expect(allExamples).toMatch(/未带证/);
-    expect(allExamples).toMatch(/无证驾驶/);
-    expect(allExamples).toMatch(/扣车|扣留/);
+    const allExamples = EXAMPLE_QUESTIONS.map((example) => example.question).join("\n");
     expect(allExamples).toMatch(/听证/);
+    expect(allExamples).toMatch(/几日|5日/);
+    expect(allExamples).toMatch(/公开/);
+    // 已实测验证的版本对比题放在首位，旧的“查封、扣押”示例题不得回归
+    expect(EXAMPLE_QUESTIONS[0].tag).toBe("版本对比");
+    expect(EXAMPLE_QUESTIONS[0].question).toContain("3日内提出听证");
+    expect(EXAMPLE_QUESTIONS[0].question).toContain("5日");
+    expect(EXAMPLE_QUESTIONS[0].focus).toMatch(/Wiki 串起现行五日、旧版三日及版本变化/);
+    expect(EXAMPLE_QUESTIONS[1].question).toMatch(/内容可以区分处理.*诉讼中又要提交什么证据/);
+    expect(EXAMPLE_QUESTIONS[1].focus).toMatch(/Wiki 覆盖可区分处理和诉讼举证/);
+    expect(allExamples).not.toMatch(/查封|扣押/);
+    // 每题都给出可核对的观察方向，并提示可切到对比模式
+    for (const example of EXAMPLE_QUESTIONS) {
+      expect(example.tag.length).toBeGreaterThan(0);
+      expect(example.focus.length).toBeGreaterThan(0);
+    }
+    expect(within(group).getByText("跨文件综合")).toBeInTheDocument();
+    expect(within(group).getByText("版本对比")).toBeInTheDocument();
+    expect(within(group).getByTestId("example-questions-hint")).toHaveTextContent(
+      /同一道题并排运行 Wiki 与向量基线/,
+    );
+    expect(within(group).getByTestId("example-questions-hint")).toHaveTextContent(
+      /最近一次本地复测差异.*结果会随活动索引与模型变化/,
+    );
 
     for (const [index, example] of EXAMPLE_QUESTIONS.entries()) {
       const button = buttons[index];
       expect(button).toHaveAttribute("type", "button");
       await user.click(button);
-      expect(textarea.value).toBe(example);
+      expect(textarea.value).toBe(example.question);
       // 不改变检索模式、岗位侧重等既有选择
       expect(modeSelect.value).toBe("vector_rag");
       expect(roleSelect.value).toBe("traffic_police");
@@ -600,11 +723,35 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(askQuestion).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();
-    expect(textarea.value).toBe(EXAMPLE_QUESTIONS[EXAMPLE_QUESTIONS.length - 1]);
+    expect(textarea.value).toBe(EXAMPLE_QUESTIONS[EXAMPLE_QUESTIONS.length - 1].question);
     fetchSpy.mockRestore();
   });
 
-  it("keeps example questions keyboard accessible without submitting the form", async () => {
+  it("点“对比提问”会填入示例题并把检索模式切到对比，不自动提交", async () => {
+    const askQuestion = vi.fn();
+    const client = makeMockClient({ askQuestion });
+    const user = userEvent.setup();
+    render(<App apiClient={client} />);
+
+    const textarea = screen.getByLabelText(/问题或虚拟案例情境/) as HTMLTextAreaElement;
+    const modeSelect = screen.getByLabelText(/检索模式/) as HTMLSelectElement;
+    expect(modeSelect.value).toBe("wiki_ssot");
+
+    const compareButtons = screen.getAllByTestId("example-compare-btn");
+    expect(compareButtons).toHaveLength(EXAMPLE_QUESTIONS.length);
+    await user.click(compareButtons[1]);
+
+    expect(textarea.value).toBe(EXAMPLE_QUESTIONS[1].question);
+    expect(modeSelect.value).toBe("compare");
+    expect(askQuestion).not.toHaveBeenCalled();
+
+    // 普通示例按钮仍只填入题目，不改变检索模式
+    await user.click(screen.getAllByTestId("example-question-btn")[0]);
+    expect(textarea.value).toBe(EXAMPLE_QUESTIONS[0].question);
+    expect(modeSelect.value).toBe("compare");
+  });
+
+  it("示例问题支持键盘操作且不提交表单", async () => {
     const askQuestion = vi.fn();
     const client = makeMockClient({ askQuestion });
     const fetchSpy = vi.spyOn(globalThis, "fetch");
@@ -612,18 +759,17 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     render(<App apiClient={client} />);
 
     const textarea = screen.getByLabelText(/问题或虚拟案例情境/) as HTMLTextAreaElement;
-    const group = screen.getByRole("group", { name: "试试这些问题" });
-    const buttons = within(group).getAllByRole("button");
+    const buttons = screen.getAllByTestId("example-question-btn");
 
     buttons[0].focus();
     expect(buttons[0]).toHaveFocus();
     await user.keyboard("{Enter}");
-    expect(textarea.value).toBe(EXAMPLE_QUESTIONS[0]);
+    expect(textarea.value).toBe(EXAMPLE_QUESTIONS[0].question);
 
     buttons[1].focus();
     expect(buttons[1]).toHaveFocus();
     await user.keyboard(" ");
-    expect(textarea.value).toBe(EXAMPLE_QUESTIONS[1]);
+    expect(textarea.value).toBe(EXAMPLE_QUESTIONS[1].question);
 
     await new Promise((resolve) => setTimeout(resolve, 25));
     expect(askQuestion).not.toHaveBeenCalled();
@@ -632,7 +778,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     fetchSpy.mockRestore();
   });
 
-  it("renders side-by-side Wiki-as-SSOT and Vector RAG Baseline panels in compare mode", async () => {
+  it("在 compare 模式下并排渲染 Wiki-as-SSOT 与向量 RAG 基线面板", async () => {
     const compareAnswer = normalizeAnswerResponse({
       question: "Compare deadlines",
       mode: "wiki",
@@ -676,14 +822,189 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     await waitFor(() => {
       expect(screen.getByText("Wiki 单一事实来源回答")).toBeInTheDocument();
       expect(screen.getByText("向量 RAG 基线回答")).toBeInTheDocument();
+      expect(screen.getByTestId("compare-overview")).toBeInTheDocument();
     });
-    expect(screen.getByText("Wiki 单一事实来源")).toBeInTheDocument();
-    expect(screen.getByText("向量 RAG 基线")).toBeInTheDocument();
-    expect(screen.getByText("证据不足")).toBeInTheDocument();
-    expect(screen.getByText("效力未经核实")).toBeInTheDocument();
+    expect(screen.getAllByText("Wiki 单一事实来源").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("向量 RAG 基线").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("证据不足").length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText("效力未经核实").length).toBeGreaterThanOrEqual(1);
   });
 
-  it("defaults import validity to unknown, resets after upload, and surfaces pending-index warnings", async () => {
+  it("对比总览并排展示结果状态、关键要点、依据来源、检索路径与差异要点", async () => {
+    const compareAnswer = normalizeAnswerResponse({
+      question:
+        "整理培训材料时翻出一张旧告知书，上面印着“3日内提出听证”；新样张改成了“5日”。现在该按哪版讲？",
+      mode: "wiki",
+      approach: "wiki_ssot",
+      status: "answered",
+      validity_notice: "current_effective",
+      answer:
+        "应按现行五日规定讲；旧三日规定属于已被取代的版本。应注明五日从行政机关告知后计算。",
+      claims: [
+        {
+          claim_id: "C1",
+          statement: "行政处罚听证应按现行《行政处罚法》第六十四条讲：当事人须在行政机关告知后五日内提出。",
+          confidence: "supported",
+          validity_status: "effective",
+          evidence: [
+            {
+              source_id: "src_bb7696e614c3",
+              regulation_name: "中华人民共和国行政处罚法",
+              provision_number: "第六十四条",
+              wiki_page: "sources/src_bb7696e614c3",
+              excerpt: "当事人要求听证的，应当在行政机关告知后五日内提出",
+              validity_status: "effective",
+            },
+          ],
+        },
+        {
+          claim_id: "C2",
+          statement: "旧《行政处罚法》第四十二条规定告知后三日内提出，证据标注该版本已被取代。",
+          confidence: "supported",
+          validity_status: "amended",
+          evidence: [
+            {
+              source_id: "src_78885e107bb3",
+              regulation_name: "中华人民共和国行政处罚法",
+              provision_number: "第四十二条",
+              wiki_page: "concepts/concep-f7869042d5",
+              excerpt: "当事人要求听证的，应当在行政机关告知后三日内提出",
+              validity_status: "amended",
+            },
+          ],
+        },
+      ],
+      retrieval_trace: {
+        strategy: "graph+hybrid",
+        channels_attempted: ["graph", "hybrid"],
+        wiki_pages_used: ["sources/src_bb7696e614c3", "concepts/concep-f7869042d5"],
+        chunk_count: 8,
+      },
+      baseline_comparison: {
+        question: "Compare hearing deadline",
+        mode: "vector_baseline",
+        status: "insufficient_evidence",
+        validity_notice: "insufficient_evidence",
+        answer: "从活动索引中检索到的证据不足；无法给出确定的法律结论。",
+        notices: [
+          {
+            kind: "unsupported_claim",
+            message: "部分模型断言未被有效的检索证据支撑（C2），已标记为不受支持。",
+          },
+          { kind: "insufficient_evidence", message: "模型报告检索到的证据不足以回答。" },
+        ],
+        claims: [
+          {
+            claim_id: "C1",
+            statement: "应讲授现行《行政许可法》第四十七条：申请人可在被告知听证权利之日起五日内申请听证。",
+            confidence: "supported",
+            validity_status: "effective",
+            evidence: [
+              {
+                source_id: "src_ce59b6f49a9e",
+                regulation_name: "中华人民共和国行政许可法",
+                provision_number: "第四十七条",
+                wiki_page: "sources/src_ce59b6f49a9e",
+                excerpt: "申请人、利害关系人在被告知听证权利之日起五日内提出听证申请的",
+                validity_status: "effective",
+              },
+            ],
+          },
+          {
+            claim_id: "C2",
+            statement: "所提供的旧条文记录为已修订，且摘录也规定五日；未提供旧版曾规定三日的证据。",
+            confidence: "insufficient_evidence",
+            evidence: [],
+          },
+          {
+            claim_id: "C3",
+            statement: "场景称申请公开整个行政执法案卷，且案卷同时含有执法材料和可能可公开部分。",
+            section: "key_facts",
+            confidence: "insufficient_evidence",
+            requires_verification: true,
+            evidence: [],
+          },
+        ],
+        retrieval_trace: {
+          strategy: "vector_baseline",
+          channels_attempted: ["vector_baseline"],
+          wiki_pages_used: ["sources/src_ce59b6f49a9e", "sources/src_2af4439512c5"],
+          chunk_count: 8,
+        },
+      },
+    });
+
+    const askQuestion = vi.fn().mockResolvedValue(compareAnswer);
+    const client = makeMockClient({ askQuestion });
+    const user = userEvent.setup();
+    render(<App apiClient={client} />);
+
+    await user.selectOptions(screen.getByLabelText(/检索模式/), "compare");
+    await user.type(screen.getByLabelText(/问题或虚拟案例情境/), "Compare hearing deadline");
+    await user.click(screen.getByRole("button", { name: /提交问题/ }));
+
+    const overview = await screen.findByTestId("compare-overview");
+    const wikiCol = within(overview).getByTestId("compare-col-wiki");
+    const baselineCol = within(overview).getByTestId("compare-col-baseline");
+    expect(within(wikiCol).getByText("Wiki 单一事实来源")).toBeInTheDocument();
+    expect(within(baselineCol).getByText("向量 RAG 基线")).toBeInTheDocument();
+
+    const wikiPoints = within(overview).getByTestId("compare-points-wiki");
+    expect(wikiPoints).toHaveTextContent("第六十四条");
+    expect(wikiPoints).toHaveTextContent("第四十二条");
+    const baselinePoints = within(overview).getByTestId("compare-points-baseline");
+    expect(baselinePoints).toHaveTextContent("未受支持");
+    expect(baselinePoints).toHaveTextContent("题设前提");
+    expect(baselinePoints).toHaveTextContent("场景称申请公开整个行政执法案卷");
+
+    const wikiCitations = within(overview).getByTestId("compare-citations-wiki");
+    expect(wikiCitations).toHaveTextContent("《中华人民共和国行政处罚法》第六十四条");
+    expect(wikiCitations).toHaveTextContent("《中华人民共和国行政处罚法》第四十二条");
+    const baselineCitations = within(overview).getByTestId("compare-citations-baseline");
+    expect(baselineCitations).toHaveTextContent("《中华人民共和国行政许可法》第四十七条");
+
+    const wikiRetrieval = within(overview).getByTestId("compare-retrieval-wiki");
+    expect(wikiRetrieval).toHaveTextContent("graph → hybrid");
+    expect(wikiRetrieval).toHaveTextContent("concepts/concep-f7869042d5");
+    const baselineRetrieval = within(overview).getByTestId("compare-retrieval-baseline");
+    expect(baselineRetrieval).toHaveTextContent("vector_baseline");
+    expect(baselineRetrieval).toHaveTextContent("sources/src_ce59b6f49a9e");
+    expect(baselineRetrieval).toHaveTextContent("题设前提 1");
+
+    const differences = within(overview).getByTestId("compare-differences");
+    const diffItems = within(differences).getAllByTestId("compare-diff-item");
+    expect(diffItems.length).toBeGreaterThanOrEqual(3);
+    expect(differences).toHaveTextContent("结果状态不同：Wiki 为「有证据支持」，向量基线为「证据不足」");
+    expect(differences).toHaveTextContent("引用法规不同");
+    expect(differences).toHaveTextContent("命中页面不同");
+    expect(differences).toHaveTextContent("concepts/concep-f7869042d5");
+  });
+
+  it("在回答底部列出命中的 Wiki 页面", () => {
+    const answer = normalizeAnswerResponse({
+      question: "许可听证要提前几天通知？",
+      mode: "wiki",
+      status: "answered",
+      answer: "应提前七日通知。",
+      claims: [],
+      retrieval_trace: {
+        channels_used: ["concept_pages", "graph", "hybrid"],
+        wiki_pages_used: [
+          "wiki/concepts/concep-a.md",
+          "wiki/procedures/procedur-b.md",
+        ],
+      },
+    });
+
+    render(<AnswerView answer={answer} />);
+
+    const wikiPages = screen.getByTestId("wiki-pages-used");
+    expect(wikiPages).toHaveTextContent("命中的 Wiki 页面");
+    expect(wikiPages).toHaveTextContent("wiki/concepts/concep-a.md");
+    expect(wikiPages).toHaveTextContent("wiki/procedures/procedur-b.md");
+  });
+
+  it("导入效力状态默认为未知，上传后重置，并展示待索引警告", async () => {
     const pendingJob: ImportJobRecord = {
       job_id: "imp-pending-1",
       source_id: "src_pending1",
@@ -726,10 +1047,10 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
       expect(screen.getByTestId("import-result")).toBeInTheDocument();
     });
 
-    // After upload succeeds, validity status resets to unknown (never stays "effective")
+    // 上传成功后，效力状态重置为未知（不会停留在 "effective"）
     expect(validitySelect.value).toBe("unknown");
 
-    // Pending-index import must render warning banner and preserve backend warnings
+    // 待索引导入必须渲染警告横幅并保留后端警告
     const resultBanner = screen.getByTestId("import-result");
     expect(resultBanner).toHaveClass("alert-warn");
     expect(resultBanner).toHaveTextContent("已导入 local-rule.txt（等待索引）：");
@@ -738,7 +1059,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     );
   });
 
-  it("renders historical version and repealed/zero-evidence claim badges accurately", () => {
+  it("准确渲染历史版本与已废止/无证据结论徽标", () => {
     const answer = normalizeAnswerResponse({
       question: "What was the rule on 2020-06-01?",
       mode: "wiki",
@@ -798,7 +1119,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(secondClaim.queryByText(/Validity:/i)).not.toBeInTheDocument();
   });
 
-  it("preserves upload warnings across manifest reload, warns on cold-loaded pending/in-progress jobs, and clears stale banner on error", async () => {
+  it("在清单重新加载后保留上传警告，对冷加载的待处理/进行中任务给出警告，并在出错时清除陈旧横幅", async () => {
     const uploadedPendingJob: ImportJobRecord = {
       job_id: "imp-20261218014316-2e5dcb",
       source_id: "src_50eca83b0352",
@@ -815,7 +1136,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
       can_retry: false,
     };
 
-    // Matches real GET /api/imports payload where persisted ImportJob omits ephemeral warnings
+    // 匹配真实 GET /api/imports 载荷：持久化的 ImportJob 会省略临时警告
     const coldManifestJobs: ImportJobRecord[] = [
       {
         job_id: "imp-20261218014316-2e5dcb",
@@ -861,7 +1182,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     await waitFor(() => {
       expect(screen.getByText("compiling-doc.docx")).toBeInTheDocument();
     });
-    // Cold-loaded in-progress job must surface an explicit warning in the manifest table
+    // 冷加载的进行中任务必须在清单表中显示明确警告
     expect(screen.getByText(/导入仍在进行中/)).toBeInTheDocument();
 
     const fileInput = screen.getByLabelText(/来源文档/);
@@ -875,14 +1196,14 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
       );
     });
 
-    // Reloading manifest via GET /api/imports (which omits warnings) must preserve session warning
+    // 通过 GET /api/imports 重新加载清单（会省略警告）时必须保留会话警告
     await user.click(screen.getByRole("button", { name: /重新加载清单/ }));
     await waitFor(() => {
       expect(listImports).toHaveBeenCalledTimes(2);
     });
     expect(screen.getAllByText(/pre-existing uncommitted edits touch generated paths/).length).toBeGreaterThanOrEqual(2);
 
-    // A subsequent upload that throws must clear the stale previous import-result banner
+    // 后续上传抛出异常时必须清除上一次陈旧的导入结果横幅
     const f2 = new File(["Article 2 text"], "reg2.txt", { type: "text/plain" });
     await user.upload(fileInput, f2);
     await user.click(screen.getByRole("button", { name: /导入文件/ }));
@@ -892,8 +1213,8 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.queryByTestId("import-result")).not.toBeInTheDocument();
   });
 
-  it("renders real api_adapter historical unknown_validity, historical error, and non-substantive evidence payloads without mislabeling", () => {
-    // 1. Real api_adapter payload: historical query with unknown_validity
+  it("渲染真实 api_adapter 的历史 unknown_validity、历史错误与非实质证据载荷，不误标状态", () => {
+    // 1. 真实 api_adapter 载荷：带 unknown_validity 的历史查询
     const histUnknown = normalizeAnswerResponse({
       question: "示例地方通知在2020-06-01是否有效？",
       mode: "wiki",
@@ -943,7 +1264,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.queryByText(/^现行有效/)).not.toBeInTheDocument();
     expect(screen.queryByText(/^有证据支持$/)).not.toBeInTheDocument();
 
-    // 2. Real api_adapter payload: non-substantive wiki-context evidence (confidence=insufficient_evidence)
+    // 2. 真实 api_adapter 载荷：非实质性的 Wiki 上下文证据（confidence=insufficient_evidence）
     const nonSubstantive = normalizeAnswerResponse({
       question: "审批时限是多少？",
       mode: "wiki",
@@ -991,7 +1312,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.queryByText(/效力：现行有效/)).not.toBeInTheDocument();
     expect(screen.getByText(/不能为该结论提供可追溯的一手来源支持/)).toBeInTheDocument();
 
-    // 3. Real api_adapter payload: historical query whose model call failed
+    // 3. 真实 api_adapter 载荷：模型调用失败的历史查询
     const histError = normalizeAnswerResponse({
       question: "示例申请期限是多久？",
       mode: "wiki",
@@ -1016,7 +1337,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByText("历史时点：2020-06-01")).toHaveClass("chip-danger");
     expect(screen.queryByText(/^现行有效/)).not.toBeInTheDocument();
 
-    // 4. Current query citing a repealed regulation must never show Current effective or Supported
+    // 4. 引用已废止法规的当前查询绝不能显示“现行有效”或“有证据支持”
     const currentRepealed = normalizeAnswerResponse({
       question: "现行规定期限是多少？",
       mode: "wiki",
@@ -1050,7 +1371,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.queryByText(/^有证据支持$/)).not.toBeInTheDocument();
   });
 
-  it("reconciles live active_index.source_ids membership for parsed/pending vs unindexed sources and prunes stale warnings after sync while preserving real warnings", async () => {
+  it("核对已解析/待索引来源与未入索引来源在实时 active_index.source_ids 中的成员关系，同步后清除陈旧警告并保留真实警告", async () => {
     const liveMemberJob: ImportJobRecord = {
       job_id: "imp-live-86",
       source_id: "src_live_001",
@@ -1160,21 +1481,21 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
       expect(screen.getByText("national-law-001.pdf")).toBeInTheDocument();
     });
 
-    // 1. Live active_index.source_ids member with parsed/pending displays indexed + chip-ok without warning
+    // 1. 属于实时 active_index.source_ids 且已解析/待索引的来源显示已索引 + chip-ok，且无警告
     const liveRow = screen.getByText("national-law-001.pdf").closest("tr")!;
     const liveCells = within(liveRow).getAllByRole("cell");
     expect(within(liveCells[1]).getByText("已解析")).toHaveClass("chip-ok");
     expect(within(liveCells[3]).getByText("已索引")).toHaveClass("chip-ok");
     expect(liveCells[4]).not.toHaveTextContent(/not yet indexed|unavailable/i);
 
-    // 2. Unindexed new source shows pending + chip-warn + explicit warning
+    // 2. 未入索引的新来源显示待处理 + chip-warn + 明确警告
     const unindexedRow = screen.getByText("fresh-notice.txt").closest("tr")!;
     const unindexedCells = within(unindexedRow).getAllByRole("cell");
     expect(within(unindexedCells[1]).getByText("已解析")).toHaveClass("chip-warn");
     expect(within(unindexedCells[3]).getByText("待处理")).toHaveClass("chip-warn");
     expect(unindexedCells[4]).toHaveTextContent(/尚未进入活动搜索索引/);
 
-    // 3. Stale job claiming indexed/succeeded but absent from active_index.source_ids shows pending (not succeeded)
+    // 3. 声称已索引/成功但不在 active_index.source_ids 中的陈旧任务显示待处理（而非成功）
     const evictedRow = screen.getByText("evicted-policy.md").closest("tr")!;
     const evictedCells = within(evictedRow).getAllByRole("cell");
     expect(within(evictedCells[1]).getByText("已索引")).toHaveClass("chip-warn");
@@ -1182,7 +1503,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(within(evictedCells[3]).queryByText("成功")).not.toBeInTheDocument();
     expect(evictedCells[4]).toHaveTextContent(/尚未进入活动搜索索引/);
 
-    // 4. Upload unindexed file with both stale indexing warning and real compiler warning
+    // 4. 上传未入索引文件，同时带有陈旧索引警告和真实编译器警告
     const fileInput = screen.getByLabelText(/来源文档/);
     await user.upload(fileInput, new File(["Article 1"], "shaanxi-rule.txt", { type: "text/plain" }));
     await user.click(screen.getByRole("button", { name: /导入文件/ }));
@@ -1193,7 +1514,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByTestId("import-warnings")).toHaveTextContent(/Auto-commit\/auto-sync skipped/i);
     expect(screen.getByTestId("import-warnings")).toHaveTextContent(/Kept stale generated page/i);
 
-    // 5. After manifest+status refresh when source enters active_index.source_ids, stale indexing warning is pruned while real warning persists
+    // 5. 来源进入 active_index.source_ids 后刷新清单与状态，陈旧索引警告被清除，真实警告保留
     await user.click(screen.getByRole("button", { name: /重新加载清单/ }));
     await waitFor(() => {
       expect(screen.getByTestId("import-result")).toHaveTextContent("已导入 shaanxi-rule.txt（含警告）：");
@@ -1211,7 +1532,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(syncedCells[4]).toHaveTextContent(/Kept stale generated page/i);
   });
 
-  it("renders unknown with warning (never succeeded) for historical succeeded jobs when backend status is offline", async () => {
+  it("后端状态离线时，历史 succeeded 任务渲染为未知并带警告（绝不显示成功）", async () => {
     const historicalSucceededJob: ImportJobRecord = {
       job_id: "imp-hist-ok",
       source_id: "src_hist_001",
@@ -1261,7 +1582,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(within(cells[3]).queryByText("成功")).not.toBeInTheDocument();
     expect(cells[4]).toHaveTextContent(/活动索引状态不可用，暂时无法确认/);
 
-    // Even when stale activeIndex.source_ids is passed directly while statusReachable=false, must still show unknown
+    // 即使直接传入陈旧的 activeIndex.source_ids 且 statusReachable=false，仍必须显示未知
     const { container } = render(
       <ImportPanel
         imports={[historicalSucceededJob]}
@@ -1287,7 +1608,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(directCells[4]).toHaveTextContent(/活动索引状态不可用/);
   });
 
-  it("renders unknown with warning (never pending or succeeded) when source_id is missing while active_index.source_ids is present", async () => {
+  it("active_index.source_ids 存在但缺少 source_id 时，渲染为未知并带警告（绝不显示待处理或成功）", async () => {
     const missingSourcePending: ImportJobRecord = {
       job_id: "imp-missing-sid-pending",
       source_id: null,
@@ -1348,7 +1669,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(within(succeededCells[3]).queryByText("成功")).not.toBeInTheDocument();
     expect(succeededCells[4]).toHaveTextContent(/缺少来源编号（source_id），暂时无法确认/);
 
-    // Upload result banner also reports unknown (not pending) when source_id is missing
+    // 缺少 source_id 时，上传结果横幅同样报告未知（而非待处理）
     const fileInput = screen.getByLabelText(/来源文档/);
     await user.upload(fileInput, new File(["Article 1"], "orphan-pending.txt", { type: "text/plain" }));
     await user.click(screen.getByRole("button", { name: /导入文件/ }));
@@ -1362,7 +1683,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByTestId("import-warnings")).toHaveTextContent(/缺少来源编号/);
   });
 
-  it("distinguishes parse/OCR failure and partial parsing in both manifest rows and upload banners even when source_id is in active_index.source_ids", async () => {
+  it("即使 source_id 已在 active_index.source_ids 中，也在清单行和上传横幅中区分解析/OCR 失败与部分解析", async () => {
     const failedJobInActive: ImportJobRecord = {
       job_id: "imp-hard-fail",
       source_id: "src_hard_fail",
@@ -1426,7 +1747,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
       />,
     );
 
-    // 1. Hard failed job never gets promoted to indexed even if source_id appears in active_index.source_ids
+    // 1. 即使 source_id 出现在 active_index.source_ids 中，硬失败任务也绝不会被提升为已索引
     const hardFailRow = screen.getByText("corrupt-scan.pdf").closest("tr")!;
     const hardFailCells = within(hardFailRow).getAllByRole("cell");
     expect(within(hardFailCells[1]).getByText("失败")).toHaveClass("chip-danger");
@@ -1434,14 +1755,14 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(hardFailCells[4]).toHaveTextContent("OCR engine crashed");
     expect(within(hardFailCells[5]).getByRole("button", { name: "重试" })).toBeInTheDocument();
 
-    // 2. Non-failed overall status with parse_status=failed shows chip-danger and parse/OCR failure warning
+    // 2. 总体状态未失败但 parse_status=failed 时显示 chip-danger 和解析/OCR 失败警告
     const parseFailRow = screen.getByText("broken-ocr.pdf").closest("tr")!;
     const parseFailCells = within(parseFailRow).getAllByRole("cell");
     expect(within(parseFailCells[1]).getByText("已解析")).toHaveClass("chip-danger");
     expect(within(parseFailCells[3]).getByText("已索引")).toHaveClass("chip-danger");
     expect(parseFailCells[4]).toHaveTextContent(/解析或 OCR 失败/);
 
-    // 3. Partial parse in active_index.source_ids stays warning (never chip-ok), strips stale indexing warning, surfaces partial warning
+    // 3. 位于 active_index.source_ids 的部分解析保持警告（绝不 chip-ok），去除陈旧索引警告并展示部分解析警告
     const partialRow = screen.getByText("partial-scan.pdf").closest("tr")!;
     const partialCells = within(partialRow).getAllByRole("cell");
     expect(within(partialCells[1]).getByText("已解析")).toHaveClass("chip-warn");
@@ -1449,7 +1770,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(partialCells[4]).toHaveTextContent(/仅完成部分解析/);
     expect(partialCells[4]).not.toHaveTextContent(/auto_compile disabled/i);
 
-    // 4. Upload banners reflect partial parse (alert-warn) and parse/OCR failure (alert-error)
+    // 4. 上传横幅反映部分解析（alert-warn）和解析/OCR 失败（alert-error）
     const fileInput = screen.getByLabelText(/来源文档/);
     await user.upload(fileInput, new File(["%PDF"], "partial-scan.pdf", { type: "application/pdf" }));
     await user.click(screen.getByRole("button", { name: /导入文件/ }));
@@ -1473,7 +1794,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByTestId("import-warnings")).toHaveTextContent(/解析或 OCR 失败/);
   });
 
-  it("renders unknown with metadata-unavailable warning when no active index metadata is present", async () => {
+  it("没有活动索引元数据时渲染未知并给出元数据不可用警告", async () => {
     const previousSuccessJob: ImportJobRecord = {
       job_id: "imp-no-meta-ok",
       source_id: "src_no_meta_1",
@@ -1531,7 +1852,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(within(pendCells[3]).queryByText("待处理")).not.toBeInTheDocument();
     expect(pendCells[4]).toHaveTextContent(/活动索引元数据不可用，暂时无法确认/);
 
-    // Upload banner with empty activeIndex also displays unknown (never ok/succeeded)
+    // activeIndex 为空时，上传横幅也显示未知（绝不为 ok/succeeded）
     const fileInput = screen.getByLabelText(/来源文档/);
     await user.upload(fileInput, new File(["%PDF"], "prior-success.pdf", { type: "application/pdf" }));
     await user.click(screen.getByRole("button", { name: /导入文件/ }));
@@ -1546,7 +1867,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
       /活动索引元数据不可用/,
     );
 
-    // Same behavior when activeIndex is null
+    // activeIndex 为 null 时行为相同
     rerender(
       <ImportPanel
         imports={[previousSuccessJob]}
@@ -1565,7 +1886,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(nullMetaCells[4]).toHaveTextContent(/活动索引元数据不可用/);
   });
 
-  it("shows a visible 知识 Wiki navigation entry, keeps ask/import tabs and status bar intact, and renders wiki content in Chinese", async () => {
+  it("显示可见的“知识 Wiki”导航入口，保持问答/导入页签与状态栏完整，并以中文渲染 Wiki 内容", async () => {
     const wikiPages = {
       items: [
         {
@@ -1615,7 +1936,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByText("f3ffb4d999")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /索引就绪/ })).toBeInTheDocument();
     expect(screen.getByRole("banner")).toHaveTextContent("本体驱动知识 Wiki");
-    expect(screen.getByRole("banner")).toHaveTextContent("Ontology-Backed Knowledge Wiki");
+    expect(screen.getByRole("banner")).toHaveTextContent("本体驱动的知识库");
     expect(screen.getByRole("banner")).toHaveTextContent("索引");
     expect(screen.getByRole("heading", { name: "向知识 Wiki 提问" })).toBeInTheDocument();
 
@@ -1675,20 +1996,44 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByRole("button", { name: /索引就绪/ })).toBeInTheDocument();
   });
 
-  it("presents the Ontology-Backed Knowledge Wiki brand without value-panel placeholder copy", async () => {
+  it("提供“场景本体”导航入口并展示场景驱动本体生成与审核界面", async () => {
+    const client = makeMockClient();
+    const user = userEvent.setup();
+    render(<App apiClient={client} />);
+
+    const nav = screen.getByRole("navigation", { name: "工作区视图" });
+    const ontologyTab = within(nav).getByRole("button", { name: "场景本体" });
+    expect(ontologyTab).toBeVisible();
+    await user.click(ontologyTab);
+    expect(ontologyTab).toHaveAttribute("aria-pressed", "true");
+    expect(
+      screen.getByRole("heading", { name: "场景驱动本体生成" }),
+    ).toBeInTheDocument();
+    expect(await screen.findByTestId("ontology-no-active")).toHaveTextContent(
+      "尚无已批准的场景本体生效",
+    );
+    expect(screen.getByTestId("ontology-generate")).toBeInTheDocument();
+  });
+
+  it("展示本体驱动知识 Wiki 品牌与简洁优势说明", async () => {
     const client = makeMockClient();
     const user = userEvent.setup();
     render(<App apiClient={client} />);
 
     const banner = screen.getByRole("banner");
     expect(banner).toHaveTextContent("本体驱动知识 Wiki");
-    expect(banner).toHaveTextContent("Ontology-Backed Knowledge Wiki");
+    expect(banner).toHaveTextContent("本体驱动的知识库");
     expect(banner).not.toHaveTextContent("法律知识库");
     expect(banner).not.toHaveTextContent("本地概念验证");
     expect(banner).not.toHaveTextContent("Git Markdown 单一事实来源");
     expect(banner).not.toHaveTextContent("结论级法律与办事证据");
     expect(banner).not.toHaveTextContent("人读人改");
     expect(banner).not.toHaveTextContent("像改 Word");
+
+    expect(screen.getByTestId("product-value-strip")).toHaveTextContent("本体建模");
+    expect(screen.getByTestId("product-value-strip")).toHaveTextContent("知识治理");
+    expect(screen.getByTestId("product-value-strip")).toHaveTextContent("证据检索");
+    expect(screen.getByTestId("product-value-strip")).toHaveTextContent("效果对比");
 
     // 问答首页直接展示真实问答入口，不再渲染价值说明卡
     expect(screen.getByRole("heading", { name: "向知识 Wiki 提问" })).toBeInTheDocument();
@@ -1710,7 +2055,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     expect(screen.getByTestId("wiki-list-meta")).toHaveTextContent("共 0 页");
   });
 
-  it("uses Chinese user-facing copy across the ask, import, sync and status surfaces", async () => {
+  it("问答、导入、同步与状态界面均使用中文用户文案", async () => {
     const client = makeMockClient({
       listImports: vi.fn().mockResolvedValue([
         {
@@ -1827,7 +2172,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("edits a wiki page from the App wiki tab, saves and syncs it, and refreshes active index status", async () => {
+  it("在 App 的 Wiki 页签编辑 Wiki 页面，保存并同步，然后刷新活动索引状态", async () => {
     const makeStatus = (indexVersion: string, wikiRevision: string): SystemStatus => ({
       service_status: "ok",
       reachable: true,
@@ -1968,7 +2313,7 @@ describe("Ontology-Backed Knowledge Wiki UI", () => {
     await waitFor(() => {
       expect(screen.getByTestId("wiki-body")).toHaveTextContent("修改后的正文");
     });
-    expect(screen.getByTestId("wiki-edit-status")).toHaveTextContent("已将已合并的主分支修订发布到活动索引。");
+    expect(screen.getByTestId("wiki-edit-status")).toHaveTextContent("已将主分支修订发布到活动索引。");
     expect(screen.getByTestId("wiki-edit-status")).toHaveTextContent(
       `活动索引 Wiki 修订：${newRevision}`,
     );

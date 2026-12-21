@@ -1,8 +1,7 @@
-"""Stable identifier helpers.
+"""稳定标识符辅助函数。
 
-Repeat imports and recompiles must produce the same identifiers for identical
-inputs.  All IDs are deterministic functions of normalized content or stable
-metadata; no random UUIDs are used for persisted entities.
+重复导入与重新编译时，相同输入必须产生相同的标识符。所有 ID 都是规范化内容或
+稳定元数据的确定性函数；持久化实体不使用随机 UUID。
 """
 
 from __future__ import annotations
@@ -38,16 +37,16 @@ def normalize_whitespace(text: str) -> str:
 
 
 def normalize_key(text: str) -> str:
-    """Normalize a title/number for stable key generation (case/width folded)."""
+    """规范化标题/编号以生成稳定键（大小写/全半角折叠）。"""
     normalized = unicodedata.normalize("NFKC", text or "")
     return normalize_whitespace(normalized).lower()
 
 
 def normalize_text(text: str) -> str:
-    """Normalize line endings and whitespace without changing wording.
+    """在不改变措辞的前提下规范化换行符与空白。
 
-    Full-width punctuation is preserved; only CRLF/CR and excessive blank lines
-    are normalized so original legal text is not silently rewritten.
+    保留全角标点；仅规范化 CRLF/CR 与过量的空行，
+    从而避免静默改写原始法律文本。
     """
     if not text:
         return ""
@@ -85,7 +84,7 @@ def slugify(text: str, *, fallback_prefix: str = "item", max_length: int = 48) -
     slug = _SLUG_RE.sub("-", ascii_text).strip("-")
     if slug:
         return slug[:max_length].strip("-") or f"{fallback_prefix}-{sha256_text(text)[:8]}"
-    # Non-ASCII titles (e.g. Chinese concepts): deterministic hash suffix.
+    # 非 ASCII 标题（如中文概念）：使用确定性哈希后缀。
     return f"{fallback_prefix}-{sha256_text(normalize_key(text))[:10]}"
 
 
@@ -167,7 +166,7 @@ def normalize_provision_number(number: str | None) -> str:
         return ""
     text = unicodedata.normalize("NFKC", str(number)).strip().lower()
     text = re.sub(r"[\s\u3000]+", "", text)
-    # Normalize common English abbreviations / punctuation.
+    # 规范化常见英文缩写与标点。
     text = text.replace("article", "article").replace(".", "")
     return text
 

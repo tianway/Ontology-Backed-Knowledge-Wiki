@@ -1,13 +1,12 @@
-"""Environment-driven configuration for the local-first POC backend.
+"""本地优先 POC 后端的环境驱动配置。
 
-All credentials and service endpoints come from the environment (or a local
-``.env`` file).  Nothing is hard-coded and secrets are never logged.  Missing
-configuration for an explicitly requested operation raises
-:class:`backend.errors.ConfigurationError` with an actionable message.
+所有凭据和服务端点均来自环境（或本地 ``.env`` 文件）。没有任何硬编码，密钥
+从不被记录。显式请求的操作缺少配置时，会抛出带有可操作提示的
+:class:`backend.errors.ConfigurationError`。
 
-Environment variables use the ``OKW_`` prefix; LLM/embedding variables also
-fall back to the QA package's ``QA_LLM_*`` / ``QA_EMBED_*`` and common
-``OPENAI_*`` / ``EMBEDDING_*`` names so both layers can share one setup.
+环境变量使用 ``OKW_`` 前缀；LLM/嵌入相关变量也会回退到 QA 包的
+``QA_LLM_*`` / ``QA_EMBED_*`` 以及常见的 ``OPENAI_*`` / ``EMBEDDING_*`` 名称，
+以便两层共用同一套配置。
 """
 
 from __future__ import annotations
@@ -32,7 +31,7 @@ SILICONFLOW_DEFAULT_BASE_URL = "https://api.siliconflow.cn/v1"
 
 
 def normalize_embedding_provider(value: Any) -> str:
-    """Normalize embedding provider aliases to a canonical label."""
+    """将嵌入供应商别名规范化为规范标签。"""
     text = str(value or "local_hash").strip().lower()
     if text in {"local_hash", "local-hash", "hash", "local"}:
         return "local_hash"
@@ -95,7 +94,7 @@ def _clean_model_name(value: Any) -> Any:
 
 
 class Settings(BaseSettings):
-    """Backend settings loaded from ``OKW_*`` environment variables."""
+    """从 ``OKW_*`` 环境变量加载的后端设置。"""
 
     model_config = SettingsConfigDict(
         env_prefix="OKW_",
@@ -103,19 +102,18 @@ class Settings(BaseSettings):
         env_file_encoding="utf-8",
         extra="ignore",
         populate_by_name=True,
-        # Treat an empty ``OKW_*`` value as absent so AliasChoices can fall
-        # back to a populated ``QA_*`` / ``OPENAI_*`` variable instead of
-        # letting the blank first alias win.
+        # 将空的 ``OKW_*`` 值视为缺失，以便 AliasChoices 回退到已填充的
+        # ``QA_*`` / ``OPENAI_*`` 变量，而不是让空的首个别名生效。
         env_ignore_empty=True,
     )
 
-    # --- workspace layout -------------------------------------------------
+    # --- 工作区布局 -------------------------------------------------------
     repo_root: Path = Field(default_factory=Path.cwd)
     data_dir: Path = Field(default=Path("data"))
     catalog_file: Path | None = Field(default=None)
     allowlist_file: Path | None = Field(default=None)
 
-    # --- git / sync -------------------------------------------------------
+    # --- git / 同步 -------------------------------------------------------
     git_main_branch: str = Field(
         default="",
         validation_alias=AliasChoices("OKW_GIT_MAIN_BRANCH", "OKW_MAIN_BRANCH"),
@@ -124,7 +122,7 @@ class Settings(BaseSettings):
     auto_sync: bool = True
     allow_unmerged: bool = False
 
-    # --- LLM (discovery / optional normalization) ------------------------
+    # --- LLM（发现 / 可选规范化） -----------------------------------------
     llm_provider: str = Field(
         default="openai_compatible",
         validation_alias=AliasChoices("OKW_LLM_PROVIDER", "QA_LLM_PROVIDER", "LLM_PROVIDER"),
@@ -160,8 +158,18 @@ class Settings(BaseSettings):
         default=2048,
         validation_alias=AliasChoices("OKW_LLM_MAX_TOKENS", "QA_LLM_MAX_TOKENS", "LLM_MAX_TOKENS"),
     )
+    llm_reasoning_effort: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices(
+            "OKW_LLM_REASONING_EFFORT",
+            "QA_LLM_REASONING_EFFORT",
+            "LLM_REASONING_EFFORT",
+            "OKW_LLM_EFFORT",
+            "QA_LLM_EFFORT",
+        ),
+    )
 
-    # --- embeddings -------------------------------------------------------
+    # --- 嵌入 -------------------------------------------------------------
     embedding_provider: str = Field(
         default="local_hash",
         validation_alias=AliasChoices(
@@ -210,7 +218,7 @@ class Settings(BaseSettings):
     )
     embedding_batch_size: int = Field(default=64, ge=1)
 
-    # --- optional retrieval rerank (SiliconFlow /rerank; disabled by default) --
+    # --- 可选检索重排（SiliconFlow /rerank；默认禁用） --------------------
     rerank_enabled: bool = Field(
         default=False,
         validation_alias=AliasChoices("OKW_RERANK_ENABLED", "QA_RERANK_ENABLED", "RERANK_ENABLED"),
@@ -255,21 +263,21 @@ class Settings(BaseSettings):
         ),
     )
 
-    # --- HTTP downloader --------------------------------------------------
+    # --- HTTP 下载器 ------------------------------------------------------
     http_timeout_seconds: float = 30.0
     http_max_bytes: int = 50 * 1024 * 1024
     http_max_redirects: int = 5
     http_user_agent: str = "OntologyWikiPOC/0.1 (local-first research POC)"
     max_upload_bytes: int = 50 * 1024 * 1024
 
-    # --- parsing / chunking ----------------------------------------------
+    # --- 解析 / 分块 ------------------------------------------------------
     chunk_size: int = 900
     chunk_overlap: int = 100
     ocr_enabled: bool = True
     ocr_dpi: int = 200
     ocr_min_text_chars: int = 20
 
-    # --- local server -----------------------------------------------------
+    # --- 本地服务 ---------------------------------------------------------
     host: str = "127.0.0.1"
     port: int = 8000
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
@@ -277,9 +285,9 @@ class Settings(BaseSettings):
     log_json: bool = True
     log_file: Path | None = None
 
-    # --- optional single-user local development role ----------------------
-    # Only used when the host has not injected an authenticated request.user.
-    # Never read from client request bodies, options or headers.
+    # --- 可选单用户本地开发岗位 -------------------------------------------
+    # 仅在宿主未注入已认证的 request.user 时使用。
+    # 绝不从客户端请求体、选项或请求头中读取。
     user_role: str | None = Field(
         default=None,
         validation_alias=AliasChoices("OKW_USER_ROLE"),
@@ -335,7 +343,7 @@ class Settings(BaseSettings):
                 data["repo_root"] = Path(data["repo_root"]).expanduser()
         return data
 
-    # --- derived paths ----------------------------------------------------
+    # --- 派生路径 ---------------------------------------------------------
     @property
     def data_path(self) -> Path:
         path = Path(self.data_dir).expanduser()
@@ -350,6 +358,10 @@ class Settings(BaseSettings):
     @property
     def sources_path(self) -> Path:
         return self.data_path / "sources"
+
+    @property
+    def ontologies_path(self) -> Path:
+        return self.data_path / "ontologies"
 
     @property
     def indexes_path(self) -> Path:
@@ -398,7 +410,7 @@ class Settings(BaseSettings):
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
 
-    # --- secrets accessors -------------------------------------------------
+    # --- 密钥访问器 -------------------------------------------------------
     @property
     def llm_api_key_value(self) -> str | None:
         return _clean_secret(self.llm_api_key)
@@ -409,7 +421,7 @@ class Settings(BaseSettings):
 
     @property
     def rerank_api_key_value(self) -> str | None:
-        """Explicit rerank key; callers may fall back to the embedding key."""
+        """显式的重排密钥；调用方可以回退到嵌入密钥。"""
         return _clean_secret(self.rerank_api_key)
 
     @property
@@ -426,29 +438,29 @@ class Settings(BaseSettings):
             return base
         return default_rerank_base_url(self.rerank_provider)
 
-    # --- validation --------------------------------------------------------
-    def validate_llm(self, *, purpose: str = "LLM call") -> None:
+    # --- 校验 --------------------------------------------------------------
+    def validate_llm(self, *, purpose: str = "LLM 调用") -> None:
         if self.llm_provider != "openai_compatible":
             raise ConfigurationError(
-                f"Unsupported LLM provider {self.llm_provider!r} for {purpose}; "
-                "configure an OpenAI-compatible endpoint (OKW_LLM_PROVIDER=openai_compatible).",
+                f"不支持的 LLM 供应商 {self.llm_provider!r}（用于 {purpose}）；"
+                "请配置兼容 OpenAI 的端点（OKW_LLM_PROVIDER=openai_compatible）。",
                 stage="config",
             )
         missing: list[str] = []
         if not self.llm_base_url:
-            missing.append("OKW_LLM_BASE_URL (or QA_LLM_BASE_URL / OPENAI_BASE_URL)")
+            missing.append("OKW_LLM_BASE_URL（或 QA_LLM_BASE_URL / OPENAI_BASE_URL）")
         if not self.llm_model:
-            missing.append("OKW_LLM_MODEL (or QA_LLM_MODEL / OPENAI_MODEL)")
+            missing.append("OKW_LLM_MODEL（或 QA_LLM_MODEL / OPENAI_MODEL）")
         if missing:
             raise ConfigurationError(
-                f"Missing required configuration for {purpose}: {'; '.join(missing)}. "
-                "Set these environment variables in .env or the shell; see .env.example.",
+                f"缺少 {purpose} 所需的配置：{'; '.join(missing)}。"
+                "请在 .env 或 shell 中设置这些环境变量；参见 .env.example。",
                 stage="config",
             )
         if not self.llm_api_key_value and self.llm_base_url and not _is_local_url(self.llm_base_url):
             raise ConfigurationError(
-                f"Missing required credential for {purpose}: OKW_LLM_API_KEY "
-                "(or QA_LLM_API_KEY / OPENAI_API_KEY). Never commit secrets.",
+                f"缺少 {purpose} 所需的凭据：OKW_LLM_API_KEY"
+                "（或 QA_LLM_API_KEY / OPENAI_API_KEY）。切勿提交密钥。",
                 stage="config",
             )
 
@@ -458,26 +470,26 @@ class Settings(BaseSettings):
             return
         if provider not in {"openai_compatible", "siliconflow"}:
             raise ConfigurationError(
-                f"Unsupported embedding provider {self.embedding_provider!r}; use "
-                "'local_hash' (offline fallback), 'openai_compatible' or 'siliconflow'.",
+                f"不支持的嵌入供应商 {self.embedding_provider!r}；请使用 "
+                "'local_hash'（离线回退）、'openai_compatible' 或 'siliconflow'。",
                 stage="config",
             )
         base_url = self.effective_embedding_base_url
         missing: list[str] = []
         if not base_url:
-            missing.append("OKW_EMBEDDING_BASE_URL (or QA_EMBED_BASE_URL / EMBEDDING_BASE_URL)")
+            missing.append("OKW_EMBEDDING_BASE_URL（或 QA_EMBED_BASE_URL / EMBEDDING_BASE_URL）")
         if not self.embedding_model:
-            missing.append("OKW_EMBEDDING_MODEL (or QA_EMBED_MODEL / EMBEDDING_MODEL)")
+            missing.append("OKW_EMBEDDING_MODEL（或 QA_EMBED_MODEL / EMBEDDING_MODEL）")
         if missing:
             raise ConfigurationError(
-                f"Missing required embedding configuration: {'; '.join(missing)}. "
-                "Set these environment variables or use OKW_EMBEDDING_PROVIDER=local_hash.",
+                f"缺少嵌入所需的配置：{'; '.join(missing)}。"
+                "请设置这些环境变量，或使用 OKW_EMBEDDING_PROVIDER=local_hash。",
                 stage="config",
             )
         if not self.embedding_api_key_value and base_url and not _is_local_url(base_url):
             raise ConfigurationError(
-                "Missing required embedding credential: OKW_EMBEDDING_API_KEY "
-                "(or QA_EMBED_API_KEY / EMBEDDING_API_KEY). Never commit secrets.",
+                "缺少嵌入所需的凭据：OKW_EMBEDDING_API_KEY"
+                "（或 QA_EMBED_API_KEY / EMBEDDING_API_KEY）。切勿提交密钥。",
                 stage="config",
             )
 
@@ -487,7 +499,7 @@ class Settings(BaseSettings):
         provider = normalize_rerank_provider(self.rerank_provider)
         if provider != "siliconflow":
             raise ConfigurationError(
-                f"Unsupported rerank provider {self.rerank_provider!r}; use 'siliconflow'.",
+                f"不支持的重排供应商 {self.rerank_provider!r}；请使用 'siliconflow'。",
                 stage="config",
             )
         base_url = self.effective_rerank_base_url
@@ -495,29 +507,29 @@ class Settings(BaseSettings):
         if not base_url:
             missing.append("OKW_RERANK_BASE_URL")
         if not self.rerank_model:
-            missing.append("OKW_RERANK_MODEL (or QA_RERANK_MODEL)")
+            missing.append("OKW_RERANK_MODEL（或 QA_RERANK_MODEL）")
         if self.rerank_top_n is not None and int(self.rerank_top_n) <= 0:
-            missing.append("OKW_RERANK_TOP_N must be a positive integer")
+            missing.append("OKW_RERANK_TOP_N 必须为正整数")
         if float(self.rerank_timeout) <= 0:
-            missing.append("OKW_RERANK_TIMEOUT must be a positive number")
+            missing.append("OKW_RERANK_TIMEOUT 必须为正数")
         if missing:
             raise ConfigurationError(
-                f"Missing required rerank configuration: {'; '.join(missing)}. "
-                "Set these environment variables or disable OKW_RERANK_ENABLED.",
+                f"缺少重排所需的配置：{'; '.join(missing)}。"
+                "请设置这些环境变量，或禁用 OKW_RERANK_ENABLED。",
                 stage="config",
             )
         if not (self.rerank_api_key_value or self.embedding_api_key_value) and base_url and not _is_local_url(
             base_url
         ):
             raise ConfigurationError(
-                "Missing required rerank credential: OKW_RERANK_API_KEY "
-                "(or OKW_EMBEDDING_API_KEY / QA_RERANK_API_KEY). Never commit secrets.",
+                "缺少重排所需的凭据：OKW_RERANK_API_KEY"
+                "（或 OKW_EMBEDDING_API_KEY / QA_RERANK_API_KEY）。切勿提交密钥。",
                 stage="config",
             )
         if str(self.rerank_failure_mode or "").strip().lower() != "fail_closed":
             raise ConfigurationError(
-                "Unsupported rerank failure mode "
-                f"{self.rerank_failure_mode!r}; only 'fail_closed' is supported.",
+                "不支持的重排失败模式 "
+                f"{self.rerank_failure_mode!r}；仅支持 'fail_closed'。",
                 stage="config",
             )
 
@@ -528,6 +540,7 @@ class Settings(BaseSettings):
             "model": self.llm_model,
             "temperature": self.llm_temperature,
             "max_tokens": self.llm_max_tokens,
+            "reasoning_effort": self.llm_reasoning_effort,
             "configured": bool(self.llm_base_url and self.llm_model),
         }
 
@@ -540,8 +553,8 @@ class Settings(BaseSettings):
                 "dimension": self.embedding_dim,
                 "offline_fallback": True,
                 "note": (
-                    "Deterministic offline hashing embedder used for local POC/tests. "
-                    "Configure OKW_EMBEDDING_PROVIDER=openai_compatible for real embeddings."
+                    "用于本地 POC/测试的确定性离线哈希嵌入器。"
+                    "如需真实嵌入，请配置 OKW_EMBEDDING_PROVIDER=openai_compatible。"
                 ),
             }
         return {
@@ -553,7 +566,7 @@ class Settings(BaseSettings):
         }
 
     def rerank_info(self) -> dict[str, Any]:
-        """Non-secret description of rerank configuration for diagnostics."""
+        """用于诊断的重排配置非密钥描述。"""
         return {
             "enabled": bool(self.rerank_enabled),
             "provider": normalize_rerank_provider(self.rerank_provider),
@@ -571,20 +584,20 @@ class Settings(BaseSettings):
         provider = (self.embedding_provider or "local_hash").strip().lower()
         if provider in {"local_hash", "local-hash", "hash", "local"}:
             warnings.append(
-                "Embedding provider is the offline deterministic local_hash fallback; "
-                "configure OKW_EMBEDDING_PROVIDER=openai_compatible for production retrieval quality."
+                "嵌入供应商为离线确定性 local_hash 回退方案；"
+                "如需生产级检索质量，请配置 OKW_EMBEDDING_PROVIDER=openai_compatible。"
             )
         if not (self.llm_base_url and self.llm_model):
             warnings.append(
-                "LLM endpoint is not configured (OKW_LLM_BASE_URL / OKW_LLM_MODEL); "
-                "question answering and LLM discovery will return a configuration error."
+                "LLM 端点未配置（OKW_LLM_BASE_URL / OKW_LLM_MODEL）；"
+                "问答与 LLM 发现将返回配置错误。"
             )
         if not self.active_pointer_path.exists():
-            warnings.append("No active index has been published yet; run 'sync' or 'rebuild'.")
+            warnings.append("尚未发布活动索引；请运行 'sync' 或 'rebuild'。")
         if self.user_role:
             warnings.append(
-                "OKW_USER_ROLE is set: single-user local development fallback role "
-                f"{self.user_role!r} is used when no authenticated request.user is present."
+                "已设置 OKW_USER_ROLE：当不存在已认证的 request.user 时，"
+                f"将使用单用户本地开发回退岗位 {self.user_role!r}。"
             )
         return warnings
 

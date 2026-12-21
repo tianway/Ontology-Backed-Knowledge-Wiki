@@ -1,24 +1,22 @@
-"""Rebuildable graph (LadybugDB) and vector (LanceDB) projections from the Wiki.
+"""从 Wiki 重建图（LadybugDB）与向量（LanceDB）投影。
 
-The Wiki Markdown (plus raw source chunks) is the source of truth.  Both
-projections are derived data:
+Wiki Markdown（加上原始来源分块）是事实来源。两种投影都是派生数据：
 
-* the graph projection contains only ontology entity types (``ENTITY_TYPES``)
-  and ontology-allowed relations (``RELATION_SPECS``); every record is owned by
-  a Wiki ``page_id`` so page-scoped deletion/replacement is exact;
-* the vector projection embeds compiled Wiki pages/chunks and raw source chunks
-  with the configured embedder (``local_hash`` deterministic fallback or an
-  OpenAI-compatible embedding endpoint);
-* a full rebuild produces a fresh index directory; an incremental update diffs
-  page records and source chunks and replaces only the stale records.
+* 图投影只包含本体实体类型（``ENTITY_TYPES``）和本体允许的关系
+  （``RELATION_SPECS``）；每条记录都归属于某个 Wiki ``page_id``，
+  因此按页面删除/替换是精确的；
+* 向量投影使用配置的嵌入器（``local_hash`` 确定性回退或
+  OpenAI 兼容的嵌入端点）嵌入编译后的 Wiki 页面/分块和原始来源分块；
+* 全量重建会生成全新的索引目录；增量更新对比页面记录和来源分块，
+  只替换已过期的记录。
 
-Index directory layout (``data/indexes/versions/<index_version>/``)::
+索引目录布局（``data/indexes/versions/<index_version>/``）::
 
-    graph.lbug        LadybugDB database
-    vectors/          LanceDB directory (wiki_pages, wiki_chunks, source_chunks)
-    pages.json        snapshot of compiled Wiki page records
-    sources.json      snapshot of source metadata + extracted text
-    meta.json         index metadata / revision tracking
+    graph.lbug        LadybugDB 数据库
+    vectors/          LanceDB 目录（wiki_pages, wiki_chunks, source_chunks）
+    pages.json        编译后的 Wiki 页面记录快照
+    sources.json      来源元数据 + 提取文本快照
+    meta.json         索引元数据 / 修订版本跟踪
 """
 
 from __future__ import annotations
@@ -61,7 +59,13 @@ from .ontology import (
     normalize_validity_status,
 )
 from .vector_store import VectorStore
-from .wiki import _cached_source_index, _canonical_provision_number, load_wiki_pages
+from .wiki import (
+    _cached_source_index,
+    _canonical_provision_number,
+    has_substantive_authored_text,
+    load_wiki_pages,
+    split_generated_spans,
+)
 
 _COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
 
@@ -97,7 +101,7 @@ def make_index_version(wiki_revision: str | None = None) -> str:
 
 
 def _canonical_page_id(value: Any) -> str:
-    """Normalize a Wiki page id/path to the snapshot form (no ``.md``)."""
+    """将 Wiki 页面 id/路径规范化为快照形式（不含 ``.md``）。"""
     text = str(value or "").strip().replace("\\", "/")
     while text.startswith("./"):
         text = text[2:]
@@ -123,8 +127,8 @@ def _replace_retry(src: Path, dst: Path, *, attempts: int = 100) -> None:
 
 
 def _publish_staging(stage: Path, target: Path) -> None:
-    """Swap a fully built staging directory into ``target`` atomically enough
-    that a failed build never replaces the previous complete index."""
+    """将完整构建好的暂存目录替换进 ``target``，其原子程度足以
+    保证失败的构建绝不会替换先前的完整索引。"""
     if not target.exists():
         _replace_retry(stage, target)
         return
@@ -143,7 +147,7 @@ def _publish_staging(stage: Path, target: Path) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Corpus loading
+# 语料加载
 # ---------------------------------------------------------------------------
 
 
@@ -167,7 +171,7 @@ def _load_json(path: Path, default: Any) -> Any:
 
 def _snapshot_failure(sid: str, message: str) -> ProjectionFailure:
     return ProjectionFailure(
-        f"Source snapshot for {sid!r} failed integrity validation: {message}",
+        f"来源 {sid!r} 的快照未通过完整性校验：{message}",
         stage="projection",
         details={"source_id": sid, "reason": message},
     )
@@ -178,10 +182,10 @@ _WS_ONLY_RE = re.compile(r"\s+")
 
 
 def _normalized_text_with_offsets(text: str) -> tuple[str, list[tuple[int, int]]]:
-    """Collapse whitespace like ``normalize_whitespace`` and map offsets back.
+    """像 ``normalize_whitespace`` 一样折叠空白，并将偏移映射回原文。
 
-    Used only for legacy chunks that do not carry explicit character offsets;
-    each normalized character records the original ``(start, end)`` span.
+    仅用于不带显式字符偏移的旧版分块；
+    每个规范化字符都记录原始的 ``(start, end)`` 区间。
     """
     chars: list[str] = []
     spans: list[tuple[int, int]] = []
@@ -204,34 +208,34 @@ def _locate_original_snapshot(sid: str, source_dir: Path, meta: dict[str, Any]) 
     try:
         matches = sorted(path for path in source_dir.glob("original.*") if path.is_file())
     except OSError as exc:
-        raise _snapshot_failure(sid, f"cannot inspect original source files: {exc}") from exc
+        raise _snapshot_failure(sid, f"无法检查原始来源文件：{exc}") from exc
     if not matches:
-        raise _snapshot_failure(sid, f"original source file is missing under {source_dir}")
+        raise _snapshot_failure(sid, f"在 {source_dir} 下缺少原始来源文件")
 
     local_file = meta.get("local_file")
     if local_file in (None, ""):
         if len(matches) > 1:
             raise _snapshot_failure(
-                sid, "multiple original.* files found and metadata local_file does not identify one"
+                sid, "找到多个 original.* 文件，且元数据 local_file 未指明其中一个"
             )
         return matches[0]
     if not isinstance(local_file, str):
-        raise _snapshot_failure(sid, "metadata local_file must be a string")
+        raise _snapshot_failure(sid, "元数据 local_file 必须是字符串")
     raw = local_file.strip().replace("\\", "/")
     if not raw:
-        raise _snapshot_failure(sid, "metadata local_file is empty")
+        raise _snapshot_failure(sid, "元数据 local_file 为空")
     rel = Path(raw)
     try:
         source_resolved = source_dir.resolve()
     except OSError as exc:
-        raise _snapshot_failure(sid, f"cannot resolve source directory: {exc}") from exc
+        raise _snapshot_failure(sid, f"无法解析来源目录：{exc}") from exc
 
     if rel.is_absolute():
         candidates = [rel]
     else:
-        # SourceStore records local_file relative to the data directory
-        # (sources/<id>/original.ext); also accept sources-dir-relative or
-        # source-dir-relative legacy forms.
+        # SourceStore 记录的 local_file 相对于数据目录
+        # （sources/<id>/original.ext）；同时也接受相对于 sources 目录或
+        # 相对于来源目录的旧版形式。
         candidates = [
             source_dir.parent.parent / rel,
             source_dir.parent / rel,
@@ -254,19 +258,19 @@ def _locate_original_snapshot(sid: str, source_dir: Path, meta: dict[str, Any]) 
     if resolved is None:
         if escaped:
             raise _snapshot_failure(
-                sid, f"metadata local_file {local_file!r} points outside the source directory"
+                sid, f"元数据 local_file {local_file!r} 指向来源目录之外"
             )
         raise _snapshot_failure(
             sid,
-            f"metadata local_file {local_file!r} does not identify an existing original file under {source_dir}",
+            f"元数据 local_file {local_file!r} 未指向 {source_dir} 下存在的原始文件",
         )
     try:
         known = {path.resolve() for path in matches}
     except OSError as exc:
-        raise _snapshot_failure(sid, f"cannot resolve original source files: {exc}") from exc
+        raise _snapshot_failure(sid, f"无法解析原始来源文件：{exc}") from exc
     if resolved not in known:
         raise _snapshot_failure(
-            sid, f"metadata local_file {local_file!r} does not identify an original.* snapshot file"
+            sid, f"元数据 local_file {local_file!r} 未指向 original.* 快照文件"
         )
     return resolved
 
@@ -290,11 +294,11 @@ def _parse_provision_records(
     extracted: str,
     page_count: int,
 ) -> dict[str, list[dict[str, Any]]]:
-    """Validate ``provisions.json`` records and index them by canonical number.
+    """校验 ``provisions.json`` 记录，并按规范编号建立索引。
 
-    The records are part of the source snapshot: their number, character range
-    and text must agree with the extracted text, so a chunk cannot be
-    "verified" against a fabricated provision record.
+    这些记录是来源快照的一部分：其编号、字符范围
+    和文本必须与提取文本一致，因此分块不可能
+    依据伪造的条款记录被“验证”。
     """
     records: dict[str, list[dict[str, Any]]] = {}
     if not provisions:
@@ -303,36 +307,36 @@ def _parse_provision_records(
     paragraph_count = len(text_index.paragraphs)
     for index, raw in enumerate(provisions):
         if not isinstance(raw, dict):
-            raise _snapshot_failure(sid, f"provision record #{index} must be a JSON object")
+            raise _snapshot_failure(sid, f"条款记录 #{index} 必须是 JSON 对象")
         number = raw.get("number")
         if not isinstance(number, str) or not number.strip():
-            raise _snapshot_failure(sid, f"provision record #{index} has an invalid number")
+            raise _snapshot_failure(sid, f"条款记录 #{index} 的编号无效")
         number = number.strip()
         key = _canonical_provision_number(number)
         if key is None:
             raise _snapshot_failure(
-                sid, f"provision record #{index} has unrecognized number {number!r}"
+                sid, f"条款记录 #{index} 的编号 {number!r} 无法识别"
             )
         location = raw.get("location")
         if location is None:
             location = {}
         elif not isinstance(location, dict):
             raise _snapshot_failure(
-                sid, f"provision record #{index} ({number}) location must be a JSON object"
+                sid, f"条款记录 #{index} ({number}) 的 location 必须是 JSON 对象"
             )
         loc_prov_raw = location.get("provision_number")
         if loc_prov_raw not in (None, ""):
             if not isinstance(loc_prov_raw, str):
                 raise _snapshot_failure(
                     sid,
-                    f"provision record #{index} ({number}) location.provision_number must be a string",
+                    f"条款记录 #{index} ({number}) 的 location.provision_number 必须是字符串",
                 )
             loc_key = _canonical_provision_number(loc_prov_raw)
             if loc_key is None or loc_key != key:
                 raise _snapshot_failure(
                     sid,
-                    f"provision record #{index} ({number}) location.provision_number "
-                    f"{loc_prov_raw!r} conflicts with its number",
+                    f"条款记录 #{index} ({number}) 的 location.provision_number "
+                    f"{loc_prov_raw!r} 与其编号冲突",
                 )
         char_start = location.get("char_start")
         char_end = location.get("char_end")
@@ -341,8 +345,8 @@ def _parse_provision_records(
         if has_start != has_end:
             raise _snapshot_failure(
                 sid,
-                f"provision record #{index} ({number}) location has only one of "
-                "char_start/char_end",
+                f"条款记录 #{index} ({number}) 的 location 只提供了 "
+                "char_start/char_end 之一",
             )
         if has_start:
             if (
@@ -354,16 +358,16 @@ def _parse_provision_records(
             ):
                 raise _snapshot_failure(
                     sid,
-                    f"provision record #{index} ({number}) has invalid char range "
-                    f"{char_start}:{char_end} for extracted text length {len(extracted)}",
+                    f"条款记录 #{index} ({number}) 的字符范围 "
+                    f"{char_start}:{char_end} 对提取文本长度 {len(extracted)} 无效",
                 )
             text = raw.get("text")
             if isinstance(text, str) and text.strip():
                 if normalize_whitespace(extracted[char_start:char_end]) != normalize_whitespace(text):
                     raise _snapshot_failure(
                         sid,
-                        f"provision record #{index} ({number}) text does not match extracted text "
-                        f"at char {char_start}:{char_end}",
+                        f"条款记录 #{index} ({number}) 的文本与提取文本"
+                        f"在字符 {char_start}:{char_end} 处不匹配",
                     )
             spans = text_index.spans_for(key)
             if not any(
@@ -372,38 +376,38 @@ def _parse_provision_records(
             ):
                 raise _snapshot_failure(
                     sid,
-                    f"provision record #{index} ({number}) char range {char_start}:{char_end} "
-                    "does not belong to that provision in the referenced source text",
+                    f"条款记录 #{index} ({number}) 的字符范围 {char_start}:{char_end} "
+                    "不属于所引用来源文本中的该条款",
                 )
         for field_name in ("paragraph", "paragraph_end", "page", "page_end", "line_start", "line_end"):
             value = location.get(field_name)
             if value not in (None, "") and not _is_int(value):
                 raise _snapshot_failure(
                     sid,
-                    f"provision record #{index} ({number}) location.{field_name} must be an integer",
+                    f"条款记录 #{index} ({number}) 的 location.{field_name} 必须是整数",
                 )
         paragraph = location.get("paragraph")
         if paragraph not in (None, "") and has_start:
             if paragraph < 1 or paragraph > paragraph_count:
                 raise _snapshot_failure(
                     sid,
-                    f"provision record #{index} ({number}) location.paragraph {paragraph} is out "
-                    f"of range for the referenced source text ({paragraph_count} paragraphs)",
+                    f"条款记录 #{index} ({number}) 的 location.paragraph {paragraph} 超出"
+                    f"所引用来源文本范围（共 {paragraph_count} 段）",
                 )
             p_start, p_end, _ = text_index.paragraphs[paragraph - 1]
             if not (p_start <= char_start < p_end):
                 raise _snapshot_failure(
                     sid,
-                    f"provision record #{index} ({number}) char range {char_start}:{char_end} "
-                    f"is not located at location.paragraph {paragraph}",
+                    f"条款记录 #{index} ({number}) 的字符范围 {char_start}:{char_end} "
+                    f"不在 location.paragraph {paragraph} 处",
                 )
         page = location.get("page")
         if page not in (None, ""):
             if page_count <= 0 or page < 1 or page > page_count:
                 raise _snapshot_failure(
                     sid,
-                    f"provision record #{index} ({number}) location.page {page} is out of range "
-                    f"for the referenced source text ({page_count} pages)",
+                    f"条款记录 #{index} ({number}) 的 location.page {page} 超出"
+                    f"所引用来源文本范围（共 {page_count} 页）",
                 )
         if has_start:
             records.setdefault(key, []).append(
@@ -429,27 +433,26 @@ def _validate_chunk_location_metadata(
     provision_records: dict[str, list[dict[str, Any]]] | None = None,
     page_count: int = 0,
 ) -> None:
-    """Verify chunk provision/paragraph/page/line labels match the source.
+    """校验分块的条款/段落/页码/行号标签与来源一致。
 
-    Character offsets alone are not enough: a chunk whose text/offsets are
-    authentic must not be published with a fabricated or mislabelled
-    ``provision_number`` / ``location.provision_number`` / ``paragraph`` /
-    ``page`` / line metadata.  Labels are checked against the extracted text
-    markers, the snapshot's ``provisions.json`` records and the chunk's own
-    character range.
+    仅凭字符偏移还不够：文本/偏移真实的分块不得带着伪造或
+    标注错误的 ``provision_number`` / ``location.provision_number`` /
+    ``paragraph`` / ``page`` / 行号元数据发布。标签会对照提取文本
+    标记、快照的 ``provisions.json`` 记录以及分块自身的
+    字符范围进行检查。
     """
     chunk_prov_value = raw_chunk.get("provision_number")
     if chunk_prov_value not in (None, ""):
         if not isinstance(chunk_prov_value, str):
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} provision_number must be a string"
+                sid, f"分块 #{chunk_index} 的 provision_number 必须是字符串"
             )
     chunk_prov_raw = str(chunk_prov_value).strip() if chunk_prov_value not in (None, "") else ""
     loc_prov_value = location.get("provision_number")
     if loc_prov_value not in (None, ""):
         if not isinstance(loc_prov_value, str):
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.provision_number must be a string"
+                sid, f"分块 #{chunk_index} 的 location.provision_number 必须是字符串"
             )
     loc_prov_raw = str(loc_prov_value).strip() if loc_prov_value not in (None, "") else ""
     chunk_key: str | None = None
@@ -459,20 +462,20 @@ def _validate_chunk_location_metadata(
         if chunk_key is None:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} has unrecognized provision_number {chunk_prov_raw!r}",
+                f"分块 #{chunk_index} 的 provision_number {chunk_prov_raw!r} 无法识别",
             )
     if loc_prov_raw:
         loc_key = _canonical_provision_number(loc_prov_raw)
         if loc_key is None:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location has unrecognized provision_number {loc_prov_raw!r}",
+                f"分块 #{chunk_index} 的 location 中 provision_number {loc_prov_raw!r} 无法识别",
             )
     if chunk_key and loc_key and chunk_key != loc_key:
         raise _snapshot_failure(
             sid,
-            f"chunk #{chunk_index} provision_number {chunk_prov_raw!r} conflicts with "
-            f"location.provision_number {loc_prov_raw!r}",
+            f"分块 #{chunk_index} 的 provision_number {chunk_prov_raw!r} 与 "
+            f"location.provision_number {loc_prov_raw!r} 冲突",
         )
     effective_key = chunk_key or loc_key
     effective_raw = chunk_prov_raw or loc_prov_raw
@@ -482,8 +485,8 @@ def _validate_chunk_location_metadata(
         if not spans:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} provision_number {effective_raw!r} does not exist in the "
-                "referenced source text",
+                f"分块 #{chunk_index} 的 provision_number {effective_raw!r} 在"
+                "所引用来源文本中不存在",
             )
         if not any(
             span_start <= start and end <= span_end
@@ -491,7 +494,7 @@ def _validate_chunk_location_metadata(
         ):
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} char range {start}:{end} does not belong to provision "
+                f"分块 #{chunk_index} 的字符范围 {start}:{end} 不属于条款 "
                 f"{effective_raw!r}",
             )
 
@@ -501,8 +504,8 @@ def _validate_chunk_location_metadata(
         if not candidates:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} provision_number {effective_raw!r} does not exist in the "
-                "source provisions snapshot",
+                f"分块 #{chunk_index} 的 provision_number {effective_raw!r} 在"
+                "来源条款快照中不存在",
             )
         covering_records = [
             record
@@ -513,8 +516,8 @@ def _validate_chunk_location_metadata(
         if not covering_records:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} char range {start}:{end} does not belong to provision "
-                f"record {effective_raw!r}",
+                f"分块 #{chunk_index} 的字符范围 {start}:{end} 不属于条款 "
+                f"记录 {effective_raw!r}",
             )
 
     paragraph_count = len(text_index.paragraphs)
@@ -523,60 +526,60 @@ def _validate_chunk_location_metadata(
     if paragraph_raw not in (None, ""):
         if isinstance(paragraph_raw, bool) or not isinstance(paragraph_raw, int):
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.paragraph must be an integer"
+                sid, f"分块 #{chunk_index} 的 location.paragraph 必须是整数"
             )
         paragraph = paragraph_raw
         if paragraph < 1 or paragraph > paragraph_count:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.paragraph {paragraph} is out of range for the "
-                f"referenced source text ({paragraph_count} paragraphs)",
+                f"分块 #{chunk_index} 的 location.paragraph {paragraph} 超出"
+                f"所引用来源文本范围（共 {paragraph_count} 段）",
             )
         p_start, p_end, _ = text_index.paragraphs[paragraph - 1]
         if not (p_start <= start < p_end):
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} char range {start}:{end} is not located at "
-                f"location.paragraph {paragraph}",
+                f"分块 #{chunk_index} 的字符范围 {start}:{end} 不在 "
+                f"location.paragraph {paragraph} 处",
             )
         if effective_key and effective_key not in text_index.paragraph_provisions[paragraph - 1]:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.paragraph {paragraph} does not belong to "
-                f"provision {effective_raw!r}",
+                f"分块 #{chunk_index} 的 location.paragraph {paragraph} 不属于"
+                f"条款 {effective_raw!r}",
             )
 
     paragraph_end_raw = location.get("paragraph_end")
     if paragraph_end_raw not in (None, ""):
         if isinstance(paragraph_end_raw, bool) or not isinstance(paragraph_end_raw, int):
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.paragraph_end must be an integer"
+                sid, f"分块 #{chunk_index} 的 location.paragraph_end 必须是整数"
             )
         paragraph_end = paragraph_end_raw
         if paragraph_end < 1 or paragraph_end > paragraph_count:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.paragraph_end {paragraph_end} is out of range for "
-                f"the referenced source text ({paragraph_count} paragraphs)",
+                f"分块 #{chunk_index} 的 location.paragraph_end {paragraph_end} 超出"
+                f"所引用来源文本范围（共 {paragraph_count} 段）",
             )
         if paragraph is not None and paragraph_end < paragraph:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.paragraph_end {paragraph_end} precedes "
+                f"分块 #{chunk_index} 的 location.paragraph_end {paragraph_end} 早于 "
                 f"location.paragraph {paragraph}",
             )
         pe_start, pe_end, _ = text_index.paragraphs[paragraph_end - 1]
         if not (pe_start < end <= pe_end):
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} char range {start}:{end} does not end at "
+                f"分块 #{chunk_index} 的字符范围 {start}:{end} 未结束于 "
                 f"location.paragraph_end {paragraph_end}",
             )
         if effective_key and effective_key not in text_index.paragraph_provisions[paragraph_end - 1]:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.paragraph_end {paragraph_end} does not belong to "
-                f"provision {effective_raw!r}",
+                f"分块 #{chunk_index} 的 location.paragraph_end {paragraph_end} 不属于"
+                f"条款 {effective_raw!r}",
             )
 
     page_raw = location.get("page")
@@ -584,37 +587,37 @@ def _validate_chunk_location_metadata(
     if page_raw not in (None, ""):
         if not _is_int(page_raw):
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.page must be an integer"
+                sid, f"分块 #{chunk_index} 的 location.page 必须是整数"
             )
         page = page_raw
         if page_count <= 0 or page < 1 or page > page_count:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.page {page} is out of range for the "
-                f"referenced source text ({page_count} pages)",
+                f"分块 #{chunk_index} 的 location.page {page} 超出"
+                f"所引用来源文本范围（共 {page_count} 页）",
             )
     page_end_raw = location.get("page_end")
     page_end: int | None = None
     if page_end_raw not in (None, ""):
         if not _is_int(page_end_raw):
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.page_end must be an integer"
+                sid, f"分块 #{chunk_index} 的 location.page_end 必须是整数"
             )
         page_end = page_end_raw
         if page is None:
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.page_end requires location.page"
+                sid, f"分块 #{chunk_index} 的 location.page_end 需要提供 location.page"
             )
         if page_end < page:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.page_end {page_end} precedes location.page {page}",
+                f"分块 #{chunk_index} 的 location.page_end {page_end} 早于 location.page {page}",
             )
         if page_count <= 0 or page_end < 1 or page_end > page_count:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.page_end {page_end} is out of range for the "
-                f"referenced source text ({page_count} pages)",
+                f"分块 #{chunk_index} 的 location.page_end {page_end} 超出"
+                f"所引用来源文本范围（共 {page_count} 页）",
             )
 
     line_start_raw = location.get("line_start")
@@ -622,30 +625,30 @@ def _validate_chunk_location_metadata(
     if line_start_raw not in (None, ""):
         if not _is_int(line_start_raw):
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.line_start must be an integer"
+                sid, f"分块 #{chunk_index} 的 location.line_start 必须是整数"
             )
         line_start = line_start_raw
         if line_start < 1:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.line_start {line_start} is out of range",
+                f"分块 #{chunk_index} 的 location.line_start {line_start} 超出范围",
             )
     line_end_raw = location.get("line_end")
     line_end: int | None = None
     if line_end_raw not in (None, ""):
         if not _is_int(line_end_raw):
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.line_end must be an integer"
+                sid, f"分块 #{chunk_index} 的 location.line_end 必须是整数"
             )
         line_end = line_end_raw
         if line_start is None:
             raise _snapshot_failure(
-                sid, f"chunk #{chunk_index} location.line_end requires location.line_start"
+                sid, f"分块 #{chunk_index} 的 location.line_end 需要提供 location.line_start"
             )
         if line_end < line_start:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{chunk_index} location.line_end {line_end} precedes "
+                f"分块 #{chunk_index} 的 location.line_end {line_end} 早于 "
                 f"location.line_start {line_start}",
             )
 
@@ -659,28 +662,28 @@ def _validate_chunk_location_metadata(
             if paragraph < rec_paragraph:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{chunk_index} location.paragraph {paragraph} precedes provision "
-                    f"record {rec_number!r} paragraph {rec_paragraph}",
+                    f"分块 #{chunk_index} 的 location.paragraph {paragraph} 早于条款"
+                    f"记录 {rec_number!r} 的 paragraph {rec_paragraph}",
                 )
             if starts_record and paragraph != rec_paragraph:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{chunk_index} location.paragraph {paragraph} conflicts with "
-                    f"provision record {rec_number!r} paragraph {rec_paragraph}",
+                    f"分块 #{chunk_index} 的 location.paragraph {paragraph} 与"
+                    f"条款记录 {rec_number!r} 的 paragraph {rec_paragraph} 冲突",
                 )
         rec_page = rec_location.get("page")
         if _is_int(rec_page) and page is not None:
             if page < rec_page:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{chunk_index} location.page {page} precedes provision record "
-                    f"{rec_number!r} page {rec_page}",
+                    f"分块 #{chunk_index} 的 location.page {page} 早于条款记录 "
+                    f"{rec_number!r} 的 page {rec_page}",
                 )
             if starts_record and page != rec_page:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{chunk_index} location.page {page} conflicts with provision "
-                    f"record {rec_number!r} page {rec_page}",
+                    f"分块 #{chunk_index} 的 location.page {page} 与条款"
+                    f"记录 {rec_number!r} 的 page {rec_page} 冲突",
                 )
         rec_line_start = rec_location.get("line_start")
         rec_line_end = rec_location.get("line_end")
@@ -688,20 +691,20 @@ def _validate_chunk_location_metadata(
             if line_start < rec_line_start:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{chunk_index} location.line_start {line_start} precedes provision "
-                    f"record {rec_number!r} line_start {rec_line_start}",
+                    f"分块 #{chunk_index} 的 location.line_start {line_start} 早于条款"
+                    f"记录 {rec_number!r} 的 line_start {rec_line_start}",
                 )
             if starts_record and line_start != rec_line_start:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{chunk_index} location.line_start {line_start} conflicts with "
-                    f"provision record {rec_number!r} line_start {rec_line_start}",
+                    f"分块 #{chunk_index} 的 location.line_start {line_start} 与"
+                    f"条款记录 {rec_number!r} 的 line_start {rec_line_start} 冲突",
                 )
             if _is_int(rec_line_end) and line_end is not None and line_end > rec_line_end:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{chunk_index} location.line_end {line_end} exceeds provision "
-                    f"record {rec_number!r} line_end {rec_line_end}",
+                    f"分块 #{chunk_index} 的 location.line_end {line_end} 超过条款"
+                    f"记录 {rec_number!r} 的 line_end {rec_line_end}",
                 )
 
 
@@ -714,45 +717,44 @@ def _validate_source_snapshot(
     extracted: str,
     provisions: list[Any] | None = None,
 ) -> None:
-    """Verify source provenance and chunk/extracted-text consistency before projection.
+    """投影前验证来源溯源信息以及分块/提取文本的一致性。
 
-    Original bytes are content-addressed by SHA-256, so a tampered original,
-    metadata hash or manifest hash is fatal.  Chunks must match the snapshot's
-    own extracted text (whitespace-normalized) at their recorded character
-    offsets, in order, without uncovered non-whitespace gaps or trailing text.
-    Validation is read-only and never re-parses/re-OCRs the original.
+    原始字节以 SHA-256 作为内容地址，因此被篡改的原始文件、
+    元数据哈希或清单哈希都是致命错误。分块必须按顺序在记录的字符
+    偏移处与快照自身的提取文本（空白规范化后）一致，不得存在未覆盖的
+    非空白间隙或尾部文本。校验是只读的，绝不重新解析/重新 OCR 原始文件。
     """
     meta_sid = meta.get("source_id")
     if meta_sid not in (None, ""):
         if str(meta_sid) != sid:
             raise _snapshot_failure(
-                sid, f"metadata source_id {meta_sid!r} does not match manifest key {sid!r}"
+                sid, f"元数据 source_id {meta_sid!r} 与清单键 {sid!r} 不匹配"
             )
     manifest_sid = raw_entry.get("source_id")
     if manifest_sid not in (None, ""):
         if str(manifest_sid) != sid:
             raise _snapshot_failure(
-                sid, f"manifest source_id {manifest_sid!r} does not match manifest key {sid!r}"
+                sid, f"清单 source_id {manifest_sid!r} 与清单键 {sid!r} 不匹配"
             )
 
     original_path = _locate_original_snapshot(sid, source_dir, meta)
     try:
         actual_sha = sha256_file(original_path)
     except OSError as exc:
-        raise _snapshot_failure(sid, f"cannot read original source file {original_path}: {exc}") from exc
+        raise _snapshot_failure(sid, f"无法读取原始来源文件 {original_path}：{exc}") from exc
     meta_sha = meta.get("sha256")
     if not isinstance(meta_sha, str) or not meta_sha.strip():
-        raise _snapshot_failure(sid, "source metadata is missing sha256")
+        raise _snapshot_failure(sid, "来源元数据缺少 sha256")
     meta_sha = meta_sha.strip().lower()
     manifest_sha = raw_entry.get("sha256")
     if not isinstance(manifest_sha, str) or not manifest_sha.strip():
-        raise _snapshot_failure(sid, "import manifest entry is missing sha256")
+        raise _snapshot_failure(sid, "导入清单条目缺少 sha256")
     manifest_sha = manifest_sha.strip().lower()
     if meta_sha != actual_sha or manifest_sha != actual_sha:
-        # Windows Git checkouts/archives may normalize text line endings when
-        # no .gitattributes rule protects the file.  For text originals only,
-        # accept a hash that matches the LF/CRLF-equivalent bytes; content
-        # changes can never match these candidates.
+        # 当没有 .gitattributes 规则保护文件时，Windows 上的 Git
+        # 检出/归档可能会规范化文本换行。仅对文本原始文件，
+        # 接受与 LF/CRLF 等价字节匹配的哈希；内容
+        # 变更绝不可能匹配这些候选。
         fmt = str(meta.get("format") or "").lower()
         ext = original_path.suffix.lower()
         if fmt in {"txt", "markdown", "md"} or ext in {".txt", ".md", ".markdown"}:
@@ -760,7 +762,7 @@ def _validate_source_snapshot(
                 data = original_path.read_bytes()
             except OSError as exc:
                 raise _snapshot_failure(
-                    sid, f"cannot read original source file {original_path}: {exc}"
+                    sid, f"无法读取原始来源文件 {original_path}：{exc}"
                 ) from exc
             lf = data.replace(b"\r\n", b"\n").replace(b"\r", b"\n")
             candidates: list[bytes] = [lf, lf.replace(b"\n", b"\r\n")]
@@ -774,30 +776,30 @@ def _validate_source_snapshot(
     if meta_sha != actual_sha:
         raise _snapshot_failure(
             sid,
-            f"original file SHA-256 {actual_sha} does not match metadata sha256 {meta_sha}",
+            f"原始文件 SHA-256 {actual_sha} 与元数据 sha256 {meta_sha} 不匹配",
         )
     if manifest_sha != actual_sha:
         raise _snapshot_failure(
             sid,
-            f"original file SHA-256 {actual_sha} does not match import manifest sha256 {manifest_sha}",
+            f"原始文件 SHA-256 {actual_sha} 与导入清单 sha256 {manifest_sha} 不匹配",
         )
     derived_sid = stable_source_id(actual_sha)
     if derived_sid != sid:
         raise _snapshot_failure(
-            sid, f"source id does not match SHA-256 derived id {derived_sid}"
+            sid, f"来源 id 与 SHA-256 派生 id {derived_sid} 不匹配"
         )
 
     chunk_count = len(chunks)
-    for label, container in (("source metadata", meta), ("import manifest", raw_entry)):
+    for label, container in (("来源元数据", meta), ("导入清单", raw_entry)):
         if "chunk_count" not in container:
-            raise _snapshot_failure(sid, f"{label} is missing chunk_count")
+            raise _snapshot_failure(sid, f"{label} 缺少 chunk_count")
         value = container.get("chunk_count")
         if isinstance(value, bool) or not isinstance(value, int):
-            raise _snapshot_failure(sid, f"{label} chunk_count must be an integer")
+            raise _snapshot_failure(sid, f"{label} 的 chunk_count 必须是整数")
         if value != chunk_count:
             raise _snapshot_failure(
                 sid,
-                f"{label} chunk_count {value} does not match chunks.json count {chunk_count}",
+                f"{label} 的 chunk_count {value} 与 chunks.json 的数量 {chunk_count} 不匹配",
             )
 
     seen_chunk_ids: set[str] = set()
@@ -814,46 +816,46 @@ def _validate_source_snapshot(
 
     for index, raw_chunk in enumerate(chunks):
         if not isinstance(raw_chunk, dict):
-            raise _snapshot_failure(sid, f"chunk #{index} must be a JSON object")
+            raise _snapshot_failure(sid, f"分块 #{index} 必须是 JSON 对象")
         chunk_sid = raw_chunk.get("source_id")
         if chunk_sid is not None and str(chunk_sid) != sid:
             raise _snapshot_failure(
-                sid, f"chunk #{index} source_id {chunk_sid!r} does not match {sid!r}"
+                sid, f"分块 #{index} 的 source_id {chunk_sid!r} 与 {sid!r} 不匹配"
             )
         chunk_id = raw_chunk.get("chunk_id")
         if chunk_id is not None:
             if not isinstance(chunk_id, str) or not chunk_id.strip():
-                raise _snapshot_failure(sid, f"chunk #{index} has an invalid chunk_id")
+                raise _snapshot_failure(sid, f"分块 #{index} 的 chunk_id 无效")
             if chunk_id in seen_chunk_ids:
-                raise _snapshot_failure(sid, f"duplicate chunk_id {chunk_id!r} at chunk #{index}")
+                raise _snapshot_failure(sid, f"分块 #{index} 处出现重复的 chunk_id {chunk_id!r}")
             seen_chunk_ids.add(chunk_id)
         if raw_chunk.get("ordinal") is not None:
             ordinal = raw_chunk.get("ordinal")
             if isinstance(ordinal, bool) or not isinstance(ordinal, int):
-                raise _snapshot_failure(sid, f"chunk #{index} ordinal must be an integer")
+                raise _snapshot_failure(sid, f"分块 #{index} 的 ordinal 必须是整数")
             ordinals.append(ordinal)
         else:
             ordinals.append(None)
 
         text = raw_chunk.get("text")
         if not isinstance(text, str):
-            raise _snapshot_failure(sid, f"chunk #{index} text must be a string")
+            raise _snapshot_failure(sid, f"分块 #{index} 的 text 必须是字符串")
         chunk_norm = normalize_whitespace(text)
         if not chunk_norm:
-            raise _snapshot_failure(sid, f"chunk #{index} text is empty")
+            raise _snapshot_failure(sid, f"分块 #{index} 的 text 为空")
 
         location = raw_chunk.get("location")
         if location is None:
             location = {}
         elif not isinstance(location, dict):
-            raise _snapshot_failure(sid, f"chunk #{index} location must be a JSON object")
+            raise _snapshot_failure(sid, f"分块 #{index} 的 location 必须是 JSON 对象")
         char_start = location.get("char_start")
         char_end = location.get("char_end")
         has_start = char_start is not None
         has_end = char_end is not None
         if has_start != has_end:
             raise _snapshot_failure(
-                sid, f"chunk #{index} location has only one of char_start/char_end"
+                sid, f"分块 #{index} 的 location 只提供了 char_start/char_end 之一"
             )
         if has_start:
             if (
@@ -863,24 +865,24 @@ def _validate_source_snapshot(
                 or not isinstance(char_end, int)
             ):
                 raise _snapshot_failure(
-                    sid, f"chunk #{index} char_start/char_end must be integers"
+                    sid, f"分块 #{index} 的 char_start/char_end 必须是整数"
                 )
             if char_start < 0 or char_end > len(extracted) or char_start >= char_end:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{index} char range {char_start}:{char_end} is invalid for "
-                    f"extracted text length {len(extracted)}",
+                    f"分块 #{index} 的字符范围 {char_start}:{char_end} 对"
+                    f"提取文本长度 {len(extracted)} 无效",
                 )
             if normalize_whitespace(extracted[char_start:char_end]) != chunk_norm:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{index} text does not match extracted text at trusted location "
-                    f"char {char_start}:{char_end} (misaligned or altered chunk)",
+                    f"分块 #{index} 的文本与提取文本在受信任位置"
+                    f"字符 {char_start}:{char_end} 处不匹配（分块错位或被篡改）",
                 )
             start, end = char_start, char_end
         else:
-            # Legacy chunks without explicit offsets: locate by normalized
-            # whitespace in order, then enforce the same coverage checks.
+            # 没有显式偏移的旧版分块：按顺序通过规范化空白定位，
+            # 然后执行相同的覆盖检查。
             if norm_ext is None or norm_offsets is None:
                 norm_ext, norm_offsets = _normalized_text_with_offsets(extracted)
             search_from = 0
@@ -889,7 +891,7 @@ def _validate_source_snapshot(
                 if pos < 0:
                     raise _snapshot_failure(
                         sid,
-                        f"chunk #{index} text cannot be located in extracted text by normalized whitespace",
+                        f"分块 #{index} 的文本无法按规范化空白在提取文本中定位",
                     )
                 start = norm_offsets[pos][0]
                 end = norm_offsets[pos + len(chunk_norm) - 1][1]
@@ -898,7 +900,7 @@ def _validate_source_snapshot(
                 search_from = pos + 1
             if normalize_whitespace(extracted[start:end]) != chunk_norm:
                 raise _snapshot_failure(
-                    sid, f"chunk #{index} could not be aligned to extracted text at char {start}:{end}"
+                    sid, f"分块 #{index} 无法在字符 {start}:{end} 处对齐到提取文本"
                 )
         _validate_chunk_location_metadata(
             sid,
@@ -919,7 +921,7 @@ def _validate_source_snapshot(
             if prev_page_end is not None and page_raw < prev_page_end:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{index} location.page {page_raw} precedes the previous chunk's "
+                    f"分块 #{index} 的 location.page {page_raw} 早于前一个分块的 "
                     f"page {prev_page_end}",
                 )
             prev_page_end = effective_page_end
@@ -931,14 +933,14 @@ def _validate_source_snapshot(
             if prev_line_start is not None and line_start_raw < prev_line_start:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{index} location.line_start {line_start_raw} precedes the previous "
-                    f"chunk's line_start {prev_line_start}",
+                    f"分块 #{index} 的 location.line_start {line_start_raw} 早于前一个"
+                    f"分块的 line_start {prev_line_start}",
                 )
             if prev_line_end is not None and effective_line_end < prev_line_end:
                 raise _snapshot_failure(
                     sid,
-                    f"chunk #{index} location.line_end {effective_line_end} precedes the "
-                    f"previous chunk's line_end {prev_line_end}",
+                    f"分块 #{index} 的 location.line_end {effective_line_end} 早于"
+                    f"前一个分块的 line_end {prev_line_end}",
                 )
             prev_line_start = line_start_raw
             prev_line_end = effective_line_end
@@ -946,16 +948,16 @@ def _validate_source_snapshot(
         if start <= prev_start:
             raise _snapshot_failure(
                 sid,
-                f"chunk #{index} is out of order or overlaps a prior chunk start "
-                f"(char {start} after {prev_start})",
+                f"分块 #{index} 顺序错乱或与前一个分块起点重叠"
+                f"（字符 {start} 位于 {prev_start} 之后）",
             )
         if start > covered_until:
             gap = extracted[covered_until:start]
             if normalize_whitespace(gap):
                 raise _snapshot_failure(
                     sid,
-                    f"extracted text between char {covered_until} and {start} is not covered "
-                    "by any chunk (gap or missing chunk)",
+                    f"字符 {covered_until} 到 {start} 之间的提取文本未被"
+                    "任何分块覆盖（存在间隙或缺少分块）",
                 )
         if end > covered_until:
             covered_until = end
@@ -964,18 +966,18 @@ def _validate_source_snapshot(
     if covered_until < len(extracted) and normalize_whitespace(extracted[covered_until:]):
         raise _snapshot_failure(
             sid,
-            f"extracted text after char {covered_until} is not covered by any chunk "
-            "(gap or missing chunk)",
+            f"字符 {covered_until} 之后的提取文本未被任何分块覆盖"
+            "（存在间隙或缺少分块）",
         )
     if any(value is not None for value in ordinals) and any(value is None for value in ordinals):
-        raise _snapshot_failure(sid, "chunks have a partially missing ordinal sequence")
+        raise _snapshot_failure(sid, "分块的 ordinal 序列部分缺失")
     present_ordinals = [value for value in ordinals if value is not None]
     if present_ordinals:
         if present_ordinals != list(range(chunk_count)) and present_ordinals != list(
             range(1, chunk_count + 1)
         ):
             raise _snapshot_failure(
-                sid, "chunk ordinals are not contiguous/ordered (gap or misalignment)"
+                sid, "分块 ordinal 不连续/未按顺序排列（存在间隙或错位）"
             )
 
 
@@ -994,12 +996,12 @@ def load_corpus(
             manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ProjectionFailure(
-                f"Import manifest {manifest_path} is unreadable or corrupt: {exc}", stage="projection"
+                f"导入清单 {manifest_path} 不可读或已损坏：{exc}", stage="projection"
             ) from exc
     else:
         manifest = {"sources": {}}
     if not isinstance(manifest, dict) or not isinstance(manifest.get("sources", {}), dict):
-        raise ProjectionFailure("Import manifest has an invalid 'sources' structure", stage="projection")
+        raise ProjectionFailure("导入清单的 'sources' 结构无效", stage="projection")
     manifest_sources = manifest.get("sources", {})
 
     source_texts: dict[str, str] = {}
@@ -1009,39 +1011,39 @@ def load_corpus(
     for sid in sorted(manifest_sources):
         if not isinstance(manifest_sources[sid], dict):
             raise ProjectionFailure(
-                f"Import manifest entry for {sid!r} must be a JSON object", stage="projection"
+                f"{sid!r} 的导入清单条目必须是 JSON 对象", stage="projection"
             )
         raw_entry = manifest_sources[sid]
         source_dir = sources_dir / sid
         meta_path = source_dir / "meta.json"
         if not source_dir.exists():
             raise ProjectionFailure(
-                f"Source directory for {sid!r} is missing at {source_dir}; rebuild after restoring source snapshots",
+                f"{sid!r} 的来源目录在 {source_dir} 处缺失；请在恢复来源快照后重建",
                 stage="projection",
             )
         if not meta_path.exists():
             raise ProjectionFailure(
-                f"Source metadata for {sid!r} is missing at {meta_path}; cannot publish an incomplete index",
+                f"{sid!r} 的来源元数据在 {meta_path} 处缺失；无法发布不完整的索引",
                 stage="projection",
             )
         try:
             meta = json.loads(meta_path.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ProjectionFailure(
-                f"Source metadata for {sid!r} is unreadable: {exc}", stage="projection"
+                f"{sid!r} 的来源元数据不可读：{exc}", stage="projection"
             ) from exc
         if not isinstance(meta, dict):
-            raise ProjectionFailure(f"Source metadata for {sid!r} must be a JSON object", stage="projection")
+            raise ProjectionFailure(f"{sid!r} 的来源元数据必须是 JSON 对象", stage="projection")
         meta_sid = meta.get("source_id")
         if meta_sid in (None, ""):
             meta["source_id"] = sid
         elif str(meta_sid) != sid:
             raise _snapshot_failure(
-                sid, f"metadata source_id {meta_sid!r} does not match manifest key {sid!r}"
+                sid, f"元数据 source_id {meta_sid!r} 与清单键 {sid!r} 不匹配"
             )
         parse_status = str(meta.get("parse_status") or raw_entry.get("parse_status") or "unknown").lower()
         if parse_status == "failed":
-            # Failed parses must never become question-answering sources.
+            # 解析失败的来源绝不能成为问答来源。
             failed_source_ids.add(sid)
             continue
 
@@ -1049,27 +1051,27 @@ def load_corpus(
         chunks_file = source_dir / "chunks.json"
         if not extracted.exists():
             raise ProjectionFailure(
-                f"Extracted text for {sid!r} is missing at {extracted}; cannot publish an incomplete index",
+                f"{sid!r} 的提取文本在 {extracted} 处缺失；无法发布不完整的索引",
                 stage="projection",
             )
         if not chunks_file.exists():
             raise ProjectionFailure(
-                f"Chunk snapshot for {sid!r} is missing at {chunks_file}; cannot publish an incomplete index",
+                f"{sid!r} 的分块快照在 {chunks_file} 处缺失；无法发布不完整的索引",
                 stage="projection",
             )
         try:
             chunks = json.loads(chunks_file.read_text(encoding="utf-8"))
         except (OSError, UnicodeError, json.JSONDecodeError) as exc:
             raise ProjectionFailure(
-                f"Chunk snapshot for {sid!r} is unreadable: {exc}", stage="projection"
+                f"{sid!r} 的分块快照不可读：{exc}", stage="projection"
             ) from exc
         if not isinstance(chunks, list):
-            raise ProjectionFailure(f"Chunk snapshot for {sid!r} must be a JSON list", stage="projection")
+            raise ProjectionFailure(f"{sid!r} 的分块快照必须是 JSON 列表", stage="projection")
         try:
             text_value = extracted.read_text(encoding="utf-8")
         except (OSError, UnicodeError) as exc:
             raise ProjectionFailure(
-                f"Extracted text for {sid!r} is unreadable: {exc}", stage="projection"
+                f"{sid!r} 的提取文本不可读：{exc}", stage="projection"
             ) from exc
         provisions_file = source_dir / "provisions.json"
         provisions_value: list[Any] | None = None
@@ -1078,11 +1080,11 @@ def load_corpus(
                 provisions_value = json.loads(provisions_file.read_text(encoding="utf-8"))
             except (OSError, UnicodeError, json.JSONDecodeError) as exc:
                 raise ProjectionFailure(
-                    f"Provision snapshot for {sid!r} is unreadable: {exc}", stage="projection"
+                    f"{sid!r} 的条款快照不可读：{exc}", stage="projection"
                 ) from exc
             if not isinstance(provisions_value, list):
                 raise ProjectionFailure(
-                    f"Provision snapshot for {sid!r} must be a JSON list", stage="projection"
+                    f"{sid!r} 的条款快照必须是 JSON 列表", stage="projection"
                 )
         _validate_source_snapshot(
             sid, source_dir, raw_entry, meta, chunks, text_value, provisions_value
@@ -1098,8 +1100,8 @@ def load_corpus(
         source_texts=source_texts,
         validate=True,
     )
-    # Normalize page keys to canonical page_id (no ``.md``) so snapshots,
-    # project_page_graphs and incremental diffs all use the same identifiers.
+    # 将页面键规范化为规范的 page_id（不含 ``.md``），使快照、
+    # project_page_graphs 和增量差异都使用相同标识符。
     pages: dict[str, dict[str, Any]] = {}
     for path_key, record in raw_pages.items():
         fm = record.get("frontmatter") or {}
@@ -1177,7 +1179,7 @@ def _source_chunks_hash(doc: dict[str, Any], chunks: list[dict[str, Any]]) -> st
 
 
 # ---------------------------------------------------------------------------
-# Graph projection
+# 图投影
 # ---------------------------------------------------------------------------
 
 
@@ -1196,9 +1198,9 @@ class _PageGraphBuilder:
         properties: dict[str, Any] | None = None,
     ) -> str:
         if node_type not in ENTITY_TYPES:
-            raise ProjectionFailure(f"Unknown ontology entity type {node_type!r}", stage="projection")
+            raise ProjectionFailure(f"未知的本体实体类型 {node_type!r}", stage="projection")
         if not entity_id:
-            raise ProjectionFailure(f"Empty entity id for {node_type} on page {self.page_id}", stage="projection")
+            raise ProjectionFailure(f"页面 {self.page_id} 上 {node_type} 的实体 id 为空", stage="projection")
         key = (node_type, entity_id)
         uid = f"{self.page_id}::{node_type}::{entity_id}"
         if key not in self.nodes:
@@ -1238,17 +1240,17 @@ class _PageGraphBuilder:
         relation = normalize_relation_name(relation)
         spec = RELATION_SPECS.get(relation)
         if not spec:
-            raise ProjectionFailure(f"Relation {relation!r} is not allowed by the ontology", stage="projection")
+            raise ProjectionFailure(f"本体不允许关系 {relation!r}", stage="projection")
         if spec != (subject_type, object_type):
             raise ProjectionFailure(
-                f"Relation {relation} must connect {spec[0]} -> {spec[1]}, got {subject_type} -> {object_type}",
+                f"关系 {relation} 必须连接 {spec[0]} -> {spec[1]}，实际得到 {subject_type} -> {object_type}",
                 stage="projection",
             )
         subject = self.nodes.get((subject_type, subject_id))
         obj = self.nodes.get((object_type, object_id))
         if subject is None or obj is None:
             raise ProjectionFailure(
-                f"Edge {relation} references unprojected node on page {self.page_id}: "
+                f"页面 {self.page_id} 上的边 {relation} 引用了未投影的节点："
                 f"{subject_type}/{subject_id} -> {object_type}/{object_id}",
                 stage="projection",
             )
@@ -1491,7 +1493,7 @@ def _add_claim(
 
 
 def project_page_graphs(pages: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
-    """Project compiled Wiki pages to ontology graph nodes/edges (page-scoped)."""
+    """将编译后的 Wiki 页面投影为本体图节点/边（按页面作用域）。"""
     source_info = _source_info_from_pages(pages)
 
     concept_lookup: dict[str, dict[str, Any]] = {}
@@ -1940,7 +1942,7 @@ def project_page_graphs(pages: dict[str, dict[str, Any]]) -> dict[str, dict[str,
 
 
 # ---------------------------------------------------------------------------
-# Wiki chunking / embedding rows
+# Wiki 分块 / 嵌入行
 # ---------------------------------------------------------------------------
 
 
@@ -1993,48 +1995,64 @@ def _split_text(text: str, size: int, overlap: int) -> list[str]:
 
 
 def chunk_page_text(record: dict[str, Any], *, chunk_size: int = 900, chunk_overlap: int = 100) -> list[dict[str, Any]]:
-    """Split a Wiki page into stable, locatable chunks."""
-    body = _clean_body(record.get("body") or "")
-    blocks = _paragraphs_with_headings(body, str(record.get("title") or record.get("page_id")))
+    """将 Wiki 页面拆分为稳定、可定位的分块。
+
+    编译器拥有的 ``okw:generated`` 块与人工维护正文分别分块，避免把人工编写
+    内容与生成内容混入同一分块而无法区分来源。只有当分块完全来自人工维护
+    片段、且含标题/注释之外的实质文字时，``authored`` 才为真。
+    """
+    raw_body = record.get("body") or ""
+    title = str(record.get("title") or record.get("page_id"))
+    section = record.get("page_type") or "page"
     chunks: list[dict[str, Any]] = []
-    current_parts: list[str] = []
-    current_len = 0
-    current_heading = str(record.get("title") or "")
 
-    def flush() -> None:
-        nonlocal current_parts, current_len
-        if not current_parts:
+    def emit(text: str, heading: str, authored: bool) -> None:
+        if not text:
             return
-        text = "\n\n".join(current_parts).strip()
-        if text:
-            chunks.append(
-                {
-                    "text": text,
-                    "location": {"heading": current_heading, "section": record.get("page_type") or "page"},
-                }
-            )
-        current_parts = []
-        current_len = 0
+        chunks.append(
+            {
+                "text": text,
+                "authored": authored,
+                "location": {"heading": heading, "section": section},
+            }
+        )
 
-    for heading, block in blocks:
-        if len(block) > chunk_size:
-            flush()
-            for piece in _split_text(block, chunk_size, chunk_overlap):
-                chunks.append(
-                    {
-                        "text": piece,
-                        "location": {"heading": heading, "section": record.get("page_type") or "page"},
-                    }
-                )
+    for span_text, authored_span in split_generated_spans(raw_body):
+        span_authored = bool(authored_span)
+        cleaned = _clean_body(span_text)
+        if not cleaned.strip():
             continue
-        added = len(block) + (2 if current_parts else 0)
-        if current_parts and current_len + added > chunk_size:
-            flush()
-        if not current_parts:
-            current_heading = heading
-        current_parts.append(block)
-        current_len += added
-    flush()
+        blocks = _paragraphs_with_headings(cleaned, title)
+        current_parts: list[str] = []
+        current_len = 0
+        current_heading = title
+
+        def flush() -> None:
+            nonlocal current_parts, current_len
+            if not current_parts:
+                return
+            text = "\n\n".join(current_parts).strip()
+            if text:
+                authored = span_authored and has_substantive_authored_text(text)
+                emit(text, current_heading, authored)
+            current_parts = []
+            current_len = 0
+
+        for heading, block in blocks:
+            if len(block) > chunk_size:
+                flush()
+                for piece in _split_text(block, chunk_size, chunk_overlap):
+                    authored = span_authored and has_substantive_authored_text(piece)
+                    emit(piece, heading, authored)
+                continue
+            added = len(block) + (2 if current_parts else 0)
+            if current_parts and current_len + added > chunk_size:
+                flush()
+            if not current_parts:
+                current_heading = heading
+            current_parts.append(block)
+            current_len += added
+        flush()
     return chunks
 
 
@@ -2059,7 +2077,7 @@ def _wiki_rows(
     chunk_overlap: int,
     source_info: dict[str, dict[str, Any]],
 ) -> tuple[dict[str, Any], list[dict[str, Any]], list[str]]:
-    """Return (page_row, chunk_rows, embedding_texts) without vectors."""
+    """返回 (page_row, chunk_rows, embedding_texts)，不含向量。"""
     page_id = record["page_id"]
     page_type = record.get("page_type") or "page"
     fm = record.get("frontmatter") or {}
@@ -2085,6 +2103,7 @@ def _wiki_rows(
     for chunk in chunk_page_text(record, chunk_size=chunk_size, chunk_overlap=chunk_overlap):
         location = chunk["location"]
         chunk_id = stable_wiki_chunk_id(page_id, _canonical(location), chunk["text"])
+        authored = bool(chunk.get("authored"))
         chunk_rows.append(
             {
                 "chunk_id": chunk_id,
@@ -2106,6 +2125,7 @@ def _wiki_rows(
                         "page_type": page_type,
                         "title": title,
                         "heading": location.get("heading"),
+                        "authored": authored,
                     }
                 ),
             }
@@ -2166,7 +2186,7 @@ def _source_chunk_rows(
 
 
 # ---------------------------------------------------------------------------
-# Index projector
+# 索引投影器
 # ---------------------------------------------------------------------------
 
 
@@ -2192,14 +2212,14 @@ class IndexProjector:
         )
         self.embedder = self.embedder or build_embedder(self.settings)
 
-    # --- helpers ----------------------------------------------------------
+    # --- 辅助函数 ----------------------------------------------------------
     def _embed(self, texts: list[str]) -> list[list[float]]:
         if not texts:
             return []
         vectors = self.embedder.embed(texts)  # type: ignore[union-attr]
         if len(vectors) != len(texts):
             raise ProjectionFailure(
-                f"Embedder returned {len(vectors)} vectors for {len(texts)} texts", stage="projection"
+                f"嵌入器为 {len(texts)} 段文本返回了 {len(vectors)} 个向量", stage="projection"
             )
         return vectors
 
@@ -2216,13 +2236,25 @@ class IndexProjector:
         except ProjectionFailure:
             raise
         except Exception as exc:
-            raise ProjectionFailure(f"Failed to load Wiki/source corpus for projection: {exc}", stage="projection") from exc
+            raise ProjectionFailure(f"加载用于投影的 Wiki/来源语料失败：{exc}", stage="projection") from exc
 
     def _base_meta(self, corpus: Corpus, *, index_version: str, wiki_revision: str, built_at: str, graph_engine: str, vector_engine: str) -> dict[str, Any]:
         embedder_info = dict(self.embedder.info)  # type: ignore[union-attr]
         page_types: dict[str, int] = {}
         for record in corpus.pages.values():
             page_types[record.get("page_type") or "unknown"] = page_types.get(record.get("page_type") or "unknown", 0) + 1
+        ontology_meta: dict[str, Any] = {}
+        active_path = getattr(self.settings, "ontologies_path", None)
+        if active_path is not None:
+            try:
+                raw_active = json.loads((active_path / "active.json").read_text(encoding="utf-8"))
+            except (FileNotFoundError, OSError, ValueError):
+                raw_active = {}
+            if isinstance(raw_active, dict):
+                if isinstance(raw_active.get("ontology_id"), str):
+                    ontology_meta["scenario_ontology_id"] = raw_active["ontology_id"]
+                if isinstance(raw_active.get("version"), str):
+                    ontology_meta["scenario_ontology_version"] = raw_active["version"]
         return {
             "index_version": index_version,
             "wiki_revision": wiki_revision or "",
@@ -2230,6 +2262,7 @@ class IndexProjector:
             "ontology_version": ONTOLOGY_VERSION,
             "wiki_schema_version": WIKI_SCHEMA_VERSION,
             "compiler_version": COMPILER_VERSION,
+            **ontology_meta,
             "built_at": built_at,
             "graph_store": "ladybugdb",
             "vector_store": "lancedb",
@@ -2260,7 +2293,7 @@ class IndexProjector:
         _write_json(self.index_dir / "pages.json", {"pages": pages_list})
         _write_json(self.index_dir / "sources.json", {"sources": corpus.source_docs})
 
-    # --- full rebuild -----------------------------------------------------
+    # --- 全量重建 -----------------------------------------------------
     def rebuild(
         self,
         *,
@@ -2274,9 +2307,9 @@ class IndexProjector:
         source_info = _source_info_from_pages(corpus.pages)
         graph_data = project_page_graphs(corpus.pages)
 
-        # Build into a sibling staging directory and swap only after every
-        # projection and snapshot succeeds, so a failure never replaces the
-        # previous complete index with partial output.
+        # 构建到同级暂存目录，并且仅在所有投影和快照都成功后
+        # 才进行替换，因此失败绝不会用部分输出替换
+        # 先前的完整索引。
         target = self.index_dir
         stage = _staging_dir(target)
         stage.mkdir(parents=True, exist_ok=True)
@@ -2284,14 +2317,14 @@ class IndexProjector:
         self.index_dir = stage
         success = False
         try:
-            # Graph projection.
+            # 图投影。
             with GraphStore(self.index_dir / "graph.lbug") as graph:
                 for page_id in sorted(graph_data):
                     graph.replace_page(page_id, graph_data[page_id]["nodes"], graph_data[page_id]["edges"])
                 graph_counts = graph.counts()
                 graph_engine = graph.engine_label
 
-            # Vector projection.
+            # 向量投影。
             vectors = VectorStore(self.index_dir / "vectors", dimension=self.embedder.dimension)  # type: ignore[union-attr]
             vectors.reset()
             page_rows: list[dict[str, Any]] = []
@@ -2380,7 +2413,7 @@ class IndexProjector:
             raise
         return meta
 
-    # --- incremental update ----------------------------------------------
+    # --- 增量更新 ----------------------------------------------
     def _validate_existing_index(self) -> tuple[dict[str, Any], dict[str, dict[str, Any]], dict[str, dict[str, Any]]]:
         meta_path = self.index_dir / "meta.json"
         old_meta = _load_json(meta_path, {})
@@ -2390,7 +2423,7 @@ class IndexProjector:
         sources_path = self.index_dir / "sources.json"
         if not pages_path.exists() or not sources_path.exists():
             raise ProjectionFailure(
-                "Existing index is missing pages.json/sources.json snapshots; a full rebuild is required",
+                "现有索引缺少 pages.json/sources.json 快照；需要执行全量重建",
                 stage="projection",
             )
         try:
@@ -2398,7 +2431,7 @@ class IndexProjector:
             old_sources_raw = json.loads(sources_path.read_text(encoding="utf-8"))
         except (OSError, json.JSONDecodeError) as exc:
             raise ProjectionFailure(
-                f"Existing index snapshots are unreadable: {exc}; a full rebuild is required",
+                f"现有索引快照不可读：{exc}；需要执行全量重建",
                 stage="projection",
             ) from exc
         old_pages_list = old_pages_raw.get("pages", []) if isinstance(old_pages_raw, dict) else []
@@ -2418,7 +2451,7 @@ class IndexProjector:
         vectors_dir = self.index_dir / "vectors"
         if not vectors_dir.exists():
             raise ProjectionFailure(
-                "Existing index is missing its vector projection directory; a full rebuild is required",
+                "现有索引缺少向量投影目录；需要执行全量重建",
                 stage="projection",
             )
         validator = VectorStore(vectors_dir, dimension=self.embedder.dimension)  # type: ignore[union-attr]
@@ -2428,9 +2461,9 @@ class IndexProjector:
             validator.close()
         if missing_tables:
             raise ProjectionFailure(
-                "Existing vector projection is missing table(s): "
+                "现有向量投影缺少表："
                 + ", ".join(missing_tables)
-                + "; refusing to publish an incomplete index (run a full rebuild)",
+                + "；拒绝发布不完整的索引（请执行全量重建）",
                 stage="projection",
             )
         return old_meta, old_pages, old_sources
@@ -2445,9 +2478,9 @@ class IndexProjector:
         changed_source_ids: list[str] | None = None,
         removed_source_ids: list[str] | None = None,
     ) -> dict[str, Any]:
-        """Incrementally update the index, deleting/replacing stale records.
+        """增量更新索引，删除/替换过期记录。
 
-        If no existing index is present, falls back to :meth:`rebuild`.
+        若不存在现有索引，则回退到 :meth:`rebuild`。
         """
         meta_path = self.index_dir / "meta.json"
         if not meta_path.exists() or not (self.index_dir / "graph.lbug").exists():
@@ -2486,8 +2519,8 @@ class IndexProjector:
             removed_sources = {sid for sid in removed_source_ids if sid not in new_source_hashes} | removed_sources
         changed_sources -= removed_sources
 
-        # Work on a staged copy so any failure leaves the previous complete
-        # index untouched, then swap on success.
+        # 在暂存副本上工作，使任何失败都保持先前的完整索引
+        # 不变，成功后再进行替换。
         target = self.index_dir
         stage = _staging_dir(target)
         if stage.exists():
@@ -2497,7 +2530,7 @@ class IndexProjector:
         self.index_dir = stage
         success = False
         try:
-            # Graph: replace/delete only changed and removed pages.
+            # 图：仅替换/删除变更和移除的页面。
             with GraphStore(self.index_dir / "graph.lbug") as graph:
                 for page_id in sorted(changed):
                     graph.replace_page(page_id, graph_data[page_id]["nodes"], graph_data[page_id]["edges"])
@@ -2506,15 +2539,15 @@ class IndexProjector:
                 graph_counts = graph.counts()
                 graph_engine = graph.engine_label
 
-            # Vector: diff source chunks and wiki rows.
+            # 向量：对比来源分块与 Wiki 行。
             vectors = VectorStore(self.index_dir / "vectors", dimension=self.embedder.dimension)  # type: ignore[union-attr]
             missing_after_copy = vectors.missing_tables()
             if missing_after_copy:
                 vectors.close()
                 raise ProjectionFailure(
-                    "Staged vector projection is missing table(s): "
+                    "暂存向量投影缺少表："
                     + ", ".join(missing_after_copy)
-                    + "; refusing to publish an incomplete index",
+                    + "；拒绝发布不完整的索引",
                     stage="projection",
                 )
 
@@ -2635,7 +2668,7 @@ def build_index(
     manifest_path: Path | None = None,
     extra_meta: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Full rebuild of graph + vector projections into ``index_dir``."""
+    """将图 + 向量投影全量重建到 ``index_dir``。"""
     projector = IndexProjector(
         settings,
         Path(index_dir),
@@ -2660,7 +2693,7 @@ def update_index(
     sources_dir: Path | None = None,
     manifest_path: Path | None = None,
 ) -> dict[str, Any]:
-    """Incremental update of an existing index directory."""
+    """对现有索引目录执行增量更新。"""
     projector = IndexProjector(
         settings,
         Path(index_dir),

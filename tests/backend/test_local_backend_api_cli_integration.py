@@ -1,9 +1,8 @@
-"""Real-storage integration tests for LocalBackend, QA integration, API and CLI.
+"""LocalBackend、QA 集成、API 与 CLI 的真实存储集成测试。
 
-The LLM used by query tests is ``integration_helpers.ScriptedLLM``: an explicit
-deterministic offline test double that echoes retrieved evidence and cites the
-supplied evidence IDs.  It is not a real language model and does not fabricate
-legal content; production answers require configured LLM credentials.
+查询测试使用的 LLM 是 ``integration_helpers.ScriptedLLM``：一个显式、
+确定性的离线测试替身，会回显检索到的证据并引用所提供的证据 ID。
+它不是真实语言模型，也不编造法律内容；生产环境中的回答需要配置 LLM 凭据。
 """
 
 from __future__ import annotations
@@ -45,8 +44,8 @@ def _make_upload_repo(tmp_path: Path, **setting_overrides):
     init_git_repo(root)
     sid = source_id_for(SOURCE_TEXT)
     sid2 = source_id_for(SOURCE2_TEXT)
-    # The catalog references the first imported source; the second source is
-    # still compiled into its own source page by the normal import pipeline.
+    # 目录引用第一个导入的来源；第二个来源仍会由常规导入流水线
+    # 编译为其独立的来源页面。
     write_catalog(root, sid)
     run_git(root, "add", ".gitignore", "data/catalog/entities.yaml")
     run_git(root, "commit", "-m", "base catalog")
@@ -89,7 +88,7 @@ def test_api_repeat_uploads_query_and_publish_while_reader_pinned(tmp_path):
     app = create_app(settings, llm_client=llm)
     client = TestClient(app)
 
-    # First upload compiles, commits only generated content and publishes.
+    # 首次上传会编译、仅提交生成内容并发布。
     first = _upload(client, "reg1.txt", SOURCE_TEXT, "First Regulation")
     assert first.status_code == 200, first.text
     job1 = first.json()
@@ -101,7 +100,7 @@ def test_api_repeat_uploads_query_and_publish_while_reader_pinned(tmp_path):
     assert version1["wiki_revision"] == head1
     assert version1["index_version"] == job1["metadata"]["index_version"]
 
-    # Query compare (Wiki + vector baseline over the same snapshot).
+    # 对比查询（在同一快照上比较 Wiki 与向量基线）。
     query = {
         "question": "Article 2 Applicants shall submit Form A within 15 working days",
         "mode": "compare",
@@ -116,10 +115,9 @@ def test_api_repeat_uploads_query_and_publish_while_reader_pinned(tmp_path):
     assert body1["index_metadata"]["wiki_revision"] == head1
     assert body1["baseline"]["index_metadata"]["wiki_revision"] == head1
 
-    # Pin the old snapshot (as an in-flight reader) while a second upload
-    # commits and syncs.  On Windows the open graph.lbug cannot be copied, so
-    # sync must fall back to an isolated full rebuild; publication still works
-    # and the pinned reader continues serving the old version.
+    # 在第二次上传提交并同步期间固定旧快照（模拟进行中的读取方）。
+    # 在 Windows 上无法复制已打开的 graph.lbug，因此同步必须回退到
+    # 隔离的完整重建；发布仍可完成，且被固定的读取方继续服务旧版本。
     backend_obj = app.state.backend
     assert isinstance(backend_obj, LocalBackend)
     with backend_obj.pin() as pinned:
@@ -138,9 +136,9 @@ def test_api_repeat_uploads_query_and_publish_while_reader_pinned(tmp_path):
         version2 = active_index_metadata(settings)
         assert version2["wiki_revision"] == head2
         assert version2["index_version"] != version1["index_version"]
-        # Old version directory remains intact for in-flight/old readers.
+        # 旧版本目录保持完整，供进行中的/旧读取方使用。
         assert (settings.versions_path / version1["index_version"]).is_dir()
-        # Pinned reader still sees the old active snapshot revision.
+        # 被固定的读取方仍看到旧的活动的快照修订版本。
         assert pinned.index_metadata()["wiki_revision"] == head1
         old_chunks = pinned.search_source_chunks_vector("Article 2 Form A", top_k=4)
         assert old_chunks
@@ -163,14 +161,14 @@ def test_api_repeat_uploads_query_and_publish_while_reader_pinned(tmp_path):
         assert version2["requested_mode"] == "incremental"
         assert version2["recovery"] == "isolated_full_rebuild"
 
-    # New queries reopen the newly published version.
+    # 新的查询会重新打开新发布的版本。
     answer2 = client.post("/api/query", json=query)
     assert answer2.status_code == 200, answer2.text
     body2 = answer2.json()
     assert body2["index_metadata"]["wiki_revision"] == head2
     assert body2["baseline"]["index_metadata"]["wiki_revision"] == head2
 
-    # Repeated upload of the exact same source remains publishable/idempotent.
+    # 重复上传完全相同的来源仍可发布且保持幂等。
     repeat = _upload(client, "reg1.txt", SOURCE_TEXT, "First Regulation")
     assert repeat.status_code == 200, repeat.text
     repeat_job = repeat.json()
@@ -181,20 +179,20 @@ def test_api_repeat_uploads_query_and_publish_while_reader_pinned(tmp_path):
     assert active_after_repeat["wiki_revision"] == head_after_repeat
     assert (settings.versions_path / active_after_repeat["index_version"]).is_dir()
 
-    # Querying once more after the repeat upload still works.
+    # 重复上传后再次查询仍然正常。
     answer3 = client.post("/api/query", json=query)
     assert answer3.status_code == 200, answer3.text
     assert answer3.json()["index_metadata"]["wiki_revision"] == head_after_repeat
 
-    # The catalog/imported sources remain the only committed content; no user
-    # edits were invented or committed by uploads.
+    # 目录与已导入的来源仍是唯一被提交的内容；上传不会虚构或提交
+    # 任何用户编辑。
     tracked = run_git(root, "ls-files", "data/sources").splitlines()
     assert any(sid in p for p in tracked)
     assert any(sid2 in p for p in tracked)
 
 
 def test_local_backend_snapshot_selection_reads_pointer_once(tmp_path, monkeypatch):
-    """A switch between two published versions must never mix meta and files."""
+    """在两个已发布版本之间切换时，绝不能混用元数据与文件。"""
     root = tmp_path / "repo"
     root.mkdir()
     env = prepare_synced_repo(root)
@@ -216,10 +214,9 @@ def test_local_backend_snapshot_selection_reads_pointer_once(tmp_path, monkeypat
     new_version = new_pointer["index_version"]
     assert old_version != new_version
 
-    # Simulate a concurrent publisher replacing active.json: each pointer read
-    # alternates between the two valid publication snapshots.  A correct
-    # selection reads the pointer exactly once per snapshot and therefore sees
-    # metadata and directory from the same version.
+    # 模拟并发发布者替换 active.json：每次读取指针都会在两个合法的
+    # 发布快照之间交替。正确的选择逻辑对每个快照只读取一次指针，
+    # 因此看到的元数据与目录来自同一版本。
     pointers = [old_pointer, new_pointer]
     state = {"start": 0, "calls": 0}
 
@@ -295,8 +292,8 @@ def test_branch_override_api_and_cli_cannot_publish_unmerged(tmp_path, capsys):
     app = create_app(settings, llm_client=ScriptedLLM())
     client = TestClient(app)
 
-    # API override to review-draft must be rejected with a clear 422 and no
-    # publication or pointer change.
+    # 通过 API 将主分支覆盖为 review-draft 必须被拒绝，返回明确的 422，
+    # 且不发布、不更改指针。
     blocked_override = client.post(
         "/api/sync/run",
         json={"revision": unmerged_sha, "main_branch": "review-draft", "rebuild": True},
@@ -306,7 +303,7 @@ def test_branch_override_api_and_cli_cannot_publish_unmerged(tmp_path, capsys):
     assert _pointer_snapshot(settings) == pointer_before
     assert active_index_metadata(settings)["wiki_revision"] == initial_sha
 
-    # Without the override the unmerged revision is rejected as 409.
+    # 未指定覆盖时，未合并的修订版本会被以 409 拒绝。
     blocked_unmerged = client.post(
         "/api/sync/run", json={"revision": unmerged_sha, "rebuild": True}
     )
@@ -322,7 +319,7 @@ def test_branch_override_api_and_cli_cannot_publish_unmerged(tmp_path, capsys):
     assert blocked_rebuild.json()["error_code"] == "REVISION_NOT_MERGED"
     assert _pointer_snapshot(settings) == pointer_before
 
-    # allow_unmerged=True is never a publication bypass, via any entry point.
+    # 无论通过哪个入口，allow_unmerged=True 都不能绕过发布限制。
     app_allow = create_app(
         settings.model_copy(update={"allow_unmerged": True}),
         llm_client=ScriptedLLM(),
@@ -335,7 +332,7 @@ def test_branch_override_api_and_cli_cannot_publish_unmerged(tmp_path, capsys):
     assert blocked_allow.json()["error_code"] == "REVISION_NOT_MERGED"
     assert _pointer_snapshot(settings) == pointer_before
 
-    # CLI --main-branch override on sync and rebuild is blocked as well.
+    # CLI 在 sync 与 rebuild 上的 --main-branch 覆盖同样会被阻止。
     cli_env = {
         "OKW_EMBEDDING_PROVIDER": "local_hash",
         "OKW_GIT_MAIN_BRANCH": "main",
@@ -359,7 +356,7 @@ def test_branch_override_api_and_cli_cannot_publish_unmerged(tmp_path, capsys):
         assert error["error_code"] == "MAIN_BRANCH_OVERRIDE_NOT_ALLOWED"
         assert _pointer_snapshot(settings) == pointer_before
 
-    # CLI without override rejects unmerged revision.
+    # 不带覆盖参数的 CLI 会拒绝未合并的修订版本。
     code = backend_cli.main(
         ["sync", "--repo-root", str(root), "--revision", unmerged_sha],
         env=cli_env,
@@ -369,7 +366,7 @@ def test_branch_override_api_and_cli_cannot_publish_unmerged(tmp_path, capsys):
     assert error["error_code"] == "REVISION_NOT_MERGED"
     assert _pointer_snapshot(settings) == pointer_before
 
-    # CLI with OKW_ALLOW_UNMERGED=true still cannot publish unmerged content.
+    # 设置 OKW_ALLOW_UNMERGED=true 的 CLI 仍无法发布未合并的内容。
     code = backend_cli.main(
         ["sync", "--repo-root", str(root), "--revision", unmerged_sha],
         env={**cli_env, "OKW_ALLOW_UNMERGED": "true"},
@@ -380,10 +377,10 @@ def test_branch_override_api_and_cli_cannot_publish_unmerged(tmp_path, capsys):
     assert _pointer_snapshot(settings) == pointer_before
     assert active_index_metadata(settings)["wiki_revision"] == initial_sha
 
-    # Branch was not changed by blocked attempts.
+    # 被阻止的尝试不会更改分支。
     assert run_git(root, "branch", "--show-current").strip() == "review-draft"
 
-    # After a real merge the same revision publishes normally.
+    # 真正合并后，同一修订版本可以正常发布。
     run_git(root, "checkout", "main")
     run_git(root, "merge", "--no-ff", "review-draft", "-m", "merge review draft")
     merged_sha = run_git(root, "rev-parse", "HEAD").strip()
@@ -404,13 +401,13 @@ def test_local_backend_and_pinned_pure_vector_source_retrieval(tmp_path, monkeyp
     backend_obj = LocalBackend(settings)
     query = "Licensing Application Form A 15 working days Article 2"
 
-    # Pure raw-source vector retrieval must not touch lexical scoring or Wiki
-    # chunks.  _lexical_score is sabotaged to prove it is never called.
+    # 纯原始来源向量检索不得触及词法评分或 Wiki 分块。
+    # 故意破坏 _lexical_score 以证明它从未被调用。
     calls = {"lexical": 0}
 
     def fail_lexical(*args, **kwargs):
         calls["lexical"] += 1
-        raise AssertionError("lexical scoring must not be used by vector baseline")
+        raise AssertionError("向量基线不得使用词法评分")
 
     monkeypatch.setattr(backend_module, "_lexical_score", fail_lexical)
 
@@ -426,20 +423,20 @@ def test_local_backend_and_pinned_pure_vector_source_retrieval(tmp_path, monkeyp
         assert row["source_id"] == env["source_id"]
         assert row["text"]
 
-    # Pinned view exposes the same method and returns identical ordering.
+    # 固定视图暴露同一方法并返回完全相同的排序。
     with backend_obj.pin() as pinned:
         assert isinstance(pinned, PinnedBackend)
         pinned_results = pinned.search_source_chunks_vector(query, top_k=5)
         assert calls["lexical"] == 0
     assert [r["chunk_id"] for r in pinned_results] == [r["chunk_id"] for r in results]
 
-    # LocalBackend serves the raw source corpus from the same snapshot too.
+    # LocalBackend 也从同一快照提供原始来源语料。
     assert backend_obj.get_source_text(env["source_id"])
     assert "15 working days" in (backend_obj.get_source_text(env["source_id"]) or "")
     assert any(s.get("source_id") == env["source_id"] for s in backend_obj.list_sources())
 
-    # Ordering equals raw LanceDB source_chunks cosine search ordering for the
-    # same active snapshot and query embedding (no keyword re-ranking).
+    # 对于同一活动快照和查询嵌入，排序结果与原始 LanceDB source_chunks
+    # 余弦搜索的排序一致（不进行关键词重排）。
     from backend.embeddings import LocalHashEmbedder
 
     dimension = int(meta.get("embedding_dimension") or settings.embedding_dim)
@@ -452,12 +449,12 @@ def test_local_backend_and_pinned_pure_vector_source_retrieval(tmp_path, monkeyp
     raw = vectors.search("source_chunks", vector, limit=5)
     assert [r["chunk_id"] for r in results] == [r["chunk_id"] for r in raw]
 
-    # With lexical disabled, the wiki query API remains callable and source
-    # vector retrieval never mixes in wiki chunk IDs.
+    # 禁用词法评分后，Wiki 查询 API 仍可调用，且来源向量检索
+    # 绝不会混入 Wiki 分块 ID。
     backend_obj.close()
     monkeypatch.undo()
 
-    # QA integration resolves the same configured active snapshot via env.
+    # QA 集成通过环境变量解析同一个已配置的活动快照。
     from qa.integration import load_configured_backend
 
     qa_env = {
@@ -503,10 +500,9 @@ def test_api_compare_query_updates_wiki_answer_after_merged_claim_edit(tmp_path)
     assert "15 working days" in before_body["answer"]
     assert "15 working days" in before_body["baseline"]["answer"]
 
-    # Edit the compiled claim on a branch, merge into main, and sync the
-    # merged revision.  Raw source text still says 15 days; the compiled Wiki
-    # claim says 30 days.  Wiki answer and vector baseline read the same pinned
-    # snapshot but differ because only the Wiki projection carries the edit.
+    # 在分支上编辑已编译的断言，合并到 main，并同步合并后的修订版本。
+    # 原始来源文本仍写 15 天；已编译的 Wiki 断言写 30 天。Wiki 回答与
+    # 向量基线读取同一固定快照，但结果不同，因为只有 Wiki 投影携带了该编辑。
     run_git(root, "checkout", "-b", "feature/claim-deadline")
     edit_concept_claim(root)
     run_git(root, "add", "data/wiki/concepts/licensing-application.md")
@@ -540,13 +536,13 @@ def test_api_upload_preserves_user_edits_and_reports_retryable_failures(tmp_path
     uploaded = _upload(client, "reg.txt", SOURCE_TEXT, "Test Regulation")
     assert uploaded.status_code == 200, uploaded.text
     assert uploaded.json()["status"] == "indexed"
-    # User edit remains uncommitted and was never included in the import commit.
+    # 用户编辑保持未提交状态，从未被包含在导入提交中。
     assert notes.read_text(encoding="utf-8") == "uncommitted user edit\n"
     assert "user-notes.txt" in run_git(root, "status", "--porcelain")
     assert run_git(root, "ls-files", "user-notes.txt") == ""
 
-    # Pre-existing dirty content under a generated path skips auto-commit/sync
-    # and leaves the active pointer untouched.
+    # 生成路径下预先存在的未提交内容会跳过自动提交/同步，
+    # 并保持活动指针不变。
     pointer_before = _pointer_snapshot(settings)
     head_before = run_git(root, "rev-parse", "HEAD").strip()
     manifest_summary = root / "data" / "manifests" / "compile_summary.json"
@@ -557,11 +553,11 @@ def test_api_upload_preserves_user_edits_and_reports_retryable_failures(tmp_path
     blocked_job = blocked.json()
     assert blocked_job["status"] == "parsed"
     assert blocked_job["index_status"] == "pending"
-    assert any("skipped" in w.lower() for w in blocked_job.get("warnings", []))
+    assert any("跳过" in w for w in blocked_job.get("warnings", []))
     assert _pointer_snapshot(settings) == pointer_before
     assert run_git(root, "rev-parse", "HEAD").strip() == head_before
 
-    # Invalid uploads and malformed query bodies return the structured envelope.
+    # 无效上传与格式错误的查询请求体返回结构化信封。
     bad_ext = client.post(
         "/api/import/upload",
         files={"file": ("malware.exe", b"nope", "application/octet-stream")},
@@ -576,8 +572,8 @@ def test_api_upload_preserves_user_edits_and_reports_retryable_failures(tmp_path
     assert blank_q.status_code == 422
     assert blank_q.json()["error_code"] == "VALIDATION_FAILED"
 
-    # A parse failure is recorded, does not publish, and retry increments
-    # attempts while keeping the failure visible/retryable.
+    # 解析失败会被记录且不发布；重试会增加尝试次数，同时保持
+    # 失败状态可见且可重试。
     broken = client.post(
         "/api/import/upload",
         files={"file": ("broken.pdf", b"%PDF-1.4 not actually a pdf", "application/pdf")},
@@ -676,7 +672,7 @@ def test_git_fallback_on_copy_error_preserves_old_version_and_records_mode(
     original_copytree = shutil.copytree
 
     def deny_active_copy(src, dst, *args, **kwargs):
-        # Simulate Windows WinError 32/33 from a live LocalBackend reader.
+        # 模拟来自活跃 LocalBackend 读取方的 Windows WinError 32/33。
         if Path(src).resolve() == old_dir.resolve():
             raise PermissionError(
                 13, "simulated locked active graph.lbug (WinError 33)", str(src)
@@ -700,16 +696,16 @@ def test_git_fallback_on_copy_error_preserves_old_version_and_records_mode(
         assert result.active_index["sync_mode"] == "rebuild"
         assert result.active_index["requested_mode"] == "incremental"
         assert result.active_index["recovery"] == "isolated_full_rebuild"
-        # The old pinned reader still works against the old version.
+        # 旧的被固定读取方仍可针对旧版本正常工作。
         assert old_pinned.index_metadata()["wiki_revision"] == initial_sha
         old_hits = old_pinned.search_wiki_pages("Licensing Application", top_k=3)
         assert old_hits
-        # Old version directory remains on disk untouched.
+        # 旧版本目录仍原样保留在磁盘上。
         assert (settings.versions_path / old_version).is_dir()
 
     monkeypatch.setattr(shutil, "copytree", original_copytree)
     moved.append(next_sha)
-    # New queries open the rebuilt version with the updated claim.
+    # 新的查询会打开带有更新断言的重新构建版本。
     backend_obj.close()
     with LocalBackend(settings) as fresh:
         assert fresh.index_metadata()["wiki_revision"] == next_sha

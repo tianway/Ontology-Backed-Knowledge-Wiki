@@ -1,9 +1,8 @@
-"""Structured logging with secret redaction.
+"""带密钥脱敏的结构化日志。
 
-Logs are emitted as single-line JSON objects (timestamp, level, logger, event
-and structured fields).  Any field whose name looks like a credential is
-redacted, and values that look like bearer tokens/API keys are masked before
-serialization.  Configuration objects are never logged directly.
+日志以单行 JSON 对象输出（包含 timestamp、level、logger、event
+和结构化字段）。任何名称看似凭据的字段都会被脱敏，看似 Bearer 令牌/API 密钥的
+值在序列化前会被掩码。配置对象从不直接被记录。
 """
 
 from __future__ import annotations
@@ -106,7 +105,7 @@ def setup_logging(
     json_output: bool | None = None,
     stream: TextIO | None = None,
 ) -> logging.Logger:
-    """Configure the ``backend`` logger (idempotent) and return it."""
+    """配置 ``backend`` logger（幂等）并返回。"""
     level_name = (level or (settings.log_level if settings else "INFO") or "INFO").upper()
     use_json = json_output if json_output is not None else (settings.log_json if settings else True)
     formatter: logging.Formatter = JsonFormatter() if use_json else TextFormatter()
@@ -114,7 +113,7 @@ def setup_logging(
     logger = logging.getLogger("backend")
     logger.setLevel(getattr(logging, level_name, logging.INFO))
     logger.propagate = False
-    # Replace handlers previously installed by this helper.
+    # 移除此前由本辅助函数安装的处理器。
     for handler in list(logger.handlers):
         if getattr(handler, "_okw_handler", False):
             logger.removeHandler(handler)

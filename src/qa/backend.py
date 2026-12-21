@@ -1,9 +1,8 @@
-"""Adapters over the shared ontology/source/index backend.
+"""共享本体/来源/索引后端之上的适配器。
 
-The QA layer only depends on the protocol below.  :class:`SharedBackendAdapter`
-normalises duck-typed objects returned by the shared backend (Pydantic models,
-dataclasses or dictionaries) into the QA records.  This keeps the QA package
-isolated while still consuming the shared ontology/source/index APIs.
+QA 层只依赖下方的协议。:class:`SharedBackendAdapter`
+将共享后端返回的鸭子类型对象（Pydantic 模型、数据类或字典）规范化为
+QA 记录。这样既保持了 QA 包的隔离，又能继续使用共享的本体/来源/索引 API。
 """
 
 from __future__ import annotations
@@ -28,7 +27,7 @@ from .models import (
 
 @runtime_checkable
 class KnowledgeBackend(Protocol):
-    """Protocol exposed by the shared index/ontology backend to the QA layer."""
+    """共享索引/本体后端向 QA 层暴露的协议。"""
 
     def index_metadata(self) -> dict[str, Any]: ...
 
@@ -59,7 +58,7 @@ def _as_dict(obj: Any) -> dict[str, Any]:
     if hasattr(obj, "model_dump"):
         try:
             return dict(obj.model_dump(mode="python"))
-        except Exception:  # pragma: no cover - defensive
+        except Exception:  # pragma: no cover - 防御性处理
             pass
     if hasattr(obj, "dict") and callable(obj.dict):
         try:
@@ -103,7 +102,7 @@ def _parse_date(value: Any) -> date | None:
         text = value.strip()
         if not text:
             return None
-        # Handle Chinese-style dates like 2024年1月1日 and ISO timestamps.
+        # 处理 2024年1月1日 这类中文日期以及 ISO 时间戳。
         match = re.match(r"^(\d{4})年(\d{1,2})月(\d{1,2})日?", text)
         if match:
             try:
@@ -160,7 +159,7 @@ def normalize_validity(raw: Any) -> ValidityInfo | None:
     if isinstance(raw, ValidityInfo):
         return raw
     if isinstance(raw, (str, date, datetime)):
-        # A bare string could be a status; dates alone are not a full validity record.
+        # 裸字符串可能是状态；仅日期不足以构成完整的效力记录。
         if isinstance(raw, str):
             return ValidityInfo(status=raw.strip().lower() or None)
         return None
@@ -220,7 +219,7 @@ def normalize_evidence(
     if isinstance(raw, Evidence):
         return raw
     if isinstance(raw, str):
-        # Treat as a source id / reference string.
+        # 视为来源 id / 引用字符串。
         return Evidence(
             source_id=raw,
             source_title=default_source_title,
@@ -245,11 +244,11 @@ def normalize_evidence(
         location = dict(default_location or {})
     else:
         location = dict(location)
-    # Pull common location fields out of flat dicts.
+    # 从扁平字典中提取常见的位置字段。
     for key in ("page", "page_number", "heading", "section", "paragraph", "char_start", "char_end"):
         if key in data and data[key] is not None and key not in location:
             location[key] = data[key]
-    # Drop empty fields emitted by dataclass/model dumps so citations stay compact.
+    # 丢弃数据类/模型转储产生的空字段，使引用保持紧凑。
     location = {k: v for k, v in location.items() if v is not None and v is not False and v != "" and v != [] and v != {}}
     source_id = _first(
         data.get("source_id"),
@@ -495,7 +494,7 @@ def normalize_wiki_page(raw: Any) -> WikiPageRecord:
     frontmatter = _first(data.get("frontmatter"), data.get("metadata"), data.get("meta"), {})
     if not isinstance(frontmatter, dict):
         frontmatter = {}
-    # Merge top-level fields that the backend may expose outside frontmatter.
+    # 合并后端可能在 frontmatter 之外暴露的顶层字段。
     for key in (
         "title",
         "type",
@@ -569,8 +568,8 @@ def normalize_wiki_page(raw: Any) -> WikiPageRecord:
             for item in raw_claims
         ]
     elif str(body).strip():
-        # Without structured claims, expose the page text as one page-level claim
-        # so concept/procedure answers still carry traceable evidence.
+        # 缺少结构化断言时，将页面文本作为一条页面级断言暴露，
+        # 使概念/流程类答案仍带有可追溯的证据。
         claims = [
             WikiClaim(
                 claim_id=f"{page_id}-page",
@@ -581,7 +580,7 @@ def normalize_wiki_page(raw: Any) -> WikiPageRecord:
                 metadata={"synthetic_page_claim": True},
             )
         ]
-    # Apply page-level conflict metadata (frontmatter `conflicts` / data `conflicts`).
+    # 应用页面级冲突元数据（frontmatter `conflicts` / data `conflicts`）。
     raw_conflicts = _first(data.get("conflicts"), frontmatter.get("conflicts"))
     if isinstance(raw_conflicts, list) and claims:
         for conflict_idx, conflict in enumerate(raw_conflicts):
@@ -797,7 +796,7 @@ def normalize_graph_result(raw: Any) -> GraphResult:
         return GraphResult()
     if isinstance(raw, list):
         facts = [normalize_graph_fact(item) for item in raw]
-        # Lists of plain facts vs paths are distinguished by dict keys.
+        # 普通事实列表与路径列表通过字典键来区分。
         paths: list[GraphPath] = []
         plain_facts: list[GraphFact] = []
         for item, fact in zip(raw, facts):
@@ -861,7 +860,7 @@ def _filter_kwargs(func: Any, kwargs: dict[str, Any]) -> dict[str, Any]:
 
 
 class SharedBackendAdapter:
-    """Normalises a shared backend object to the QA retrieval protocol."""
+    """将共享后端对象规范化为 QA 检索协议。"""
 
     def __init__(self, backend: Any) -> None:
         self.backend = backend
@@ -874,11 +873,10 @@ class SharedBackendAdapter:
                 try:
                     return method(*args, **filtered)
                 except TypeError:
-                    # Retry positionally only for the first argument if filtering
-                    # removed something the method actually needs.
+                    # 仅在过滤移除了方法实际需要的参数时，才按位置重试第一个参数。
                     raise
         raise AttributeError(
-            f"Shared backend {type(self.backend).__name__} does not provide any of: "
+            f"共享后端 {type(self.backend).__name__} 未提供以下任何方法："
             f"{', '.join(names)}"
         )
 
@@ -1059,23 +1057,21 @@ class SharedBackendAdapter:
         return []
 
     def supports_source_chunks_vector(self) -> bool:
-        """True when the shared backend exposes a dedicated pure-vector raw-source search."""
+        """当共享后端暴露专用的纯向量原始来源搜索时返回 True。"""
         return self._has("search_source_chunks_vector")
 
     def search_source_chunks_vector(
         self, query: str, *, top_k: int = 8
     ) -> list[SourceChunkRecord]:
-        """Call the backend's dedicated pure-vector source-chunk search API.
+        """调用后端专用的纯向量来源分块搜索 API。
 
-        This intentionally does not fall back to the hybrid
-        ``search_source_chunks`` method: callers that want keyword+vector search
-        must ask for it explicitly, while the ordinary vector RAG baseline must
-        not silently mix lexical scoring into its retrieval.
+        此处刻意不回退到混合 ``search_source_chunks`` 方法：需要关键词+向量搜索的
+        调用方必须显式请求，而普通向量 RAG 基线不得悄悄将词法评分混入其检索。
         """
         method = getattr(self.backend, "search_source_chunks_vector", None)
         if not callable(method):
             raise AttributeError(
-                f"Shared backend {type(self.backend).__name__} does not provide "
+                f"共享后端 {type(self.backend).__name__} 未提供 "
                 "search_source_chunks_vector"
             )
         filtered = _filter_kwargs(method, {"top_k": top_k, "limit": top_k})
@@ -1094,7 +1090,7 @@ class SharedBackendAdapter:
         ]
 
     def list_source_documents(self) -> list[dict[str, Any]] | None:
-        """Return raw source documents (with text) when the backend exposes them."""
+        """当后端暴露原始来源文档（含文本）时返回它们。"""
         for name in (
             "list_source_documents",
             "iter_source_documents",
@@ -1119,7 +1115,7 @@ class SharedBackendAdapter:
         return None
 
     def get_source_text(self, source_id: str) -> str | None:
-        """Return raw extracted text for a source when the backend exposes it."""
+        """当后端暴露某来源的原始提取文本时返回它。"""
         for name in (
             "get_source_text",
             "load_source_text",

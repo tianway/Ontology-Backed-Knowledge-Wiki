@@ -1,12 +1,10 @@
-"""Ontology schema: the eight core entity types and allowed relations.
+"""本体模式：八种核心实体类型及允许的关系。
 
-The Pydantic models here are the single definition of the ontology used by
-Wiki validation, the Wiki compiler and the graph projection.  Localized names
-may appear in the UI/Wiki; canonical ``type`` values and relation names remain
-English identifiers.
+此处的 Pydantic 模型是 Wiki 校验、Wiki 编译器和图投影统一使用的本体定义。
+本地化名称可以出现在界面/Wiki 中；规范的 ``type`` 值和关系名称仍保持英文标识符。
 
-Core types: Regulation, Provision, Concept, Procedure, Claim, Source,
-Jurisdiction, Scenario.
+核心类型：Regulation、Provision、Concept、Procedure、Claim、Source、
+Jurisdiction、Scenario。
 """
 
 from __future__ import annotations
@@ -118,7 +116,7 @@ def normalize_validity_status(value: Any) -> ValidityStatus:
     key = str(value).strip().lower()
     if key in _VALIDITY_ALIASES:
         return _VALIDITY_ALIASES[key]  # type: ignore[return-value]
-    # Try a non-lowercased Chinese lookup as well.
+    # 再尝试一次不转小写的中文查找。
     raw = str(value).strip()
     if raw in _VALIDITY_ALIASES:
         return _VALIDITY_ALIASES[raw]  # type: ignore[return-value]
@@ -165,7 +163,7 @@ def normalize_jurisdiction(value: Any, *, default: str | None = None) -> str | N
 
 
 def parse_date_value(value: Any) -> date | None:
-    """Parse ISO / Chinese date strings used in metadata and frontmatter."""
+    """解析元数据和 frontmatter 中使用的 ISO / 中文日期字符串。"""
     if value is None or value == "":
         return None
     if isinstance(value, datetime):
@@ -183,7 +181,7 @@ def parse_date_value(value: Any) -> date | None:
         return date(int(match.group(1)), int(match.group(2)), int(match.group(3)))
     if re.match(r"^\d{8}$", text):
         return date(int(text[:4]), int(text[4:6]), int(text[6:8]))
-    raise ValueError(f"Unrecognized date value: {value!r}")
+    raise ValueError(f"无法识别的日期值：{value!r}")
 
 
 def format_date(value: date | datetime | str | None) -> str | None:
@@ -198,13 +196,13 @@ def format_date(value: date | datetime | str | None) -> str | None:
 
 
 def validate_effective_dates(effective_from: date | None, effective_to: date | None) -> None:
-    """Reject empty or inverted validity intervals (``effective_to`` is exclusive)."""
+    """拒绝空或倒置的效力区间（``effective_to`` 为排他端点）。"""
     if effective_from is not None and effective_to is not None and effective_to <= effective_from:
-        raise ValueError("effective_to must be strictly later than effective_from")
+        raise ValueError("effective_to 必须严格晚于 effective_from")
 
 
 class SourceLocation(BaseModel):
-    """Location in an original source document (page, heading, paragraph, ...)."""
+    """原始来源文档中的位置（页码、标题、段落等）。"""
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
@@ -232,11 +230,11 @@ class SourceLocation(BaseModel):
     @model_validator(mode="after")
     def _check_ranges(self) -> "SourceLocation":
         if self.char_start is not None and self.char_end is not None and self.char_end < self.char_start:
-            raise ValueError("char_end must be >= char_start")
+            raise ValueError("char_end 必须 >= char_start")
         if self.page is not None and self.page_end is not None and self.page_end < self.page:
-            raise ValueError("page_end must be >= page")
+            raise ValueError("page_end 必须 >= page")
         if self.line_start is not None and self.line_end is not None and self.line_end < self.line_start:
-            raise ValueError("line_end must be >= line_start")
+            raise ValueError("line_end 必须 >= line_start")
         return self
 
     def has_locator(self) -> bool:
@@ -263,20 +261,20 @@ class SourceLocation(BaseModel):
             parts.append(self.provision_number)
         if self.page is not None:
             if self.page_end and self.page_end != self.page:
-                parts.append(f"pages {self.page}-{self.page_end}")
+                parts.append(f"第 {self.page}-{self.page_end} 页")
             else:
-                parts.append(f"page {self.page}")
+                parts.append(f"第 {self.page} 页")
         if self.heading:
-            parts.append(f"heading {self.heading}")
+            parts.append(f"标题 {self.heading}")
         if self.section:
-            parts.append(f"section {self.section}")
+            parts.append(f"章节 {self.section}")
         if self.paragraph is not None:
-            parts.append(f"paragraph {self.paragraph}")
+            parts.append(f"第 {self.paragraph} 段")
         if self.char_start is not None and self.char_end is not None:
-            parts.append(f"chars {self.char_start}-{self.char_end}")
+            parts.append(f"字符 {self.char_start}-{self.char_end}")
         if self.description:
             parts.append(self.description)
-        return ", ".join(parts) or "unlocated"
+        return ", ".join(parts) or "无位置"
 
     def compact(self) -> dict[str, Any]:
         return {k: v for k, v in self.model_dump(exclude_none=True).items() if v not in (None, "", False)}
@@ -308,7 +306,7 @@ class Validity(BaseModel):
         return self
 
     def is_in_force(self, as_of: date) -> bool | None:
-        """Return True/False when determinable, None when validity is unknown."""
+        """可判定时返回 True/False，效力未知时返回 None。"""
         if self.effective_from is not None and as_of < self.effective_from:
             return False
         if self.effective_to is not None and as_of >= self.effective_to:
@@ -333,7 +331,7 @@ class Validity(BaseModel):
 
 
 class EvidenceRef(BaseModel):
-    """A claim's evidence pointer into an original source document."""
+    """断言指向原始来源文档的证据指针。"""
 
     model_config = ConfigDict(extra="allow", populate_by_name=True)
 
@@ -348,7 +346,7 @@ class EvidenceRef(BaseModel):
     def _non_blank_source(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("evidence.source_id must not be blank")
+            raise ValueError("evidence.source_id 不能为空")
         return value
 
     @field_validator("location", mode="before")
@@ -364,8 +362,8 @@ class EvidenceRef(BaseModel):
     def _require_location(self) -> "EvidenceRef":
         if not (self.location.has_locator() or self.provision_number):
             raise ValueError(
-                "evidence must reference a location in the original text "
-                "(page, heading, paragraph, provision_number or character offset)"
+                "证据必须在原始来源文本中引用一个位置"
+                "（location：page、heading、paragraph、provision_number 或字符偏移）"
             )
         return self
 
@@ -384,7 +382,7 @@ class EvidenceRef(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Allowed relations: relation name -> (subject type, object type)
+# 允许的关系：关系名称 -> (主体类型, 客体类型)
 # ---------------------------------------------------------------------------
 
 RELATION_SPECS: dict[str, tuple[str, str]] = {
@@ -416,31 +414,31 @@ RELATION_SPECS: dict[str, tuple[str, str]] = {
 }
 
 RELATION_DESCRIPTIONS: dict[str, str] = {
-    "DOCUMENTS": "Source document contains or establishes a Regulation.",
-    "HAS_PROVISION": "Regulation contains a structured Provision.",
-    "APPLIES_IN": "Regulation applies in a Jurisdiction.",
-    "AMENDS": "Regulation amends another Regulation.",
-    "REPEALS": "Regulation repeals another Regulation.",
-    "SUPERSEDES": "Regulation supersedes an earlier Regulation.",
-    "BASED_ON": "Regulation is based on a higher-level Regulation.",
-    "DEFINES": "Provision defines a Concept.",
-    "MENTIONS": "Provision mentions a Concept.",
-    "GOVERNS": "Provision governs a Procedure.",
-    "REQUIRES": "Procedure requires a Provision.",
-    "GOVERNED_BY": "Procedure is governed by a Regulation.",
-    "PROCEDURE_APPLIES_IN": "Procedure applies in a Jurisdiction.",
-    "SCENARIO_GOVERNED_BY": "Scenario is governed by a Regulation.",
-    "SCENARIO_USES_PROCEDURE": "Scenario involves a Procedure.",
-    "SCENARIO_INVOLVES": "Scenario involves a Concept.",
-    "SCENARIO_APPLIES_IN": "Scenario applies in a Jurisdiction.",
-    "SUPPORTED_BY": "Claim is supported by a Provision.",
-    "ABOUT_CONCEPT": "Claim is about a Concept.",
-    "ABOUT_PROCEDURE": "Claim is about a Procedure.",
-    "ABOUT_REGULATION": "Claim is about a Regulation.",
-    "ABOUT_SCENARIO": "Claim is about a Scenario.",
-    "RELATED_TO": "Concept is related to another Concept.",
-    "RELATED_PROCEDURE": "Concept is related to a Procedure.",
-    "PROCEDURE_RELATED_CONCEPT": "Procedure is related to a Concept.",
+    "DOCUMENTS": "来源文档包含或确立法规。",
+    "HAS_PROVISION": "法规包含结构化的条款。",
+    "APPLIES_IN": "法规适用于某个辖区。",
+    "AMENDS": "法规修订另一部法规。",
+    "REPEALS": "法规废止另一部法规。",
+    "SUPERSEDES": "法规取代更早的法规。",
+    "BASED_ON": "法规依据更高层级的法规制定。",
+    "DEFINES": "条款定义概念。",
+    "MENTIONS": "条款提及概念。",
+    "GOVERNS": "条款规范流程。",
+    "REQUIRES": "流程需要条款。",
+    "GOVERNED_BY": "流程受法规约束。",
+    "PROCEDURE_APPLIES_IN": "流程适用于某个辖区。",
+    "SCENARIO_GOVERNED_BY": "场景受法规约束。",
+    "SCENARIO_USES_PROCEDURE": "场景涉及某个流程。",
+    "SCENARIO_INVOLVES": "场景涉及某个概念。",
+    "SCENARIO_APPLIES_IN": "场景适用于某个辖区。",
+    "SUPPORTED_BY": "断言由条款支持。",
+    "ABOUT_CONCEPT": "断言关于某个概念。",
+    "ABOUT_PROCEDURE": "断言关于某个流程。",
+    "ABOUT_REGULATION": "断言关于某部法规。",
+    "ABOUT_SCENARIO": "断言关于某个场景。",
+    "RELATED_TO": "概念与另一个概念相关。",
+    "RELATED_PROCEDURE": "概念与某个流程相关。",
+    "PROCEDURE_RELATED_CONCEPT": "流程与某个概念相关。",
 }
 
 ALLOWED_RELATIONS = RELATION_SPECS
@@ -466,17 +464,17 @@ def relation_error(relation: str, subject_type: str, object_type: str) -> str:
     spec = RELATION_SPECS.get(name)
     if not spec:
         return (
-            f"unknown relation {relation!r}; allowed relations: "
+            f"未知的关系 {relation!r}；允许的关系："
             f"{', '.join(sorted(RELATION_SPECS))}"
         )
     return (
-        f"relation {name} requires ({spec[0]} -> {spec[1]}), "
-        f"got ({subject_type} -> {object_type})"
+        f"关系 {name} 需要 ({spec[0]} -> {spec[1]})，"
+        f"实际为 ({subject_type} -> {object_type})"
     )
 
 
 # ---------------------------------------------------------------------------
-# Entity models
+# 实体模型
 # ---------------------------------------------------------------------------
 
 
@@ -492,7 +490,7 @@ class OntologyEntity(BaseModel):
     def _non_blank_id(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("id must not be blank")
+            raise ValueError("id 不能为空")
         return value
 
 
@@ -578,7 +576,7 @@ class Provision(OntologyEntity):
     def _non_blank(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("must not be blank")
+            raise ValueError("不能为空")
         return value
 
     @classmethod
@@ -681,18 +679,18 @@ class Claim(OntologyEntity):
     def _non_blank_text(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("claim text must not be blank")
+            raise ValueError("断言文本不能为空")
         return value
 
     @model_validator(mode="after")
     def _check_evidence_completeness(self) -> "Claim":
         if not self.evidence:
-            raise ValueError("claim must include at least one evidence reference")
+            raise ValueError("断言必须至少包含一条证据引用")
         for idx, ev in enumerate(self.evidence):
             if not ev.source_id:
-                raise ValueError(f"claim evidence[{idx}] must reference a source_id")
+                raise ValueError(f"断言 evidence[{idx}] 必须引用 source_id")
             if not (ev.location.has_locator() or ev.provision_number):
-                raise ValueError(f"claim evidence[{idx}] must reference a location in the source")
+                raise ValueError(f"断言 evidence[{idx}] 必须引用来源中的位置")
         if self.source_id is None:
             self.source_id = self.evidence[0].source_id
         return self

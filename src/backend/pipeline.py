@@ -1,18 +1,15 @@
-"""Import -> compile -> targeted Git commit -> atomic projection sync pipeline.
+"""导入 -> 编译 -> 定向 Git 提交 -> 原子投影同步流水线。
 
-Shared by the HTTP import/retry endpoints and the CLI batch commands.  Key
-invariants:
+供 HTTP 导入/重试端点与 CLI 批处理命令共用。关键不变量：
 
-* Only committed content can be published; the projection sync reads a Git
-  revision snapshot, never the working tree.
-* Auto-commit stages only the generated paths of this import/compile (source
-  snapshot, compiled Wiki pages, manifests).  Pre-existing dirty or staged
-  user edits under those paths cause auto-commit/sync to be skipped rather
-  than swept up.
-* Failures are recorded on the import job with an actionable stage/error and
-  can be retried.  Failed attempts leave generated files uncommitted; their
-  content hashes are recorded on the job so a retry can recognise its own
-  artifacts without ignoring later user edits.
+* 只有已提交的内容才能发布；投影同步读取的是 Git 修订版本快照，
+  绝不读取工作区。
+* 自动提交只暂存本次导入/编译生成的路径（来源快照、编译出的 Wiki
+  页面、清单）。这些路径下预先存在的脏或已暂存用户修改会导致跳过
+  自动提交/同步，而不是把它们一并卷入。
+* 失败会记录在导入任务上，带有可操作的阶段/错误，并且可以重试。
+  失败尝试不会提交生成文件；其内容哈希记录在任务上，使重试能够
+  识别自己的产物，同时不忽略之后的用户修改。
 """
 
 from __future__ import annotations
@@ -74,7 +71,7 @@ def _data_rel(settings: Settings, *parts: str) -> str:
 def _candidate_generated_paths(
     settings: Settings, job: ImportJob, result: CompileResult | None
 ) -> list[str]:
-    """Repo-relative generated paths belonging to this import/compile."""
+    """属于本次导入/编译的仓库相对生成路径。"""
     data_rel = _repo_rel(settings, settings.data_path).rstrip("/")
     paths: list[str] = []
     if job.source_id:
@@ -92,7 +89,7 @@ def _candidate_generated_paths(
     if result is not None:
         for page in [*result.added, *result.updated, *result.removed]:
             paths.append(f"{data_rel}/wiki/{str(page).replace(chr(92), '/').lstrip('/')}")
-    # De-duplicate, preserve order.
+    # 去重并保持顺序。
     return list(dict.fromkeys(p for p in paths if p))
 
 
@@ -135,7 +132,7 @@ def clear_pending_artifacts(settings: Settings, job_id: str) -> None:
 def collect_pending_generated(
     settings: Settings, job: ImportJob, result: CompileResult | None = None
 ) -> dict[str, str]:
-    """Record hashes of generated files left uncommitted after a failed attempt."""
+    """记录失败尝试后仍未提交的生成文件哈希。"""
     hashes: dict[str, str] = {}
     if not is_git_repo(settings):
         return hashes
@@ -167,12 +164,12 @@ def collect_pending_generated(
 def pending_owned_dirty_paths(
     settings: Settings, job: ImportJob, current_dirty: set[str]
 ) -> tuple[set[str], list[str]]:
-    """Return (paths owned unchanged by this job's prior failed attempt, warnings)."""
+    """返回 (本任务先前失败尝试创建且未改动的路径, 警告)。"""
     with _PENDING_LOCK:
         store = _read_pending_store(settings)
         stored = store.get(job.job_id)
     if not isinstance(stored, dict):
-        # Legacy/fallback metadata form.
+        # 旧版/回退的元数据形式。
         stored = (job.metadata or {}).get(PENDING_KEY)
     if not isinstance(stored, dict) or not is_git_repo(settings):
         return set(), []
@@ -236,12 +233,12 @@ def process_import_job(
     preexisting_dirty: set[str] | None = None,
     sync_manager: SyncManager | None = None,
 ) -> tuple[ImportJob, PipelineOutcome]:
-    """Compile and selectively commit/publish one imported source job."""
+    """编译并选择性提交/发布单个导入来源任务。"""
     store = SourceStore(settings)
     current = job.model_copy(deep=True)
     outcome = PipelineOutcome(job=current)
-    # Remove ownership metadata from the current attempt; callers may have
-    # used it to compute preexisting_dirty before calling us.
+    # 从当前尝试中移除归属元数据；调用方可能在调用我们之前
+    # 已经用它计算过 preexisting_dirty。
     meta = dict(current.metadata or {})
     prior_pending = meta.pop(PENDING_KEY, None)
     current.metadata = meta
@@ -263,8 +260,8 @@ def process_import_job(
         return recorded, outcome
 
     if current.status == "failed" and current.error_stage not in {"sync", "compile", "validation", "git", "commit"}:
-        # Parse/download failure recorded by SourceService: keep its error and
-        # mark indexing not attempted; preserve retry metadata.
+        # SourceService 记录的解析/下载失败：保留其错误并
+        # 标记为未尝试建立索引；保留重试元数据。
         current.index_status = "failed"
         recorded = _record_job(store, current)
         pending = collect_pending_generated(settings, recorded, None)
@@ -277,7 +274,7 @@ def process_import_job(
         current.status = "failed"
         current.index_status = "failed"
         if not current.error:
-            current.error = f"Source was not parsed successfully (parse_status={current.parse_status!r})"
+            current.error = f"来源未能成功解析（parse_status={current.parse_status!r}）"
         current.error_stage = current.error_stage or "parse"
         recorded = _record_job(store, current)
         pending = collect_pending_generated(settings, recorded, None)
@@ -294,18 +291,18 @@ def process_import_job(
         recorded = _record_job(store, current)
         clear_pending_artifacts(settings, recorded.job_id)
         outcome.job = recorded
-        outcome.warnings.append("auto_compile disabled; source was imported but not compiled")
+        outcome.warnings.append("已禁用 auto_compile；来源已导入但未编译")
         outcome.stage = "imported"
         return recorded, outcome
 
-    # --- compile ----------------------------------------------------------
+    # --- 编译 ----------------------------------------------------------
     try:
         compile_result = WikiCompiler(settings).compile(force=compile_force)
     except BackendError as exc:
         compile_info = {"ok": False, "error": exc.message, "error_code": exc.code}
         outcome.warnings.append(exc.message)
         return fail(exc.stage or "compile", exc.message, compile_dict=compile_info)
-    except Exception as exc:  # defensive: keep job retryable with clear error
+    except Exception as exc:  # 防御性处理：保留清晰错误，使任务可重试
         return fail("compile", f"{type(exc).__name__}: {exc}")
 
     compile_dict = compile_result.to_dict()
@@ -347,7 +344,7 @@ def process_import_job(
         recorded = _record_job(store, current)
         pending = collect_pending_generated(settings, recorded, compile_result)
         store_pending_artifacts(settings, recorded.job_id, pending)
-        outcome.warnings.append("Not a Git repository: auto-commit/auto-sync skipped; source compiled locally only.")
+        outcome.warnings.append("不是 Git 仓库：已跳过自动提交/自动同步；来源仅在本地编译。")
         outcome.job = recorded
         outcome.stage = "compiled"
         return recorded, outcome
@@ -360,22 +357,22 @@ def process_import_job(
         recorded = _record_job(store, current)
         pending = collect_pending_generated(settings, recorded, compile_result)
         store_pending_artifacts(settings, recorded.job_id, pending)
-        outcome.warnings.append("auto_commit disabled: compiled files were not committed or published.")
+        outcome.warnings.append("已禁用 auto_commit：编译文件未提交也未发布。")
         outcome.job = recorded
         outcome.stage = "compiled"
         return recorded, outcome
 
-    # Determine whether a new commit on this branch would be publishable.
+    # 判断本分支上的新提交是否可发布。
     main_branch: str | None = None
     try:
         main_branch = resolve_main_branch(settings)
     except BackendError as exc:
-        outcome.warnings.append(f"Cannot resolve main branch: {exc.message}")
+        outcome.warnings.append(f"无法解析主分支：{exc.message}")
     branch = _current_branch(settings)
     on_main = bool(main_branch and branch == main_branch)
     can_publish = bool(on_main and sync_enabled)
 
-    # Refuse to sweep up pre-existing user edits under generated paths.
+    # 拒绝把生成路径下预先存在的用户修改一并卷入。
     from .sync import _paths_intersect
 
     conflicts = _paths_intersect(generated_paths, dirty_before)
@@ -386,7 +383,7 @@ def process_import_job(
         pending = collect_pending_generated(settings, recorded, compile_result)
         store_pending_artifacts(settings, recorded.job_id, pending)
         outcome.warnings.append(
-            "Auto-commit/auto-sync skipped because pre-existing uncommitted edits touch generated paths: "
+            "由于预先存在的未提交修改涉及生成路径，已跳过自动提交/自动同步："
             + ", ".join(conflicts)
         )
         outcome.job = recorded
@@ -401,15 +398,15 @@ def process_import_job(
         current.index_status = "pending"
         if not on_main:
             outcome.warnings.append(
-                f"Current branch {branch!r} is not the main branch {main_branch!r}; "
-                "auto-sync skipped because only merged revisions may be published."
+                f"当前分支 {branch!r} 不是主分支 {main_branch!r}；"
+                "已跳过自动同步，因为只有已合并的修订版本才能发布。"
             )
         elif not sync_enabled:
-            outcome.warnings.append("auto_sync disabled: compiled files committed but not published.")
+            outcome.warnings.append("已禁用 auto_sync：编译文件已提交但未发布。")
 
-    # Record the optimistic final state inside the same commit so the working
-    # tree stays clean after publication; any publish failure is rewritten to
-    # a failed job record afterwards.
+    # 在同一个提交中记录乐观的最终状态，使发布后
+    # 工作区保持干净；任何发布失败之后都会被改写为
+    # 失败的任务记录。
     recorded = _record_job(store, current)
     current = recorded
     outcome.job = recorded
@@ -418,7 +415,7 @@ def process_import_job(
         commit_result = commit_paths(
             settings,
             generated_paths,
-            f"Import source {current.source_id or current.filename} ({current.filename})",
+            f"导入来源 {current.source_id or current.filename} ({current.filename})",
             preexisting_dirty=dirty_before,
         )
     except BackendError as exc:
@@ -430,7 +427,7 @@ def process_import_job(
         reason = commit_result.get("skipped_reason") or "no_changes"
         if reason == "preexisting_dirty_paths":
             outcome.warnings.append(
-                "Auto-commit skipped because pre-existing edits touch generated paths: "
+                "由于预先存在的修改涉及生成路径，已跳过自动提交："
                 + ", ".join(commit_result.get("conflicts") or [])
             )
             current.status = "parsed"
@@ -441,8 +438,8 @@ def process_import_job(
             outcome.job = recorded
             outcome.stage = "compiled"
             return recorded, outcome
-        # No changes: duplicate/unchanged import.  Publish HEAD only if
-        # requested and the active index is not already at HEAD.
+        # 无变更：重复/未变化的导入。仅在要求发布且活动索引
+        # 尚未位于 HEAD 时才发布 HEAD。
         head = str(commit_result.get("revision") or "")
         if can_publish and head:
             active_rev = _active_revision(settings)
@@ -471,8 +468,8 @@ def process_import_job(
     clear_pending_artifacts(settings, current.job_id)
     if not can_publish:
         outcome.stage = "committed"
-        # Manifest already contains parsed/pending; committed in same commit.
-        # Ensure parser job record is current without lingering dirty state.
+        # 清单已包含 parsed/pending，并在同一提交中提交。
+        # 确保解析任务记录是最新的，且不遗留脏状态。
         outcome.job = current
         return current, outcome
 
@@ -480,10 +477,10 @@ def process_import_job(
         manager = sync_manager or SyncManager(settings)
         sync_result = manager.sync(revision=revision)
     except BackendError as exc:
-        # Projection/publish failed; the previously active index is preserved.
+        # 投影/发布失败；先前活动索引保持不变。
         failed, failed_outcome = fail("sync", exc.message)
-        # Try to record the failed state cleanly so a later retry is not
-        # blocked by our own manifest modification.
+        # 尝试干净地记录失败状态，以免之后的重新尝试
+        # 被我们自己的清单修改阻塞。
         if is_git_repo(settings) and current.source_id:
             try:
                 commit_paths(
@@ -492,7 +489,7 @@ def process_import_job(
                         _repo_rel(settings, settings.imports_manifest_path),
                         _repo_rel(settings, settings.manifests_path / "import_manifest.md"),
                     ],
-                    f"Record failed import job {current.job_id} after sync failure",
+                    f"同步失败后记录失败的导入任务 {current.job_id}",
                     preexisting_dirty=dirty_before,
                 )
             except BackendError:
@@ -506,6 +503,6 @@ def process_import_job(
     outcome.sync = sync_result.to_dict()
     outcome.job = current
     outcome.stage = "indexed"
-    # The job record committed above is already indexed/succeeded; no further
-    # manifest write keeps the working tree clean.
+    # 上面提交的任务记录已经是 indexed/succeeded；不再进行
+    # 清单写入，保持工作区干净。
     return current, outcome

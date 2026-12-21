@@ -24,6 +24,16 @@ export interface ValidityInfo {
   note?: string | null;
 }
 
+export interface EvidenceMetadata {
+  authored_wiki?: boolean;
+  wiki_context_only?: boolean;
+  wiki_section?: string | null;
+  wiki_context_text?: string | null;
+  page_type?: string | null;
+  wiki_context_page?: string | null;
+  [key: string]: unknown;
+}
+
 export interface EvidenceItem {
   evidence_id?: string | null;
   source_id?: string | null;
@@ -40,6 +50,7 @@ export interface EvidenceItem {
   validity?: ValidityInfo | null;
   retrieval_channel?: string | null;
   score?: number | null;
+  metadata?: EvidenceMetadata | null;
 }
 
 export interface AnswerClaim {
@@ -342,4 +353,101 @@ export interface QuerySubmission {
   question: string;
   mode: QueryMode;
   userRole?: UserRole;
+}
+
+export interface OntologyPropertyDefinition {
+  name: string;
+  label: string;
+  data_type: string;
+  description: string;
+  required: boolean;
+  enum_values: string[];
+}
+
+export interface OntologyEntityTypeDefinition {
+  name: string;
+  label: string;
+  description: string;
+  properties: OntologyPropertyDefinition[];
+}
+
+export interface OntologyRelationDefinition {
+  name: string;
+  label: string;
+  subject_type: string;
+  object_type: string;
+  description: string;
+}
+
+export interface OntologyValidationIssue {
+  code?: string | null;
+  message: string;
+  path?: string | null;
+}
+
+export interface OntologyValidationResult {
+  valid: boolean;
+  issues: OntologyValidationIssue[];
+}
+
+export interface OntologyDocument {
+  ontology_id: string;
+  name: string;
+  scenario: string;
+  description: string;
+  status: "pending" | "approved" | string;
+  version: string;
+  base_ontology_version: string;
+  core_entity_types: string[];
+  entity_types: OntologyEntityTypeDefinition[];
+  relations: OntologyRelationDefinition[];
+  created_at?: string | null;
+  updated_at?: string | null;
+  approved_at?: string | null;
+  approved_by?: string | null;
+  generated_by?: Record<string, unknown> | null;
+}
+
+export interface OntologyCandidate extends OntologyDocument {
+  validation: OntologyValidationResult;
+  is_active: boolean;
+  active_ontology_id?: string | null;
+  deployment?: {
+    status: string;
+    compile?: { ok: boolean; [key: string]: unknown };
+    sync?: Record<string, unknown>;
+  };
+}
+
+export interface OntologyCoreRelation {
+  name: string;
+  subject_type: string;
+  object_type: string;
+  description?: string | null;
+}
+
+export interface OntologyCoreInfo {
+  core_ontology_version: string;
+  core_entity_types: string[];
+  core_relations: OntologyCoreRelation[];
+}
+
+export interface OntologyActiveResponse extends OntologyCoreInfo {
+  active: boolean;
+  ontology: OntologyDocument | null;
+  active_ontology_id?: string | null;
+}
+
+export interface OntologyCandidateListResponse {
+  items: OntologyCandidate[];
+  active_ontology_id?: string | null;
+}
+
+export interface OntologyCandidateUpdateInput {
+  name?: string;
+  scenario?: string;
+  description?: string;
+  core_entity_types?: string[];
+  entity_types?: OntologyEntityTypeDefinition[];
+  relations?: OntologyRelationDefinition[];
 }

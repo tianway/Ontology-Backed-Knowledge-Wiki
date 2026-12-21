@@ -1,7 +1,7 @@
-"""Minimal OpenAI-compatible chat client used for discovery and optional LLM steps.
+"""用于发现与可选 LLM 步骤的最小 OpenAI 兼容对话客户端。
 
-No credentials are stored in code; endpoint/model/key come from
-:class:`backend.config.Settings`.  Errors never include the API key.
+代码中不存储任何凭据；端点/模型/密钥来自
+:class:`backend.config.Settings`。错误信息从不包含 API 密钥。
 """
 
 from __future__ import annotations
@@ -23,7 +23,7 @@ class LLMClientError(BackendError):
 
 class OpenAICompatibleChatClient:
     def __init__(self, settings: Settings) -> None:
-        settings.validate_llm(purpose="LLM generation")
+        settings.validate_llm(purpose="LLM 生成")
         self.settings = settings
         self.base_url = str(settings.llm_base_url).rstrip("/")
         self.model = str(settings.llm_model)
@@ -77,11 +77,11 @@ class OpenAICompatibleChatClient:
             except Exception:
                 detail = ""
             raise LLMClientError(
-                f"LLM endpoint returned HTTP {exc.code} for model {self.model!r}: {detail}",
+                f"LLM 端点针对模型 {self.model!r} 返回了 HTTP {exc.code}：{detail}",
                 stage="llm",
             ) from exc
         except (urllib.error.URLError, socket.timeout, TimeoutError, json.JSONDecodeError) as exc:
-            raise LLMClientError(f"LLM endpoint call failed: {exc}", stage="llm") from exc
+            raise LLMClientError(f"LLM 端点调用失败：{exc}", stage="llm") from exc
         try:
             choices = raw["choices"]
             content = choices[0]["message"]["content"]
@@ -92,12 +92,12 @@ class OpenAICompatibleChatClient:
             return str(content or "")
         except (KeyError, IndexError, TypeError) as exc:
             raise LLMClientError(
-                "LLM endpoint response is missing choices[0].message.content", stage="llm"
+                "LLM 端点响应缺少 choices[0].message.content", stage="llm"
             ) from exc
 
 
 def parse_json_response(text: str) -> dict[str, Any]:
-    """Parse a JSON object from a model response (tolerating code fences)."""
+    """从模型响应中解析 JSON 对象（容忍代码围栏）。"""
     cleaned = (text or "").strip()
     if cleaned.startswith("```"):
         cleaned = cleaned.split("\n", 1)[1] if "\n" in cleaned else cleaned
@@ -110,11 +110,11 @@ def parse_json_response(text: str) -> dict[str, Any]:
         start = cleaned.find("{")
         end = cleaned.rfind("}")
         if start == -1 or end <= start:
-            raise LLMClientError("Model response did not contain a JSON object", stage="llm")
+            raise LLMClientError("模型响应中未包含 JSON 对象", stage="llm")
         try:
             parsed = json.loads(cleaned[start : end + 1])
         except json.JSONDecodeError as exc:
-            raise LLMClientError(f"Model response was not valid JSON: {exc}", stage="llm") from exc
+            raise LLMClientError(f"模型响应不是有效的 JSON：{exc}", stage="llm") from exc
     if not isinstance(parsed, dict):
-        raise LLMClientError("Model response JSON must be an object", stage="llm")
+        raise LLMClientError("模型响应的 JSON 必须是一个对象", stage="llm")
     return parsed

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 
 import pytest
@@ -43,6 +44,49 @@ def test_model_config_allows_local_endpoint_without_key_and_parses_env():
     assert "api_key" not in described
     client = build_generation_client(config)
     assert client.info["model"] == "local-model"
+
+
+def test_model_config_parses_reasoning_effort_and_sends_reasoning_payload(monkeypatch):
+    config = ModelConfig.from_env(
+        {
+            "QA_LLM_BASE_URL": "http://localhost:11434/v1",
+            "QA_LLM_MODEL": "local-model",
+            "QA_LLM_REASONING_EFFORT": "LOW",
+        }
+    )
+    assert config.reasoning_effort == "low"
+    assert config.describe()["reasoning_effort"] == "low"
+
+    captured: dict[str, object] = {}
+
+    class _FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return json.dumps(
+                {
+                    "choices": [
+                        {"message": {"content": "{\"summary\": \"ok\"}"}, "finish_reason": "stop"}
+                    ],
+                    "usage": {},
+                }
+            ).encode("utf-8")
+
+    def fake_urlopen(request, timeout=None):
+        captured["body"] = json.loads(request.data.decode("utf-8"))
+        return _FakeResponse()
+
+    monkeypatch.setattr("qa.llm.urllib.request.urlopen", fake_urlopen)
+    client = build_generation_client(config)
+    client.generate([{"role": "user", "content": "hi"}], json_mode=False)
+    assert captured["body"]["reasoning"] == {"effort": "low"}
+
+    with pytest.raises(ConfigurationError, match="推理强度"):
+        ModelConfig.from_env({"QA_LLM_REASONING_EFFORT": "turbo"})
 
 
 def test_model_config_requires_key_for_remote_endpoint():

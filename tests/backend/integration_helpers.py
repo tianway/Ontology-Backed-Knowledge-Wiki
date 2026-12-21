@@ -1,8 +1,8 @@
-"""Helpers for the new real-storage backend integration tests.
+"""新的真实存储后端集成测试的辅助函数。
 
-The LLM client here is an explicit, deterministic *offline test double*: it
-echoes retrieved evidence text and cites the supplied evidence IDs.  It is not
-a real model and is only used to exercise retrieval/payload plumbing offline.
+这里的 LLM 客户端是一个显式、确定性的*离线测试替身*：它会回显检索到的
+证据文本，并引用所提供的证据 ID。它不是真实模型，仅用于离线演练
+检索与载荷的数据流转。
 """
 
 from __future__ import annotations
@@ -88,8 +88,8 @@ def init_repo_with_catalog(
 
 def git_commit_all(root: Path, message: str) -> str:
     run_git(root, "add", "data")
-    # Avoid committing ignored index/sync directories; data/indexes & data/sync
-    # are in .gitignore from the conftest helper.
+    # 避免提交被忽略的 index/sync 目录；data/indexes 与 data/sync
+    # 已在 conftest 辅助函数的 .gitignore 中。
     status = run_git(root, "status", "--porcelain")
     if status.strip():
         run_git(root, "commit", "-m", message)
@@ -104,7 +104,7 @@ def prepare_synced_repo(
     settings_overrides: dict[str, Any] | None = None,
     commit_message: str = "initial import",
 ) -> dict[str, Any]:
-    """Import/compile/commit/sync one source in a fresh temp Git repo."""
+    """在一个全新的临时 Git 仓库中导入/编译/提交/同步一个来源。"""
     init_git_repo(workspace)
     sid = source_id_for(source_text)
     sid2 = source_id_for(source2_text) if source2_text else None
@@ -149,14 +149,14 @@ def edit_concept_claim(
     old_text: str = "Article 2 Applicants shall submit Form A within 15 working days.",
     new_text: str = "Applicants must submit Form A within 30 working days under this claim.",
 ) -> Path:
-    """Edit only the claim statement (frontmatter text + body bullet), preserving evidence excerpt."""
+    """仅编辑断言陈述（frontmatter 文本与正文列表项），保留证据摘录不变。"""
     page = root / "data" / "wiki" / "concepts" / "licensing-application.md"
     text = page.read_text(encoding="utf-8")
     target = f"  text: {old_text}\n"
     if target not in text:
-        raise AssertionError(f"claim text {old_text!r} not found in concept page")
+        raise AssertionError(f"在概念页面中未找到断言文本 {old_text!r}")
     text = text.replace(target, f"  text: {new_text}\n", 1)
-    # Update the human-readable claim bullet in the generated claims block too.
+    # 同时更新生成的断言块中供人阅读的断言列表项。
     text, count = re.subn(
         rf"(-\s+`clm_[0-9a-f]+`\s+){re.escape(old_text)}",
         rf"\g<1>{new_text}",
@@ -168,11 +168,11 @@ def edit_concept_claim(
 
 
 class ScriptedLLM:
-    """Deterministic offline test double for the QA generation client.
+    """QA 生成客户端的确定性离线测试替身。
 
-    It never invents legal facts: it echoes the first retrieved evidence claim
-    text/excerpt (preferring a compiled Wiki claim when present) and cites only
-    evidence IDs that the prompt supplied.
+    它从不编造法律事实：它会回显第一条检索到的证据断言文本/摘录
+    （若存在已编译的 Wiki 断言则优先使用），并且只引用提示词中
+    提供的证据 ID。
     """
 
     def __init__(self) -> None:
@@ -199,8 +199,8 @@ class ScriptedLLM:
         self.calls.append(messages)
         user = messages[-1]["content"] if messages else ""
         ev_ids = re.findall(r"^\[(E\d+)\]$", user, flags=re.MULTILINE)
-        compiled_claims = re.findall(r"^  compiled wiki claim: (.*)$", user, flags=re.MULTILINE)
-        excerpts = re.findall(r"^  excerpt: (.*)$", user, flags=re.MULTILINE)
+        compiled_claims = re.findall(r"^\s*编译后的 Wiki 断言：(.*)$", user, flags=re.MULTILINE)
+        excerpts = re.findall(r"^\s*摘录：(.*)$", user, flags=re.MULTILINE)
         if ev_ids:
             chosen_text = (
                 compiled_claims[0].strip()
@@ -249,6 +249,6 @@ class ScriptedLLM:
         result = []
         for messages in self.calls:
             user = messages[-1]["content"] if messages else ""
-            match = re.search(r"^Approach: (.*)$", user, flags=re.MULTILINE)
+            match = re.search(r"^方法：(.*)$", user, flags=re.MULTILINE)
             result.append(match.group(1) if match else "")
         return result

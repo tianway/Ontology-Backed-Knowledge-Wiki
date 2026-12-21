@@ -1,6 +1,6 @@
-"""Regression tests: sync state write failure must stay consistent with active.json.
+"""回归测试：同步状态写入失败时必须与 active.json 保持一致。
 
-Uses the real Git + real LadybugDB/LanceDB stack with synthetic fixtures only.
+仅使用真实 Git + 真实 LadybugDB/LanceDB 栈与合成夹具。
 """
 
 from __future__ import annotations
@@ -70,7 +70,7 @@ def test_success_state_save_failure_rolls_back_pointer_and_allows_retry(tmp_path
     manager = env["manager"]
     initial_sha = env["commit"]
 
-    # Publish a merged edit as the next target revision.
+    # 将一次已合并的编辑作为下一个目标修订版本进行发布。
     edit_concept_claim(root)
     next_sha = git_commit_all(root, "updated claim before state failure")
     assert next_sha != initial_sha
@@ -92,7 +92,7 @@ def test_success_state_save_failure_rolls_back_pointer_and_allows_retry(tmp_path
         manager.sync(revision=next_sha, rebuild=rebuild)
     assert "simulated state write error" in str(exc_info.value)
 
-    # Active pointer + active files are restored to the previous complete index.
+    # 活动指针与活动文件恢复到之前完整的索引。
     active_after = _tree_state(root)
     assert active_after["pointer"] == active_before["pointer"]
     assert active_after["meta"]["wiki_revision"] == initial_sha
@@ -103,7 +103,7 @@ def test_success_state_save_failure_rolls_back_pointer_and_allows_retry(tmp_path
     assert pointer_on_disk["index_version"] == old_version
     assert pointer_on_disk["relative_path"] == f"versions/{old_version}"
 
-    # Persisted state agrees with active.json: failed target, preserved old index.
+    # 持久化状态与 active.json 一致：目标失败，保留旧索引。
     raw_state = _persisted_state(root)
     assert raw_state["sync"]["status"] == "failed"
     assert raw_state["sync"]["target_revision"] == next_sha
@@ -135,10 +135,10 @@ def test_success_state_save_failure_rolls_back_pointer_and_allows_retry(tmp_path
     assert last_history["previous_index_preserved"] is True
     failed_attempts = sync["attempts"]
 
-    # Old published index still answers with the previous claim.
+    # 旧的已发布索引仍以之前的断言作答。
     _concept_claim_text(settings, "15 working days")
 
-    # Restore normal persistence and retry: target revision is published.
+    # 恢复正常持久化并重试：目标修订版本被发布。
     manager.state_store.save = saved  # type: ignore[method-assign]
     retried = manager.retry()
     assert retried.sync["status"] == "succeeded"
@@ -152,7 +152,7 @@ def test_success_state_save_failure_rolls_back_pointer_and_allows_retry(tmp_path
     assert pointer_after["wiki_revision"] == next_sha
     assert pointer_after["index_version"] != old_version
     assert (settings.versions_path / pointer_after["index_version"]).is_dir()
-    # Old version directory remains intact alongside the new one.
+    # 旧版本目录与新版本目录并存且保持完整。
     assert (settings.versions_path / old_version).is_dir()
     state_after = _persisted_state(root)["sync"]
     assert state_after["status"] == "succeeded"
@@ -163,7 +163,7 @@ def test_success_state_save_failure_rolls_back_pointer_and_allows_retry(tmp_path
     assert status_after["status"] == "succeeded"
     assert status_after["active_revision"] == next_sha
     assert status_after["previous_index_preserved"] is True
-    # Query after retry serves the new claim from the newly active index.
+    # 重试后的查询从新的活动索引提供新断言。
     _concept_claim_text(settings, "30 working days")
 
 
@@ -174,7 +174,7 @@ def test_first_time_success_state_save_failure_leaves_no_active_pointer(tmp_path
     settings = env["settings"]
     manager = env["manager"]
     initial_sha = env["commit"]
-    # Clear published state to simulate a first-time publish.
+    # 清除已发布状态以模拟首次发布。
     active_dir = active_index_dir(settings)
     if active_dir is not None:
         import shutil
@@ -251,7 +251,7 @@ def test_active_pointer_write_failure_preserves_old_index_and_allows_retry(tmp_p
         manager.sync(revision=next_sha)
     assert "simulated active pointer write error" in str(exc_info.value)
 
-    # Old pointer, index files and version directories are untouched.
+    # 旧指针、索引文件与版本目录保持不变。
     active_after = _tree_state(root)
     assert active_after["pointer"] == active_before["pointer"]
     assert active_after["meta"]["wiki_revision"] == initial_sha
@@ -301,8 +301,8 @@ def test_persistent_state_save_failure_rolls_back_pointer_and_retry_recovers(tmp
         manager.sync(revision=next_sha)
     assert "simulated persistent state write error" in str(exc_info.value)
 
-    # Even when the failed state itself cannot be persisted, the pointer must
-    # roll back and the old complete index must stay active and queryable.
+    # 即使失败状态本身无法持久化，指针也必须回滚，且旧的完整索引
+    # 必须继续保持活动并可查询。
     active_after = _tree_state(root)
     assert active_after["pointer"] == active_before["pointer"]
     assert active_after["meta"]["wiki_revision"] == initial_sha

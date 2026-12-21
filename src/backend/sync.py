@@ -1,24 +1,19 @@
-"""Git revision snapshotting and atomic projection publication.
+"""Git 修订版本快照与原子投影发布。
 
-The Wiki/source tree in Git is the source of truth.  Graph and vector indexes
-are *derived* projections.  A sync run therefore:
+Git 中的 Wiki/来源树是事实来源。图索引和向量索引是*派生*投影。因此一次同步会：
 
-1. resolves an explicit Git revision and verifies it is merged into the
-   locally configured integration branch (request overrides can never widen
-   publication beyond that branch, and ``allow_unmerged`` is not a publication
-   bypass);
-2. extracts an isolated snapshot of the committed ``data`` tree into a
-   temporary directory (working-tree edits are never read);
-3. builds the graph + vector projections in a staging directory, seeding an
-   incremental update from a copy of the currently active index when present;
-4. validates the staged files and atomically publishes them under
-   ``data/indexes/versions/<index_version>`` followed by an atomic swap of
-   ``data/indexes/active.json``;
-5. records state, target/active revisions, timings, errors and retry info in
-   ``data/sync/state.json`` while keeping the previous active index untouched
-   on any failure.
+1. 解析一个明确的 Git 修订版本，并验证它已合并到本地配置的集成分支
+   （请求覆盖永远不能把发布范围扩大到该分支之外，``allow_unmerged``
+   也不是发布绕过手段）；
+2. 将已提交 ``data`` 树的隔离快照提取到临时目录（绝不读取工作区修改）；
+3. 在暂存目录中构建图 + 向量投影；若存在当前活动索引，则从它的副本播种
+   增量更新；
+4. 校验暂存文件，并将其原子发布到 ``data/indexes/versions/<index_version>``，
+   随后原子替换 ``data/indexes/active.json``；
+5. 在 ``data/sync/state.json`` 中记录状态、目标/活动修订版本、耗时、错误
+   与重试信息，同时任何失败都保持先前活动索引不变。
 
-Only the standard library, existing backend modules and Git CLI are used.
+仅使用标准库、现有后端模块和 Git CLI。
 """
 
 from __future__ import annotations
@@ -91,14 +86,14 @@ def _read_json(path: Path, default: Any) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# Git helpers
+# Git 辅助函数
 # ---------------------------------------------------------------------------
 
 
 def _git_env() -> dict[str, str]:
     env = dict(os.environ)
-    # Never prompt interactively from a backend/CLI sync call, and force UTF-8
-    # so commit messages and paths round-trip on Windows.
+    # 后端/CLI 同步调用绝不交互式提示，并强制使用 UTF-8，
+    # 以便提交信息和路径在 Windows 上往返一致。
     env.setdefault("GIT_TERMINAL_PROMPT", "0")
     env.setdefault("LC_ALL", "C.UTF-8")
     return env
@@ -125,18 +120,18 @@ def run_git(
         )
     except FileNotFoundError as exc:
         raise ConfigurationError(
-            "Git executable not found on PATH; Git is required for revision-pinned sync.",
+            "PATH 上找不到 Git 可执行文件；按修订版本固定的同步需要 Git。",
             stage="git",
         ) from exc
     except subprocess.TimeoutExpired as exc:
         raise SyncFailure(
-            f"Git command timed out after {timeout}s: git {' '.join(args)}", stage="git"
+            f"Git 命令在 {timeout}s 后超时：git {' '.join(args)}", stage="git"
         ) from exc
     if check and proc.returncode != 0:
         stderr = proc.stderr.decode("utf-8", errors="replace").strip()
         stdout = proc.stdout.decode("utf-8", errors="replace").strip()
         raise SyncFailure(
-            f"git {' '.join(args)} failed: {stderr or stdout or f'exit {proc.returncode}'}",
+            f"git {' '.join(args)} 失败：{stderr or stdout or f'退出码 {proc.returncode}'}",
             stage="git",
         )
     return proc
@@ -147,11 +142,11 @@ def _decode(data: bytes | None) -> str:
 
 
 def git_repo_root(settings: Settings) -> Path:
-    """Return the Git top-level directory containing ``settings.repo_root``."""
+    """返回包含 ``settings.repo_root`` 的 Git 顶层目录。"""
     proc = run_git(settings.repo_root, "rev-parse", "--show-toplevel")
     if proc.returncode != 0:
         raise SyncFailure(
-            f"{settings.repo_root} is not inside a Git repository: {_decode(proc.stderr)}",
+            f"{settings.repo_root} 不在 Git 仓库内：{_decode(proc.stderr)}",
             stage="git",
         )
     return Path(_decode(proc.stdout)).resolve()
@@ -170,13 +165,13 @@ def git_head(settings: Settings) -> str:
     proc = run_git(repo, "rev-parse", "--verify", "HEAD^{commit}")
     if proc.returncode != 0:
         raise SyncFailure(
-            f"Cannot resolve HEAD in {repo}: {_decode(proc.stderr)}", stage="git"
+            f"无法在 {repo} 中解析 HEAD：{_decode(proc.stderr)}", stage="git"
         )
     return _decode(proc.stdout)
 
 
 class RevisionResolutionError(SyncFailure):
-    """Requested revision string cannot be resolved to a commit."""
+    """请求的修订版本字符串无法解析为提交。"""
 
     code = "REVISION_NOT_FOUND"
     http_status = 422
@@ -186,47 +181,47 @@ def resolve_commit(settings: Settings, revision: str) -> str:
     repo = git_repo_root(settings)
     ref = (revision or "").strip()
     if not ref:
-        raise RevisionResolutionError("An explicit Git revision is required.", stage="git")
-    # Disallow option-looking revisions; revisions are still validated by git.
+        raise RevisionResolutionError("必须提供明确的 Git 修订版本。", stage="git")
+    # 禁止看起来像选项的修订版本；修订版本仍由 git 校验。
     if ref.startswith("-"):
         raise RevisionResolutionError(
-            f"Invalid revision {ref!r}: revisions may not start with '-'.", stage="git"
+            f"无效的修订版本 {ref!r}：修订版本不能以 '-' 开头。", stage="git"
         )
     proc = run_git(repo, "rev-parse", "--verify", f"{ref}^{{commit}}")
     if proc.returncode != 0:
         raise RevisionResolutionError(
-            f"Cannot resolve Git revision {ref!r}: {_decode(proc.stderr) or 'unknown revision'}",
+            f"无法解析 Git 修订版本 {ref!r}：{_decode(proc.stderr) or '未知修订版本'}",
             stage="git",
         )
     return _decode(proc.stdout)
 
 
 class MainBranchOverrideError(SyncFailure):
-    """Caller-supplied main branch tries to differ from the trusted local config."""
+    """调用方提供的主分支试图偏离受信任的本地配置。"""
 
     code = "MAIN_BRANCH_OVERRIDE_NOT_ALLOWED"
     http_status = 422
 
 
 def _trusted_main_branch(settings: Settings) -> str:
-    """Resolve the publication integration branch from local configuration only.
+    """仅从本地配置解析发布用集成分支。
 
-    Git requests, API payloads and CLI flags never choose the publication
-    branch: only ``OKW_GIT_MAIN_BRANCH`` or the repository's local/remote
-    ``main``/``master`` fallback do.
+    Git 请求、API 负载和 CLI 标志从不决定发布分支：只有
+    ``OKW_GIT_MAIN_BRANCH`` 或仓库本地/远程的 ``main``/``master``
+    回退才决定。
     """
     repo = git_repo_root(settings)
     configured = (settings.git_main_branch or "").strip()
     if configured:
-        # Reject option-like values before passing them to git.
+        # 在传给 git 之前拒绝类似选项的值。
         if configured.startswith("-"):
             raise SyncFailure(
-                f"Configured main branch {configured!r} is invalid.", stage="git"
+                f"配置的主分支 {configured!r} 无效。", stage="git"
             )
         proc = run_git(repo, "rev-parse", "--verify", f"{configured}^{{commit}}")
         if proc.returncode != 0:
             raise SyncFailure(
-                f"Configured main branch {configured!r} cannot be resolved: {_decode(proc.stderr)}",
+                f"无法解析配置的主分支 {configured!r}：{_decode(proc.stderr)}",
                 stage="git",
             )
         return configured
@@ -239,21 +234,21 @@ def _trusted_main_branch(settings: Settings) -> str:
         if proc.returncode == 0:
             return f"origin/{candidate}"
     raise SyncFailure(
-        "Cannot determine the main branch (no local 'main' or 'master'). Set "
-        "OKW_GIT_MAIN_BRANCH to the integration branch name.",
+        "无法确定主分支（没有本地 'main' 或 'master'）。请将 "
+        "OKW_GIT_MAIN_BRANCH 设置为集成分支名称。",
         stage="git",
     )
 
 
 def resolve_main_branch(settings: Settings, override: str | None = None) -> str:
-    """Return the trusted main branch, rejecting any mismatching override."""
+    """返回受信任的主分支，并拒绝任何不匹配的覆盖值。"""
     branch = _trusted_main_branch(settings)
     if override is not None:
         cleaned = str(override).strip()
         if cleaned and cleaned != branch:
             raise MainBranchOverrideError(
-                f"main_branch override {cleaned!r} is not allowed; publication only "
-                f"accepts the locally configured integration branch {branch!r}.",
+                f"不允许 main_branch 覆盖值 {cleaned!r}；发布只接受"
+                f"本地配置的集成分支 {branch!r}。",
                 stage="git",
                 details={"requested_main_branch": cleaned, "trusted_main_branch": branch},
             )
@@ -266,7 +261,7 @@ def main_branch_commit(settings: Settings, main_branch: str | None = None) -> st
     proc = run_git(repo, "rev-parse", "--verify", f"{branch}^{{commit}}")
     if proc.returncode != 0:
         raise SyncFailure(
-            f"Cannot resolve main branch {branch!r}: {_decode(proc.stderr)}", stage="git"
+            f"无法解析主分支 {branch!r}：{_decode(proc.stderr)}", stage="git"
         )
     return _decode(proc.stdout)
 
@@ -279,28 +274,28 @@ def is_ancestor(settings: Settings, commit: str, descendant_ref: str) -> bool:
     if proc.returncode == 1:
         return False
     raise SyncFailure(
-        f"git merge-base --is-ancestor failed: {_decode(proc.stderr)}", stage="git"
+        f"git merge-base --is-ancestor 失败：{_decode(proc.stderr)}", stage="git"
     )
 
 
 def verify_merged_revision(
     settings: Settings, revision: str, main_branch: str | None = None
 ) -> tuple[str, str]:
-    """Resolve ``revision`` and ensure it is merged into the main branch."""
+    """解析 ``revision`` 并确保其已合并到主分支。"""
     sha = resolve_commit(settings, revision)
     branch = resolve_main_branch(settings, main_branch)
-    # ``allow_unmerged`` never authorises publishing an unmerged revision to
-    # the active pointer: every publication is checked against the trusted
-    # integration branch.
+    # ``allow_unmerged`` 绝不授权将未合并的修订版本发布到
+    # 活动指针：每次发布都会对照受信任的
+    # 集成分支进行检查。
     if not is_ancestor(settings, sha, branch):
         main_sha = main_branch_commit(settings, branch)
         message = (
-            f"Revision {sha[:12]} is not merged into main branch {branch!r} "
-            f"(current tip {main_sha[:12]}). Only merged revisions may be published."
+            f"修订版本 {sha[:12]} 未合并到主分支 {branch!r} "
+            f"（当前顶端 {main_sha[:12]}）。只有已合并的修订版本才能发布。"
         )
         if settings.allow_unmerged:
             message += (
-                " OKW_ALLOW_UNMERGED cannot bypass publication of unmerged revisions."
+                " OKW_ALLOW_UNMERGED 不能绕过未合并修订版本的发布限制。"
             )
         raise RevisionNotMergedError(
             message,
@@ -312,7 +307,7 @@ def verify_merged_revision(
 
 
 class RevisionNotMergedError(SyncFailure):
-    """Requested revision exists but has not been merged into the main branch."""
+    """请求的修订版本存在，但尚未合并到主分支。"""
 
     code = "REVISION_NOT_MERGED"
     http_status = 409
@@ -336,17 +331,17 @@ class RevisionNotMergedError(SyncFailure):
 
 
 # ---------------------------------------------------------------------------
-# Isolated committed snapshot
+# 隔离的已提交快照
 # ---------------------------------------------------------------------------
 
 
 @dataclass
 class RevisionSnapshot:
-    revision: str            # full commit SHA
+    revision: str            # 完整提交 SHA
     main_branch: str
     root: Path
-    settings: Settings      # Settings re-rooted at the snapshot directory
-    data_rel: str           # data path relative to Git root (POSIX)
+    settings: Settings      # 以快照目录为根重新定位的 Settings
+    data_rel: str           # 相对于 Git 根的数据路径（POSIX）
 
     @property
     def data_path(self) -> Path:
@@ -360,17 +355,17 @@ def _relative_to_repo(path: Path, repo_top: Path, *, label: str) -> str:
         rel = resolved_path.relative_to(resolved_top)
     except ValueError as exc:
         raise SyncFailure(
-            f"{label} {resolved_path} is outside the Git repository {resolved_top}; "
-            "only committed repository content may be projected.",
+            f"{label} {resolved_path} 在 Git 仓库 {resolved_top} 之外；"
+            "只能投影已提交的仓库内容。",
             stage="git",
         ) from exc
     return rel.as_posix().rstrip("/")
 
 
 def _extract_committed_paths(repo_top: Path, revision: str, paths: list[str], dest_root: Path) -> None:
-    """Extract specific committed paths from ``revision`` into ``dest_root``.
+    """将 ``revision`` 中的特定已提交路径提取到 ``dest_root``。
 
-    Nothing from the working tree or index is consulted.
+    不读取工作区或暂存区的任何内容。
     """
     clean_paths = [p for p in dict.fromkeys(paths) if p]
     if not clean_paths:
@@ -380,7 +375,7 @@ def _extract_committed_paths(repo_top: Path, revision: str, paths: list[str], de
         probe = run_git(repo_top, "ls-tree", "-r", "--name-only", revision, "--", rel)
         if probe.returncode != 0:
             raise SyncFailure(
-                f"Cannot inspect revision {revision[:12]} path {rel!r}: {_decode(probe.stderr)}",
+                f"无法检查修订版本 {revision[:12]} 的路径 {rel!r}：{_decode(probe.stderr)}",
                 stage="git",
             )
         if _decode(probe.stdout):
@@ -397,7 +392,7 @@ def _extract_committed_paths(repo_top: Path, revision: str, paths: list[str], de
         )
         if proc.returncode != 0:
             raise SyncFailure(
-                f"git archive failed for {revision[:12]}: {_decode(proc.stderr)}",
+                f"对 {revision[:12]} 执行 git archive 失败：{_decode(proc.stderr)}",
                 stage="git",
             )
         try:
@@ -410,14 +405,14 @@ def _extract_committed_paths(repo_top: Path, revision: str, paths: list[str], de
                     pure = PurePosixPath(name)
                     if pure.is_absolute() or ".." in pure.parts:
                         raise SyncFailure(
-                            f"Refusing unsafe path from git archive: {member.name!r}", stage="git"
+                            f"拒绝来自 git archive 的不安全路径：{member.name!r}", stage="git"
                         )
                     target = (dest_root / Path(*pure.parts)).resolve()
                     try:
                         target.relative_to(root_resolved)
                     except ValueError as exc:
                         raise SyncFailure(
-                            f"Refusing path escaping snapshot directory: {member.name!r}",
+                            f"拒绝逃逸快照目录的路径：{member.name!r}",
                             stage="git",
                         ) from exc
                     target.parent.mkdir(parents=True, exist_ok=True)
@@ -427,7 +422,7 @@ def _extract_committed_paths(repo_top: Path, revision: str, paths: list[str], de
                     with src, open(target, "wb") as out:
                         shutil.copyfileobj(src, out)
         except tarfile.TarError as exc:
-            raise SyncFailure(f"Invalid archive from git: {exc}", stage="git") from exc
+            raise SyncFailure(f"来自 git 的归档无效：{exc}", stage="git") from exc
 
 
 def create_snapshot(
@@ -437,9 +432,9 @@ def create_snapshot(
     main_branch: str | None = None,
     verify_merge: bool = True,
 ) -> RevisionSnapshot:
-    """Create an isolated snapshot of committed content at ``revision``.
+    """在 ``revision`` 处创建已提交内容的隔离快照。
 
-    The caller must call :func:`cleanup_snapshot` when finished.
+    调用方完成后必须调用 :func:`cleanup_snapshot`。
     """
     repo_top = git_repo_root(settings)
     if verify_merge:
@@ -448,24 +443,24 @@ def create_snapshot(
         sha = resolve_commit(settings, revision)
         branch = resolve_main_branch(settings, main_branch)
 
-    data_rel = _relative_to_repo(Path(settings.data_path), repo_top, label="Data directory")
+    data_rel = _relative_to_repo(Path(settings.data_path), repo_top, label="数据目录")
     paths = [data_rel]
 
     catalog_rel: str | None = None
     catalog_path = settings.catalog_file
     if catalog_path is not None:
-        catalog_rel = _relative_to_repo(Path(settings.catalog_path), repo_top, label="Catalog file")
-        # Only include the catalog when it is outside data/ (otherwise the
-        # directory archive already contains it).  If it is ignored/untracked
-        # inside the committed tree it simply is not extracted.
+        catalog_rel = _relative_to_repo(Path(settings.catalog_path), repo_top, label="目录文件")
+        # 仅当目录位于 data/ 之外时才包含它（否则
+        # 目录归档已经包含它）。如果它在已提交树中被忽略/未跟踪，
+        # 则不会被提取。
         if not (catalog_rel == data_rel or catalog_rel.startswith(data_rel + "/")):
             paths.append(catalog_rel)
 
     snap_root = Path(tempfile.mkdtemp(prefix="okw-snapshot-"))
     try:
         _extract_committed_paths(repo_top, sha, paths, snap_root)
-        # Ensure expected directories exist so empty repositories can still be
-        # projected and validated deterministically.
+        # 确保预期目录存在，使空仓库仍能
+        # 以确定的方式被投影和校验。
         (snap_root / data_rel).mkdir(parents=True, exist_ok=True)
 
         updates: dict[str, Any] = {
@@ -475,12 +470,12 @@ def create_snapshot(
         if catalog_rel is not None:
             updates["catalog_file"] = Path(catalog_rel)
         else:
-            # Default catalog lives under data/catalog/entities.yaml, which is
-            # already inside the snapshot data directory.
+            # 默认目录位于 data/catalog/entities.yaml，它
+            # 已经位于快照数据目录内。
             updates["catalog_file"] = None
-        # Prevent any accidental absolute allowlist path from the original
-        # repo leaking working-tree state into snapshot processing.  The
-        # snapshot only needs data paths for projection.
+        # 防止原仓库中任何意外的绝对白名单路径把
+        # 工作区状态带入快照处理。快照进行投影时
+        # 只需要数据路径。
         updates["allowlist_file"] = None
         snap_settings = settings.model_copy(update=updates)
         return RevisionSnapshot(
@@ -504,7 +499,7 @@ def cleanup_snapshot(snapshot: RevisionSnapshot) -> None:
 
 
 # ---------------------------------------------------------------------------
-# Sync state / history
+# 同步状态 / 历史
 # ---------------------------------------------------------------------------
 
 
@@ -532,7 +527,7 @@ def _default_state() -> dict[str, Any]:
 
 
 class SyncStateStore:
-    """Persistent sync state and run history under ``data/sync/state.json``."""
+    """``data/sync/state.json`` 下的持久化同步状态与运行历史。"""
 
     def __init__(self, settings: Settings) -> None:
         self.settings = settings
@@ -562,7 +557,7 @@ class SyncStateStore:
 
 
 # ---------------------------------------------------------------------------
-# Active index pointer
+# 活动索引指针
 # ---------------------------------------------------------------------------
 
 
@@ -574,12 +569,11 @@ def _active_pointer(settings: Settings) -> dict[str, Any]:
 def active_index_reference(
     settings: Settings,
 ) -> tuple[dict[str, Any], Path | None]:
-    """Resolve active metadata and directory from a *single* pointer read.
+    """通过*单次*指针读取解析活动元数据与目录。
 
-    Concurrent publication replaces ``active.json`` atomically.  Callers that
-    need both the metadata and the snapshot directory must use this helper so
-    a switch between two reads can never mix metadata from one version with
-    files from another.
+    并发发布会原子替换 ``active.json``。同时需要元数据和快照目录的
+    调用方必须使用此辅助函数，这样两次读取之间发生的切换绝不会把
+    一个版本的元数据与另一版本的文件混在一起。
     """
     pointer = _active_pointer(settings)
     if not pointer:
@@ -602,7 +596,7 @@ def active_index_reference(
         merged = dict(meta)
     else:
         merged = dict(pointer)
-    # The pointer metadata is the publication authority for active identity.
+    # 指针元数据是活动身份的发布权威。
     for key in (
         "index_version",
         "wiki_revision",
@@ -625,7 +619,7 @@ def active_index_reference(
 
 
 def active_index_metadata(settings: Settings) -> dict[str, Any]:
-    """Return metadata for the currently active index, or ``{}`` if none."""
+    """返回当前活动索引的元数据；若不存在则返回 ``{}``。"""
     return active_index_reference(settings)[0]
 
 
@@ -634,7 +628,7 @@ def active_index_dir(settings: Settings) -> Path | None:
 
 
 # ---------------------------------------------------------------------------
-# Sync result
+# 同步结果
 # ---------------------------------------------------------------------------
 
 
@@ -654,12 +648,12 @@ class SyncResult:
 
 
 # ---------------------------------------------------------------------------
-# Atomic sync manager
+# 原子同步管理器
 # ---------------------------------------------------------------------------
 
 
 class SyncManager:
-    """Builds projections from merged Git revisions and publishes atomically."""
+    """从已合并的 Git 修订版本构建投影并原子发布。"""
 
     def __init__(
         self,
@@ -675,7 +669,7 @@ class SyncManager:
         self._lock_path = settings.indexes_path / ".sync.lock"
         self._thread_lock = threading.RLock()
 
-    # --- status -----------------------------------------------------------
+    # --- 状态 -----------------------------------------------------------
     def status(self) -> dict[str, Any]:
         active = active_index_metadata(self.settings)
         state = self.state_store.load()
@@ -696,7 +690,7 @@ class SyncManager:
             "history": state["history"],
         }
 
-    # --- public operations ------------------------------------------------
+    # --- 公共操作 ------------------------------------------------
     def sync(
         self,
         revision: str | None = None,
@@ -705,8 +699,8 @@ class SyncManager:
         main_branch: str | None = None,
     ) -> SyncResult:
         with self._thread_lock:
-            # Validate caller overrides against locally configured integration
-            # branch before touching sync state or publishing anything.
+            # 在改动同步状态或发布任何内容之前，先对照本地配置的
+            # 集成分支校验调用方覆盖值。
             cleaned_branch: str | None = None
             if main_branch is not None:
                 cleaned_branch = str(main_branch).strip() or None
@@ -722,6 +716,26 @@ class SyncManager:
     ) -> SyncResult:
         return self.sync(revision=revision, rebuild=True, main_branch=main_branch)
 
+    def rebuild_worktree(
+        self,
+        *,
+        revision: str = "WORKTREE",
+        extra_meta: dict[str, Any] | None = None,
+        on_published: Callable[[], None] | None = None,
+    ) -> SyncResult:
+        """从当前工作区重建并原子发布索引。
+
+        本体应用先编译当前工作区，再通过此入口投影未提交的 Wiki 页面。
+        普通同步继续只接受已合并的 Git revision。
+        """
+        with self._thread_lock:
+            with FileLock(self._lock_path):
+                return self._rebuild_worktree_locked(
+                    revision=revision,
+                    extra_meta=extra_meta,
+                    on_published=on_published,
+                )
+
     def retry(self, *, rebuild: bool = False) -> SyncResult:
         with self._thread_lock:
             with FileLock(self._lock_path):
@@ -733,7 +747,7 @@ class SyncManager:
                     or "HEAD"
                 )
                 if sync.get("status") != "failed":
-                    # Nothing failed; publish current main tip deterministically.
+                    # 没有失败；确定性地发布当前主分支顶端。
                     target = "HEAD"
                 return self._sync_locked(
                     revision=target,
@@ -741,7 +755,7 @@ class SyncManager:
                     main_branch=None,
                 )
 
-    # --- internals --------------------------------------------------------
+    # --- 内部实现 --------------------------------------------------------
     def _record_start(
         self,
         *,
@@ -795,7 +809,7 @@ class SyncManager:
         active_before: dict[str, Any],
         previous_preserved: bool,
     ) -> SyncResult:
-        # Refresh active metadata: it must still be the prior active index.
+        # 刷新活动元数据：它必须仍是先前的活动索引。
         active_after = active_index_metadata(self.settings)
         finished = utcnow_iso()
         failed_sync = dict(sync)
@@ -821,7 +835,7 @@ class SyncManager:
             }
         )
         if active_before and not active_after:
-            # Should never happen with atomic publishing; make it explicit.
+            # 原子发布下不应发生；这里显式标记。
             failed_sync["previous_index_preserved"] = False
         state = dict(state)
         history = list(state.get("history") or [])
@@ -881,14 +895,14 @@ class SyncManager:
         return candidate
 
     def _create_staging_root(self) -> Path:
-        """Create a very short staging root on the same volume as the index.
+        """在与索引同一卷上创建一个尽可能短的暂存根目录。
 
-        LanceDB persists temporary transaction files under long
-        ``vectors/*.lance/_transactions/...`` paths.  On Windows, nesting a
-        projection staging directory below ``data/indexes/.staging/<version>``
-        plus Projector's own hidden sibling staging directory exceeds legacy
-        MAX_PATH (~260) in pytest temp trees.  A short root such as
-        ``%TEMP%/okw-xxxxxxxx`` keeps every derived path well below that.
+        LanceDB 会把临时事务文件持久化在很长的
+        ``vectors/*.lance/_transactions/...`` 路径下。在 Windows 上，将
+        投影暂存目录嵌套在 ``data/indexes/.staging/<version>`` 之下，
+        再加上 Projector 自己的隐藏同级暂存目录，在 pytest 临时目录树中
+        会超过旧版 MAX_PATH（约 260）。像 ``%TEMP%/okw-xxxxxxxx`` 这样的
+        短根目录能让所有派生路径都远低于该限制。
         """
         indexes = self.settings.indexes_path
         indexes.mkdir(parents=True, exist_ok=True)
@@ -920,7 +934,7 @@ class SyncManager:
             drive_root = Path(str(indexes.resolve().anchor))
             if drive_root.is_dir() and _same_volume(drive_root):
                 bases.append(drive_root)
-        # Last resort stays same-volume even if the path is longer than ideal.
+        # 最后兜底仍保持同卷，即使路径比理想情况更长。
         bases.append(indexes)
         for base in bases:
             try:
@@ -928,30 +942,30 @@ class SyncManager:
             except OSError:
                 continue
         raise SyncFailure(
-            f"Cannot create a staging directory on the index volume near {indexes}.",
+            f"无法在 {indexes} 附近的索引卷上创建暂存目录。",
             stage="projection",
         )
 
     @staticmethod
     def _publish_staged_dir(src: Path, dst: Path) -> None:
-        """Move the validated staging directory into ``versions/<version>``.
+        """将已校验的暂存目录移入 ``versions/<version>``。
 
-        ``os.replace`` is atomic when source/destination share a volume.  If a
-        short staging root ends up on another filesystem, fall back to a full
-        copy then remove the temporary source; never leave a partial target.
+        当源与目标位于同一卷时 ``os.replace`` 是原子的。如果短暂存根目录
+        落在另一文件系统上，则回退为完整复制再删除临时源；绝不留下一半的
+        目标目录。
         """
         dst.parent.mkdir(parents=True, exist_ok=True)
         if dst.exists():
             raise SyncFailure(
-                f"Target index version directory already exists: {dst}", stage="publish"
+                f"目标索引版本目录已存在：{dst}", stage="publish"
             )
         try:
             os.replace(src, dst)
             return
         except OSError as first_exc:
-            # Cross-device moves raise EXDEV/Windows error 17; some Windows
-            # filter drivers also reject directory renames with permission
-            # errors.  Copying the already-validated tree preserves integrity.
+            # 跨设备移动会抛出 EXDEV/Windows 错误 17；有些 Windows
+            # 过滤驱动还会以权限错误拒绝目录重命名。复制
+            # 已校验的目录树可以保持完整性。
             try:
                 shutil.copytree(src, dst)
             except Exception:
@@ -971,8 +985,8 @@ class SyncManager:
         active_dir = active_index_dir(settings)
         requested = revision or "HEAD"
 
-        # Resolve a concrete commit SHA early so failure state records it when
-        # possible; still record the raw target if resolution fails.
+        # 尽早解析出具体提交 SHA，以便失败状态在可能时记录它；
+        # 若解析失败仍记录原始目标。
         target_for_state = requested
         state, sync = self._record_start(
             target=requested,
@@ -988,7 +1002,7 @@ class SyncManager:
         published = False
         try:
             try:
-                # Validate merge status and create the isolated snapshot.
+                # 校验合并状态并创建隔离快照。
                 snapshot = self.snapshot_factory(
                     settings,
                     requested,
@@ -1003,8 +1017,8 @@ class SyncManager:
                     self.state_store.save(state)
                 self._validate_snapshot_paths(snapshot)
             except SyncFailure as exc:
-                # Preflight/archive failures keep the old active index and get
-                # persisted with failed status/can_retry.
+                # 预检/归档失败保留旧活动索引，并持久化为
+                # failed 状态/can_retry。
                 result = self._record_failure(
                     state,
                     sync,
@@ -1029,12 +1043,11 @@ class SyncManager:
                 try:
                     shutil.copytree(active_dir, staging_dir)
                 except (OSError, shutil.Error) as exc:
-                    # A live LocalBackend / pinned QA reader can keep the old
-                    # active graph.lbug or LanceDB files open on Windows, so
-                    # copying that directory fails (WinError 32/33).  Preserve
-                    # the old version untouched and publish an isolated full
-                    # rebuild from the committed snapshot instead, recording
-                    # the real mode and fallback reason.
+                    # 运行中的 LocalBackend / 固定的 QA 读取器在 Windows 上可能
+                    # 保持旧的 active graph.lbug 或 LanceDB 文件打开，导致
+                    # 复制该目录失败（WinError 32/33）。此时保持
+                    # 旧版本不变，改为从已提交快照发布一个隔离的全量
+                    # 重建，并记录真实模式和回退原因。
                     if staging_dir.exists():
                         shutil.rmtree(staging_dir, ignore_errors=True)
                     staging_dir.mkdir(parents=True, exist_ok=True)
@@ -1051,7 +1064,7 @@ class SyncManager:
             else:
                 staging_dir.mkdir(parents=True, exist_ok=True)
 
-            # Build in the staging directory against the isolated snapshot.
+            # 在暂存目录中基于隔离快照进行构建。
             try:
                 meta = self._build_staged(
                     snapshot=snapshot,
@@ -1065,7 +1078,7 @@ class SyncManager:
                     error: BaseException = exc
                 else:
                     error = ProjectionFailure(
-                        f"Projection build failed: {exc}", stage="projection"
+                        f"投影构建失败：{exc}", stage="projection"
                     )
                     error.__cause__ = exc
                 result = self._record_failure(
@@ -1084,8 +1097,8 @@ class SyncManager:
                     }
                 raise error
 
-            # Atomically publish the staged version directory, then atomically
-            # swap the active pointer only after everything succeeded.
+            # 原子发布暂存版本目录，然后仅在全部成功之后
+            # 原子切换活动指针。
             settings.versions_path.mkdir(parents=True, exist_ok=True)
             final_dir = settings.versions_path / version
             actual_mode = "incremental" if incremental else "rebuild"
@@ -1128,10 +1141,9 @@ class SyncManager:
                     previous_preserved=bool(active_before),
                 )
             except BaseException:
-                # The success state could not be persisted: roll the active
-                # pointer back to the previous complete index so status and
-                # served index stay consistent, and let the failure path clean
-                # up the uncommitted version directory.
+                # 成功状态无法持久化：将活动指针回滚到先前的完整索引，
+                # 使状态与实际提供服务的索引保持一致，并让失败路径
+                # 清理未提交的版本目录。
                 restored = False
                 try:
                     if previous_pointer_bytes is not None:
@@ -1153,8 +1165,8 @@ class SyncManager:
                 raise
             return result
         except SyncFailure as exc:
-            # Already recorded if it came from preflight/build handlers; guard
-            # against unexpected raise points (e.g. publish pointer failure).
+            # 若来自预检/构建处理函数则已记录；对意外的抛出点
+            # （例如发布指针失败）做防护。
             if not self._is_recorded_failure(state, sync):
                 try:
                     result = self._record_failure(
@@ -1174,8 +1186,8 @@ class SyncManager:
                     pass
             raise
         except BackendError as exc:
-            # Projection build failures are raised as their concrete backend
-            # error type (e.g. ProjectionFailure, not wrapped into SyncFailure).
+            # 投影构建失败会以其具体的后端错误类型抛出
+            # （例如 ProjectionFailure，而不是包装成 SyncFailure）。
             if not self._is_recorded_failure(state, sync):
                 try:
                     result = self._record_failure(
@@ -1195,7 +1207,7 @@ class SyncManager:
                     pass
             raise
         except Exception as exc:
-            err = SyncFailure(f"Sync failed: {exc}", stage="sync")
+            err = SyncFailure(f"同步失败：{exc}", stage="sync")
             err.__cause__ = exc
             if not self._is_recorded_failure(state, sync):
                 try:
@@ -1222,9 +1234,9 @@ class SyncManager:
             if staging_root is not None and staging_root.exists():
                 shutil.rmtree(staging_root, ignore_errors=True)
             if moved_dir is not None and not published:
-                # Publication did not complete: the old active pointer is still
-                # in place.  Remove the uncommitted version directory so it
-                # cannot be mistaken for a published index.
+                # 发布未完成：旧活动指针仍在原处。
+                # 删除未提交的版本目录，以免它
+                # 被误认为已发布的索引。
                 shutil.rmtree(moved_dir, ignore_errors=True)
 
     def _is_recorded_failure(self, state: dict[str, Any], sync: dict[str, Any]) -> bool:
@@ -1237,7 +1249,7 @@ class SyncManager:
     def _validate_snapshot_paths(self, snapshot: RevisionSnapshot) -> None:
         data_rel = snapshot.data_rel
         if not data_rel or data_rel.startswith(".."):
-            raise SyncFailure("Snapshot data path is invalid.", stage="git")
+            raise SyncFailure("快照数据路径无效。", stage="git")
         for required in (
             snapshot.settings.wiki_path,
             snapshot.settings.sources_path,
@@ -1248,7 +1260,7 @@ class SyncManager:
                 resolved.relative_to(snapshot.root.resolve())
             except ValueError as exc:
                 raise SyncFailure(
-                    f"Snapshot path {resolved} escapes isolated snapshot root.", stage="git"
+                    f"快照路径 {resolved} 逃逸出隔离快照根目录。", stage="git"
                 ) from exc
 
     def _build_staged(
@@ -1270,8 +1282,8 @@ class SyncManager:
         try:
             projector = self.projector_factory(snap_settings, staging_dir, **kwargs)
         except TypeError:
-            # Allow lightweight test/projector factories accepting positional
-            # settings/index_dir only.
+            # 允许仅接受位置参数 settings/index_dir 的
+            # 轻量测试/投影器工厂。
             projector = self.projector_factory(snap_settings, staging_dir)
         if incremental:
             meta = projector.update(
@@ -1287,9 +1299,174 @@ class SyncManager:
             meta = _read_json(staging_dir / "meta.json", {})
         if not isinstance(meta, dict) or not meta:
             raise ProjectionFailure(
-                "Projection finished without producing index metadata.", stage="projection"
+                "投影完成但未生成索引元数据。", stage="projection"
             )
         return meta
+
+    def _build_worktree_staged(
+        self,
+        *,
+        staging_dir: Path,
+        revision: str,
+        version: str,
+        extra_meta: dict[str, Any] | None,
+    ) -> dict[str, Any]:
+        kwargs: dict[str, Any] = {
+            "wiki_dir": self.settings.wiki_path,
+            "sources_dir": self.settings.sources_path,
+            "manifest_path": self.settings.imports_manifest_path,
+            "wiki_revision": revision,
+            "index_version": version,
+        }
+        try:
+            projector = self.projector_factory(self.settings, staging_dir, **kwargs)
+        except TypeError:
+            projector = self.projector_factory(self.settings, staging_dir)
+        try:
+            meta = projector.rebuild(
+                wiki_revision=revision,
+                index_version=version,
+                extra_meta=extra_meta,
+            )
+        except TypeError:
+            meta = projector.rebuild(
+                wiki_revision=revision,
+                index_version=version,
+            )
+        if not isinstance(meta, dict):
+            meta = _read_json(staging_dir / "meta.json", {})
+        if not isinstance(meta, dict) or not meta:
+            raise ProjectionFailure(
+                "投影完成但未生成索引元数据。", stage="projection"
+            )
+        if extra_meta:
+            meta.update(extra_meta)
+            _write_json(staging_dir / "meta.json", meta)
+        return meta
+
+    def _rebuild_worktree_locked(
+        self,
+        *,
+        revision: str,
+        extra_meta: dict[str, Any] | None,
+        on_published: Callable[[], None] | None,
+    ) -> SyncResult:
+        settings = self.settings
+        active_before = active_index_metadata(settings)
+        state, sync = self._record_start(
+            target=revision,
+            active_meta=active_before,
+            rebuild=True,
+            main_branch=None,
+            previous=active_before,
+        )
+        staging_root: Path | None = None
+        staging_dir: Path | None = None
+        moved_dir: Path | None = None
+        published = False
+        try:
+            version = self._unique_version(revision)
+            staging_root = self._create_staging_root()
+            staging_dir = staging_root / "idx"
+            staging_dir.mkdir(parents=True, exist_ok=True)
+            meta = self._build_worktree_staged(
+                staging_dir=staging_dir,
+                revision=revision,
+                version=version,
+                extra_meta=extra_meta,
+            )
+            self._validate_staged(staging_dir, meta)
+
+            settings.versions_path.mkdir(parents=True, exist_ok=True)
+            final_dir = settings.versions_path / version
+            self._publish_staged_dir(staging_dir, final_dir)
+            moved_dir = final_dir
+            staging_dir = None
+
+            published_at = utcnow_iso()
+            pointer = dict(meta)
+            pointer.update(
+                {
+                    "index_version": version,
+                    "wiki_revision": revision,
+                    "wiki_revision_short": revision[:7],
+                    "relative_path": f"versions/{version}",
+                    "published_at": published_at,
+                    "active_since": published_at,
+                    "sync_run_id": sync.get("run_id"),
+                    "sync_mode": "rebuild",
+                    "requested_mode": "rebuild",
+                }
+            )
+            try:
+                previous_pointer_bytes = settings.active_pointer_path.read_bytes()
+            except OSError:
+                previous_pointer_bytes = None
+            pointer_existed = settings.active_pointer_path.exists()
+            _write_json(settings.active_pointer_path, pointer)
+            published = True
+            try:
+                if on_published is not None:
+                    on_published()
+                active_after = active_index_metadata(settings)
+                return self._record_success(
+                    state,
+                    sync,
+                    target=revision,
+                    meta=meta,
+                    active_after=active_after,
+                    previous_preserved=bool(active_before),
+                )
+            except BaseException:
+                try:
+                    if previous_pointer_bytes is not None:
+                        atomic_write_bytes(settings.active_pointer_path, previous_pointer_bytes)
+                    elif not pointer_existed:
+                        settings.active_pointer_path.unlink(missing_ok=True)
+                    published = False
+                except OSError:
+                    pass
+                raise
+        except BackendError as exc:
+            if not self._is_recorded_failure(state, sync):
+                result = self._record_failure(
+                    state,
+                    sync,
+                    error=exc,
+                    target=revision,
+                    active_before=active_before,
+                    previous_preserved=bool(active_before),
+                )
+                exc.details = {
+                    **getattr(exc, "details", {}),
+                    "sync": result.sync,
+                    "active_index": result.active_index,
+                }
+            raise
+        except Exception as exc:
+            error = SyncFailure(f"工作区索引重建失败：{exc}", stage="sync")
+            error.__cause__ = exc
+            if not self._is_recorded_failure(state, sync):
+                result = self._record_failure(
+                    state,
+                    sync,
+                    error=error,
+                    target=revision,
+                    active_before=active_before,
+                    previous_preserved=bool(active_before),
+                )
+                error.details = {
+                    "sync": result.sync,
+                    "active_index": result.active_index,
+                }
+            raise error from exc
+        finally:
+            if staging_dir is not None and staging_dir.exists():
+                shutil.rmtree(staging_dir, ignore_errors=True)
+            if staging_root is not None and staging_root.exists():
+                shutil.rmtree(staging_root, ignore_errors=True)
+            if moved_dir is not None and moved_dir.exists() and not published:
+                shutil.rmtree(moved_dir, ignore_errors=True)
 
     def _validate_staged(self, staging_dir: Path, meta: dict[str, Any]) -> None:
         required_files = [
@@ -1303,11 +1480,11 @@ class SyncManager:
             missing.append("vectors/")
         if missing:
             raise ProjectionFailure(
-                f"Staged projection is incomplete; missing: {', '.join(missing)}",
+                f"暂存投影不完整；缺少：{', '.join(missing)}",
                 stage="validation",
             )
 
-        # Verify the projections open and are readable before publication.
+        # 发布前验证投影能够打开且可读。
         try:
             from .graph_store import GraphStore
             from .vector_store import VectorStore
@@ -1319,17 +1496,17 @@ class SyncManager:
                 vectors = VectorStore(staging_dir / "vectors", dimension=dimension)
                 vectors.counts()
             elif not (staging_dir / "vectors").is_dir():
-                raise ProjectionFailure("Vector projection directory missing.", stage="validation")
+                raise ProjectionFailure("向量投影目录缺失。", stage="validation")
         except ProjectionFailure:
             raise
         except Exception as exc:
             raise ProjectionFailure(
-                f"Staged projection failed validation: {exc}", stage="validation"
+                f"暂存投影校验失败：{exc}", stage="validation"
             ) from exc
 
 
 # ---------------------------------------------------------------------------
-# Local git hook + targeted auto-commit helpers
+# 本地 git 钩子 + 定向自动提交辅助函数
 # ---------------------------------------------------------------------------
 
 
@@ -1338,7 +1515,7 @@ def _git_path(settings: Settings, *args: str) -> Path:
     proc = run_git(repo, "rev-parse", "--git-path", *args)
     if proc.returncode != 0:
         raise SyncFailure(
-            f"Cannot resolve git path {args}: {_decode(proc.stderr)}", stage="git"
+            f"无法解析 git 路径 {args}：{_decode(proc.stderr)}", stage="git"
         )
     raw = Path(_decode(proc.stdout))
     return raw if raw.is_absolute() else (repo / raw)
@@ -1353,7 +1530,7 @@ def hook_script(settings: Settings, *, revision: str = "HEAD") -> str:
     repo_arg = shlex.quote(repo_posix)
     data_dir = settings.data_dir
     if not Path(data_dir).is_absolute():
-        # Preserve the relative data directory setting when running in repo.
+        # 在仓库内运行时保留相对数据目录设置。
         data_posix = Path(data_dir).as_posix()
     else:
         try:
@@ -1364,16 +1541,16 @@ def hook_script(settings: Settings, *, revision: str = "HEAD") -> str:
     src_root = Path(__file__).resolve().parents[1].as_posix()
     return (
         "#!/bin/sh\n"
-        f"{HOOK_MARKER} (installed by backend.cli hook-install)\n"
-        "# Rebuilds graph + vector projections from the merged revision after a merge.\n"
+        f"{HOOK_MARKER}（由 backend.cli hook-install 安装）\n"
+        "# 合并后从已合并的修订版本重建图 + 向量投影。\n"
         "set -eu\n"
         f"REPO_ROOT={repo_arg}\n"
         "cd \"$REPO_ROOT\"\n"
         f"export OKW_REPO_ROOT=\"$REPO_ROOT\"\n"
         f"export OKW_DATA_DIR={shlex.quote(data_posix)}\n"
-        # A single Windows/POSIX path is valid for both Git Bash and Python;
-        # appending an inherited colon-separated PYTHONPATH breaks Python on
-        # Windows where os.pathsep is ';'.
+        # 单个 Windows/POSIX 路径对 Git Bash 和 Python 都有效；
+        # 追加继承来的冒号分隔 PYTHONPATH 会破坏
+        # Windows 上的 Python，因为那里 os.pathsep 是 ';'。
         f"export PYTHONPATH={shlex.quote(src_root)}\n"
         f"exec {shlex.quote(python_exe)} -m backend.cli sync --revision {shlex.quote(revision)} --repo-root \"$REPO_ROOT\"\n"
     )
@@ -1384,7 +1561,7 @@ def install_git_hook(
 ) -> Path:
     if hook not in {"post-merge", "post-rewrite"}:
         raise ValidationFailure(
-            f"Unsupported hook {hook!r}; supported hooks: post-merge, post-rewrite.",
+            f"不支持的钩子 {hook!r}；支持的钩子：post-merge、post-rewrite。",
             stage="git",
             field="hook",
         )
@@ -1397,7 +1574,7 @@ def install_git_hook(
         existing = target.read_text(encoding="utf-8", errors="replace")
         if HOOK_MARKER not in existing:
             raise ConfigurationError(
-                f"Refusing to overwrite existing non-okw hook {target}; re-run with --force to replace.",
+                f"拒绝覆盖已存在的非 okw 钩子 {target}；请使用 --force 重新运行以替换。",
                 stage="git",
                 file=str(target),
             )
@@ -1410,18 +1587,18 @@ def install_git_hook(
 
 
 # ---------------------------------------------------------------------------
-# Working tree helpers for safe, targeted auto-commit after uploads
+# 上传后用于安全定向自动提交的工作区辅助函数
 # ---------------------------------------------------------------------------
 
 
 def dirty_paths(settings: Settings) -> set[str]:
-    """Return repo-relative POSIX paths that are dirty (staged, unstaged, untracked)."""
+    """返回脏（已暂存、未暂存、未跟踪）的仓库相对 POSIX 路径。"""
     repo = git_repo_root(settings)
     paths: set[str] = set()
     proc = run_git(repo, "status", "--porcelain=v1", "-z", "--untracked-files=all")
     if proc.returncode != 0:
         raise SyncFailure(
-            f"git status failed: {_decode(proc.stderr)}", stage="git"
+            f"git status 失败：{_decode(proc.stderr)}", stage="git"
         )
     tokens = proc.stdout.split(b"\0")
     i = 0
@@ -1467,10 +1644,10 @@ def commit_paths(
     *,
     preexisting_dirty: set[str] | None = None,
 ) -> dict[str, Any]:
-    """Commit only ``paths`` (repo-relative) to the current branch.
+    """仅将 ``paths``（仓库相对路径）提交到当前分支。
 
-    Never uses ``git add -A``.  Pre-existing dirty/staged edits under the same
-    paths are refused so an upload can never sweep up user edits.
+    绝不使用 ``git add -A``。相同路径下预先存在的脏/已暂存修改会被拒绝，
+    这样上传永远不会把用户的修改一并卷入。
     """
     repo = git_repo_root(settings)
     rel_paths: list[str] = []
@@ -1481,7 +1658,7 @@ def commit_paths(
                 p = p.resolve().relative_to(repo.resolve())
             except ValueError as exc:
                 raise ValidationFailure(
-                    f"Path {raw} is outside the Git repository.", stage="git", field="path"
+                    f"路径 {raw} 在 Git 仓库之外。", stage="git", field="path"
                 ) from exc
         rel = p.as_posix().strip("/")
         if rel and rel not in rel_paths:
@@ -1500,11 +1677,11 @@ def commit_paths(
             "conflicts": conflicts,
         }
 
-    # Combine working-tree and staged changes under our paths explicitly.
+    # 显式合并我们这些路径下的工作区与暂存区修改。
     add = run_git(repo, "add", "-A", "--", *rel_paths)
     if add.returncode != 0:
         raise SyncFailure(
-            f"git add failed: {_decode(add.stderr)}", stage="git"
+            f"git add 失败：{_decode(add.stderr)}", stage="git"
         )
     cached = run_git(repo, "diff", "--cached", "--name-only", "-z", "--", *rel_paths)
     staged_paths = [
@@ -1515,8 +1692,8 @@ def commit_paths(
     if not staged_paths:
         return {"committed": False, "revision": git_head(settings), "paths": rel_paths, "skipped_reason": "no_changes"}
 
-    # `git commit --only -- <paths>` commits only the named pathspec, leaving
-    # any other pre-staged user changes in the index.
+    # `git commit --only -- <paths>` 只提交指定路径，把其他
+    # 已预暂存的用户修改留在索引中。
     commit = run_git(
         repo,
         "commit",
@@ -1529,8 +1706,8 @@ def commit_paths(
     )
     if commit.returncode != 0:
         raise ConfigurationError(
-            "Git commit for imported source failed (check git user.name/user.email "
-            f"configuration): {_decode(commit.stderr) or _decode(commit.stdout)}",
+            "导入来源的 Git 提交失败（请检查 git user.name/user.email "
+            f"配置）：{_decode(commit.stderr) or _decode(commit.stdout)}",
             stage="git",
             file=str(repo),
         )

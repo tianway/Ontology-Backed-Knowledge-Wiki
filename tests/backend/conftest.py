@@ -1,9 +1,9 @@
-"""Pytest fixtures for the backend test suite.
+"""后端测试套件的 Pytest 夹具（fixture）。
 
-Helper functions live in :mod:`okw_backend_test_helpers` (a uniquely named
-module) so collecting ``tests/backend`` together with ``tests/qa`` cannot let
-the QA ``conftest.py`` shadow backend helper imports.  Fixtures below remain in
-``conftest.py`` so pytest discovers them automatically.
+辅助函数位于 :mod:`okw_backend_test_helpers`（一个命名唯一的模块），
+这样同时收集 ``tests/backend`` 与 ``tests/qa`` 时，QA 的 ``conftest.py``
+不会遮蔽后端测试辅助模块的导入。下方的夹具保留在 ``conftest.py`` 中，
+以便 pytest 自动发现它们。
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-from okw_backend_test_helpers import (  # noqa: F401  (re-exported for compatibility)
+from okw_backend_test_helpers import (  # noqa: F401  （为兼容性重新导出）
     ROOT,
     SRC,
     Settings,

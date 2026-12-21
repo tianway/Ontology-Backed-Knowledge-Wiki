@@ -23,7 +23,7 @@ def test_validity_determination_rules():
     assert ended.determination == "not_in_force"
     no_dates_current = ValidityInfo(status="effective").determine(date(2026, 12, 17), historical=False)
     assert no_dates_current.determination == "in_force"
-    assert "dates are not recorded" in (no_dates_current.note or "")
+    assert "未记录生效日期" in (no_dates_current.note or "")
     no_dates_historical = ValidityInfo(status="effective").determine(date(2020, 6, 1), historical=True)
     assert no_dates_historical.determination == "unknown"
     unknown = ValidityInfo().determine(date(2026, 12, 17), historical=False)
@@ -46,7 +46,7 @@ def test_current_query_uses_current_version_and_filters_superseded():
     assert "src-new" in cited_sources
     assert "src-old" not in cited_sources
     assert any(
-        item.get("source_id") == "src-old" and "not in force" in str(item.get("reason"))
+        item.get("source_id") == "src-old" and "查询日期当日不具效力" in str(item.get("reason"))
         for item in answer.retrieval.filtered_out
     )
     user_prompt = llm.calls[0][-1]["content"]
@@ -98,7 +98,7 @@ def test_unknown_validity_is_reported_and_marks_answer_caveated():
     assert all(ev.source_id == "src-unknown" for ev in unknown_evidence)
     user_prompt = llm.calls[0][-1]["content"]
     assert "[unknown_validity]" in user_prompt
-    assert "validity: unknown" in user_prompt
+    assert "效力：unknown" in user_prompt
 
 
 def test_conflicting_claims_are_preserved_and_flagged():
@@ -143,8 +143,8 @@ def test_conflicting_claims_are_preserved_and_flagged():
     cited_sources = {ev.source_id for claim in answer.claims for ev in claim.evidence}
     assert {"src-new", "src-alt"} <= cited_sources
     prompt = seen_messages[0][-1]["content"]
-    assert "Conflicts detected in retrieved evidence" in prompt
-    assert "must be shown" in prompt
+    assert "检索到的证据中检测到冲突" in prompt
+    assert "必须展示相互竞争的观点" in prompt
 
 
 def test_conflict_evidence_excerpts_survive_prompt_and_answer():

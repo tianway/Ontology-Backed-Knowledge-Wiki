@@ -1,13 +1,15 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { defaultApiClient, type WikiApiClient } from "./api";
 import { ImportPanel, isConfirmedIndexedJob, isStaleIndexingWarning } from "./components/ImportPanel";
+import { EvaluationReportPanel } from "./components/EvaluationReportPanel";
+import { OntologyPanel } from "./components/OntologyPanel";
 import { QuestionPanel } from "./components/QuestionPanel";
 import { StatusBar } from "./components/StatusBar";
 import { SyncPanel } from "./components/SyncPanel";
 import { WikiPanel } from "./components/WikiPanel";
 import type { ImportJobRecord, QuerySubmission, SystemStatus, UploadMetadata } from "./types";
 
-type TabId = "ask" | "wiki" | "import" | "sync";
+type TabId = "ask" | "wiki" | "ontology" | "import" | "sync" | "evaluation";
 
 interface AppProps {
   apiClient?: WikiApiClient;
@@ -39,6 +41,7 @@ function pruneStaleWarningsForIndexedJobs(
 export function App({ apiClient = defaultApiClient }: AppProps) {
   const [activeTab, setActiveTab] = useState<TabId>("ask");
   const [status, setStatus] = useState<SystemStatus | null>(null);
+  const [scenarioOntologyVersion, setScenarioOntologyVersion] = useState<string | null>(null);
   const latestStatusRef = useRef<SystemStatus | null>(null);
   const [loadingStatus, setLoadingStatus] = useState(false);
 
@@ -57,6 +60,14 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     try {
       const next = await apiClient.getStatus();
       applyStatus(next);
+      try {
+        const ontology = await apiClient.getActiveOntology();
+        setScenarioOntologyVersion(
+          ontology.active && ontology.ontology ? ontology.ontology.version : null,
+        );
+      } catch {
+        setScenarioOntologyVersion(null);
+      }
     } finally {
       setLoadingStatus(false);
     }
@@ -139,6 +150,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     <div className="app-shell">
       <StatusBar
         status={status}
+        scenarioOntologyVersion={scenarioOntologyVersion}
         loading={loadingStatus}
         onRefresh={() => void refreshStatus()}
         onOpenSyncTab={() => setActiveTab("sync")}
@@ -163,6 +175,14 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
         </button>
         <button
           type="button"
+          className={`tab-btn ${activeTab === "ontology" ? "tab-btn-active" : ""}`}
+          onClick={() => setActiveTab("ontology")}
+          aria-pressed={activeTab === "ontology"}
+        >
+          场景本体
+        </button>
+        <button
+          type="button"
           className={`tab-btn ${activeTab === "import" ? "tab-btn-active" : ""}`}
           onClick={() => setActiveTab("import")}
           aria-pressed={activeTab === "import"}
@@ -177,6 +197,14 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
         >
           同步与索引
           {status?.sync.status === "failed" && <span className="tab-dot-error" aria-hidden="true" />}
+        </button>
+        <button
+          type="button"
+          className={`tab-btn ${activeTab === "evaluation" ? "tab-btn-active" : ""}`}
+          onClick={() => setActiveTab("evaluation")}
+          aria-pressed={activeTab === "evaluation"}
+        >
+          评测报告
         </button>
       </nav>
 
@@ -194,6 +222,13 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
             onIndexChanged={() => {
               void refreshStatus();
             }}
+          />
+        )}
+
+        {activeTab === "ontology" && (
+          <OntologyPanel
+            apiClient={apiClient}
+            onActiveOntologyChanged={() => void refreshStatus()}
           />
         )}
 
@@ -222,6 +257,8 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
             onRunSync={handleRunSync}
           />
         )}
+
+        {activeTab === "evaluation" && <EvaluationReportPanel />}
       </main>
     </div>
   );

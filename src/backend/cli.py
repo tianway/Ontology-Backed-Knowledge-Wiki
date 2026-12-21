@@ -1,12 +1,12 @@
-"""Local backend command-line interface.
+"""本地后端命令行接口。
 
-Commands (see ``backend/__init__.py``): ``serve``, ``doctor``, ``status``,
-``validate``, ``discover``, ``download``, ``import-file``, ``import-dir``,
-``imports``, ``import-retry``, ``compile``, ``rebuild``, ``sync``,
-``hook-install``.
+命令（见 ``backend/__init__.py``）：``serve``、``doctor``、``status``、
+``validate``、``discover``、``download``、``import-file``、``import-dir``、
+``imports``、``import-retry``、``compile``、``rebuild``、``sync``、
+``hook-install``。
 
-All commands print machine-readable JSON to stdout and return a non-zero exit
-code with a structured error envelope on failure.
+所有命令都会向 stdout 输出机器可读的 JSON，失败时返回非零退出码并附带结构化
+错误信封。
 """
 
 from __future__ import annotations
@@ -95,11 +95,11 @@ def _load_settings(env: Mapping[str, str] | None, repo_root: str | None) -> Sett
         try:
             return Settings(_env_file=None, **kwargs)
         except Exception as exc:
-            raise ConfigurationError(f"Invalid backend configuration: {exc}", stage="config") from exc
+            raise ConfigurationError(f"无效的后端配置：{exc}", stage="config") from exc
     try:
         return Settings(**kwargs)
     except Exception as exc:
-        raise ConfigurationError(f"Invalid backend configuration: {exc}", stage="config") from exc
+        raise ConfigurationError(f"无效的后端配置：{exc}", stage="config") from exc
 
 
 def _job_dict(job: ImportJob, *, warnings: list[str] | None = None, extra_metadata: dict[str, Any] | None = None) -> dict[str, Any]:
@@ -173,46 +173,46 @@ def _process_single_import(
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="backend.cli",
-        description="Ontology-Backed Knowledge Wiki local backend CLI",
+        description="Ontology-Backed Knowledge Wiki 本地后端 CLI",
     )
-    parser.add_argument("--repo-root", dest="repo_root", default=None, help="Repository root (default: cwd / OKW_REPO_ROOT)")
-    parser.add_argument("--data-dir", dest="data_dir", default=None, help="Data directory relative to repo root")
+    parser.add_argument("--repo-root", dest="repo_root", default=None, help="仓库根目录（默认：当前目录 / OKW_REPO_ROOT）")
+    parser.add_argument("--data-dir", dest="data_dir", default=None, help="相对于仓库根目录的数据目录")
     sub = parser.add_subparsers(dest="command", required=True)
 
     def add_common(p: argparse.ArgumentParser) -> None:
-        # SUPPRESS keeps a global --repo-root when the flag is not repeated.
+        # 使用 SUPPRESS 可在未重复指定全局 --repo-root 时保留其值。
         p.add_argument("--repo-root", dest="repo_root", default=argparse.SUPPRESS)
         p.add_argument("--data-dir", dest="data_dir", default=argparse.SUPPRESS)
 
-    p_serve = sub.add_parser("serve", help="Run the local FastAPI server")
+    p_serve = sub.add_parser("serve", help="运行本地 FastAPI 服务")
     add_common(p_serve)
     p_serve.add_argument("--host", default=None)
     p_serve.add_argument("--port", type=int, default=None)
 
-    p_doctor = sub.add_parser("doctor", help="Check runtime dependencies and repository configuration")
+    p_doctor = sub.add_parser("doctor", help="检查运行时依赖与仓库配置")
     add_common(p_doctor)
 
-    p_status = sub.add_parser("status", help="Show active index and sync state")
+    p_status = sub.add_parser("status", help="显示活动索引与同步状态")
     add_common(p_status)
 
-    p_validate = sub.add_parser("validate", help="Validate compiled Wiki pages")
+    p_validate = sub.add_parser("validate", help="校验已编译的 Wiki 页面")
     add_common(p_validate)
 
-    p_discover = sub.add_parser("discover", help="Discover allowlisted official source candidates via LLM")
+    p_discover = sub.add_parser("discover", help="通过 LLM 发现白名单内的官方来源候选")
     add_common(p_discover)
     p_discover.add_argument("--topic", required=True)
     p_discover.add_argument("--max-candidates", type=int, default=10)
-    p_discover.add_argument("--output", default=None, help="Write discovery JSON to this path")
-    p_discover.add_argument("--download", action="store_true", help="Download/import accepted candidates after discovery")
-    p_discover.add_argument("--compile", action="store_true", help="Compile after import (or compile current sources)")
-    p_discover.add_argument("--force", action="store_true", help="Force compile all pages")
+    p_discover.add_argument("--output", default=None, help="将发现结果 JSON 写入此路径")
+    p_discover.add_argument("--download", action="store_true", help="发现后下载/导入已接受的候选")
+    p_discover.add_argument("--compile", action="store_true", help="导入后进行编译（或编译当前来源）")
+    p_discover.add_argument("--force", action="store_true", help="强制编译所有页面")
     p_discover.add_argument("--auto-commit", dest="auto_commit", action=argparse.BooleanOptionalAction, default=None)
     p_discover.add_argument("--auto-sync", dest="auto_sync", action=argparse.BooleanOptionalAction, default=None)
 
-    p_download = sub.add_parser("download", help="Download allowlisted source URLs / candidates file and import them")
+    p_download = sub.add_parser("download", help="下载白名单内的来源 URL / 候选文件并导入")
     add_common(p_download)
-    p_download.add_argument("urls", nargs="*", help="Official allowlisted URLs to download")
-    p_download.add_argument("--candidates", default=None, help="Candidates JSON file from 'discover'")
+    p_download.add_argument("urls", nargs="*", help="要下载的官方白名单 URL")
+    p_download.add_argument("--candidates", default=None, help="来自 'discover' 的候选 JSON 文件")
     p_download.add_argument("--title", default=None)
     p_download.add_argument("--issuing-authority", default=None)
     p_download.add_argument("--publication-date", default=None)
@@ -239,29 +239,29 @@ def _build_parser() -> argparse.ArgumentParser:
         p.add_argument("--rationale", default=None)
 
     def add_process_flags(p: argparse.ArgumentParser) -> None:
-        p.add_argument("--compile", action="store_true", help="Compile Wiki pages after import")
-        p.add_argument("--force", action="store_true", help="Force full compile")
+        p.add_argument("--compile", action="store_true", help="导入后编译 Wiki 页面")
+        p.add_argument("--force", action="store_true", help="强制完整编译")
         p.add_argument("--auto-commit", dest="auto_commit", action=argparse.BooleanOptionalAction, default=None)
         p.add_argument("--auto-sync", dest="auto_sync", action=argparse.BooleanOptionalAction, default=None)
 
-    p_file = sub.add_parser("import-file", help="Import one local source file")
+    p_file = sub.add_parser("import-file", help="导入一个本地来源文件")
     add_common(p_file)
     p_file.add_argument("path")
     add_import_meta(p_file)
     add_process_flags(p_file)
 
-    p_dir = sub.add_parser("import-dir", help="Import all supported source files in a directory")
+    p_dir = sub.add_parser("import-dir", help="导入目录中所有受支持的来源文件")
     add_common(p_dir)
     p_dir.add_argument("directory")
     p_dir.add_argument("--recursive", action="store_true")
     p_dir.add_argument("--title-from-stem", action="store_true", default=True)
     add_process_flags(p_dir)
 
-    p_imports = sub.add_parser("imports", help="List recent import jobs")
+    p_imports = sub.add_parser("imports", help="列出最近的导入任务")
     add_common(p_imports)
     p_imports.add_argument("--limit", type=int, default=50)
 
-    p_retry = sub.add_parser("import-retry", help="Retry a failed import job (or all failed jobs)")
+    p_retry = sub.add_parser("import-retry", help="重试一个失败的导入任务（或所有失败任务）")
     add_common(p_retry)
     p_retry.add_argument("job_id", nargs="?", default=None)
     p_retry.add_argument("--limit", type=int, default=50)
@@ -270,22 +270,22 @@ def _build_parser() -> argparse.ArgumentParser:
     p_retry.add_argument("--auto-commit", dest="auto_commit", action=argparse.BooleanOptionalAction, default=None)
     p_retry.add_argument("--auto-sync", dest="auto_sync", action=argparse.BooleanOptionalAction, default=None)
 
-    p_compile = sub.add_parser("compile", help="Compile Wiki pages from imported sources and catalog")
+    p_compile = sub.add_parser("compile", help="根据已导入来源与目录编译 Wiki 页面")
     add_common(p_compile)
     p_compile.add_argument("--force", action="store_true")
 
-    p_rebuild = sub.add_parser("rebuild", help="Full rebuild of graph + vector projections from a merged revision")
+    p_rebuild = sub.add_parser("rebuild", help="基于已合并修订版本完整重建图 + 向量投影")
     add_common(p_rebuild)
-    p_rebuild.add_argument("--revision", default=None, help="Git revision (default: HEAD); must be merged into main")
+    p_rebuild.add_argument("--revision", default=None, help="Git 修订版本（默认：HEAD）；必须已合并到主分支")
     p_rebuild.add_argument("--main-branch", default=None)
 
-    p_sync = sub.add_parser("sync", help="Incrementally sync projections from a merged Git revision")
+    p_sync = sub.add_parser("sync", help="从已合并 Git 修订版本增量同步投影")
     add_common(p_sync)
-    p_sync.add_argument("--revision", default=None, help="Git revision (default: HEAD); must be merged into main")
+    p_sync.add_argument("--revision", default=None, help="Git 修订版本（默认：HEAD）；必须已合并到主分支")
     p_sync.add_argument("--main-branch", default=None)
-    p_sync.add_argument("--rebuild", action="store_true", help="Force a full rebuild instead of incremental update")
+    p_sync.add_argument("--rebuild", action="store_true", help="强制完整重建而非增量更新")
 
-    p_hook = sub.add_parser("hook-install", help="Install a Git hook (post-merge) that runs sync HEAD")
+    p_hook = sub.add_parser("hook-install", help="安装执行 sync HEAD 的 Git 钩子（post-merge）")
     add_common(p_hook)
     p_hook.add_argument("--hook", default="post-merge", choices=["post-merge", "post-rewrite"])
     p_hook.add_argument("--force", action="store_true")
@@ -294,7 +294,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 
 # ---------------------------------------------------------------------------
-# Command implementations
+# 命令实现
 # ---------------------------------------------------------------------------
 
 
@@ -303,7 +303,7 @@ def _cmd_serve(args: argparse.Namespace, settings: Settings) -> int:
         import uvicorn
     except Exception as exc:
         raise ConfigurationError(
-            "uvicorn is required for 'serve'; install requirements.txt", stage="serve"
+            "运行 'serve' 需要 uvicorn；请安装 requirements.txt 中的依赖", stage="serve"
         ) from exc
     from .api import create_app
 
@@ -326,7 +326,7 @@ def _cmd_doctor(args: argparse.Namespace, settings: Settings) -> int:
                 "detail": f"{module} {getattr(mod, '__version__', 'unknown')}",
             }
         except Exception as exc:
-            checks[name] = {"ok": False, "detail": f"{module} import failed: {exc}"}
+            checks[name] = {"ok": False, "detail": f"{module} 导入失败：{exc}"}
     git_ok = False
     git_detail = ""
     try:
@@ -351,12 +351,12 @@ def _cmd_doctor(args: argparse.Namespace, settings: Settings) -> int:
         "detail": (
             f"{active.get('index_version')} @ {active.get('wiki_revision')}"
             if active
-            else "No active index published yet (run 'sync' or 'rebuild')."
+            else "尚未发布活动索引（请运行 'sync' 或 'rebuild'）。"
         ),
     }
     try:
         allow = Allowlist.load(settings.allowlist_path)
-        checks["source_allowlist"] = {"ok": True, "detail": f"{len(allow.entries)} allowlisted domains"}
+        checks["source_allowlist"] = {"ok": True, "detail": f"{len(allow.entries)} 个白名单域名"}
     except Exception as exc:
         checks["source_allowlist"] = {"ok": False, "detail": f"{type(exc).__name__}: {exc}"}
     warnings = settings.config_warnings()
@@ -402,7 +402,7 @@ def _cmd_validate(args: argparse.Namespace, settings: Settings) -> int:
 
 def _cmd_discover(args: argparse.Namespace, settings: Settings) -> int:
     if args.max_candidates < 1:
-        raise ValidationFailure("--max-candidates must be >= 1", stage="discover", field="max_candidates")
+        raise ValidationFailure("--max-candidates 必须 >= 1", stage="discover", field="max_candidates")
     result = discover_candidates(
         args.topic, settings, max_candidates=int(args.max_candidates)
     )
@@ -495,7 +495,7 @@ def _cmd_download(args: argparse.Namespace, settings: Settings) -> int:
         targets.append({"url": url, "metadata": meta})
     if not targets:
         raise ValidationFailure(
-            "No URLs or --candidates file supplied to download.", stage="download", field="urls"
+            "未向 download 提供任何 URL 或 --candidates 文件。", stage="download", field="urls"
         )
 
     service = SourceService(settings)
@@ -589,7 +589,7 @@ def _cmd_import_file(args: argparse.Namespace, settings: Settings) -> int:
 def _cmd_import_dir(args: argparse.Namespace, settings: Settings) -> int:
     root = Path(args.directory)
     if not root.exists() or not root.is_dir():
-        raise NotFoundError(f"Import directory not found: {root}", stage="import", field="directory")
+        raise NotFoundError(f"未找到导入目录：{root}", stage="import", field="directory")
     iterator = root.rglob("*") if args.recursive else root.glob("*")
     supported = {".pdf", ".docx", ".md", ".markdown", ".txt"}
     files = sorted(
@@ -664,7 +664,7 @@ def _cmd_import_dir(args: argparse.Namespace, settings: Settings) -> int:
 
 def _cmd_imports(args: argparse.Namespace, settings: Settings) -> int:
     if args.limit < 1:
-        raise ValidationFailure("--limit must be >= 1", stage="validation", field="limit")
+        raise ValidationFailure("--limit 必须 >= 1", stage="validation", field="limit")
     service = SourceService(settings)
     jobs = service.list_jobs(limit=int(args.limit))
     _emit({"items": [_job_dict(job) for job in jobs]})
@@ -678,7 +678,7 @@ def _cmd_import_retry(args: argparse.Namespace, settings: Settings) -> int:
         raw = store.get_job(args.job_id)
         if raw is None:
             raise NotFoundError(
-                f"Import job {args.job_id!r} was not found.", stage="retry", field="job_id"
+                f"未找到导入任务 {args.job_id!r}。", stage="retry", field="job_id"
             )
         job_ids = [args.job_id]
     else:
@@ -717,7 +717,7 @@ def _cmd_import_retry(args: argparse.Namespace, settings: Settings) -> int:
         warnings.extend(outcome.warnings)
         if changed_elsewhere:
             warnings.append(
-                "Previously generated files were modified since the failed attempt: "
+                "自上次失败尝试以来，先前生成的文件已被修改："
                 + ", ".join(changed_elsewhere)
             )
         if processed.status == "failed":
@@ -801,7 +801,7 @@ def main(argv: Sequence[str] | None = None, *, env: Mapping[str, str] | None = N
     args = parser.parse_args(list(argv) if argv is not None else None)
     handler = _COMMANDS.get(args.command)
     if handler is None:
-        parser.error(f"unknown command: {args.command}")
+        parser.error(f"未知命令：{args.command}")
     try:
         with _env_scope(env):
             settings = _load_settings(env, getattr(args, "repo_root", None))

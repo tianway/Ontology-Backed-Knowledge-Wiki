@@ -1,7 +1,7 @@
-"""Regression tests for explicit Chinese regulation + provision query anchors.
+"""显式中文法规 + 条款查询锚点的回归测试。
 
-All titles/sources here are synthetic fixtures used only to test plumbing;
-they are not real legal material.
+此处所有标题/来源均为仅用于测试管道逻辑的合成夹具，
+并非真实法律材料。
 """
 
 from __future__ import annotations
@@ -88,12 +88,12 @@ def test_multi_regulation_queries_return_no_anchor():
         )
         is None
     )
-    # One bracketed title and one unbracketed title still count as multi-regulation.
+    # 一个带书名号的标题和一个不带书名号的标题仍视为多法规查询。
     assert (
         _anchor("《中华人民共和国行政许可法》第三十二条和行政处罚法第四十二条有什么区别？")
         is None
     )
-    # Two unknown/different titles do not collapse into one anchor.
+    # 两个未知/不同的标题不会合并为一个锚点。
     assert (
         _anchor(
             "《不存在的甲条例》第一条和《不存在的乙条例》第二条",
@@ -138,8 +138,8 @@ def test_version_marked_titles_with_same_core_identity_are_isolated():
     assert old is not None
     assert old.source_ids == frozenset({"src-old"})
 
-    # An explicit version title must not accept evidence titled with the
-    # other version via title fallback when source_id is missing.
+    # 当 source_id 缺失时，显式版本标题不得通过标题回退接受
+    # 另一版本标题的证据。
     class _Ev:
         def __init__(self, title, provision="第二条"):
             self.source_id = None
@@ -175,10 +175,10 @@ def test_anchor_rejects_wrong_provision_and_source():
 
 
 def test_retrieval_filters_same_article_from_other_regulations():
-    """Two regulations sharing Article 2 text: explicit title keeps only its own."""
+    """两个法规共享第二条文本：显式标题只保留自身来源。"""
     shared = "第二条 示例申请应当在十个工作日内提出。"
     backend = make_backend()
-    # Add a second source whose Article 2 has identical text.
+    # 添加第二个来源，其第二条文本相同。
     from qa.models import Evidence
 
     other = Evidence(
@@ -215,7 +215,7 @@ def test_retrieval_filters_same_article_from_other_regulations():
             "validity": {"status": "effective", "effective_from": "2023-01-01"},
         }
     )
-    # Sanity: evidence objects are filterable by the explicit anchor.
+    # 健全性检查：证据对象可按显式锚点过滤。
     anchor = build_query_anchor(
         "《示例现行条例》第二条规定了什么？",
         ["第二条"],

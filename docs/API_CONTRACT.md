@@ -61,8 +61,8 @@ POST /api/imports/{job_id}/retry可重试失败任务。任务响应包含job_id
 
 ### Wiki 编辑与分支/PR 规则
 
-- PUT /api/wiki/page：请求体包含page_id、body（仅Markdown正文；frontmatter与okw:generated区块只读）、可选commit_message、sync、expected_sha256。保存只写入工作区；sync=true时提交到编辑分支（位于主分支或detached HEAD时自动创建并切换到wiki-edit/<页面>-<时间戳>分支），不会直接提交到主分支，也不会直接发布活动索引；响应包含branch、pull_request_required、commit与warnings。
-- POST /api/wiki/page/sync（或POST /api/wiki/page/{page_id}/sync）：页面有未提交修改时先提交到编辑分支并返回status=committed（需Pull Request合并）；当前分支不是主分支时返回409 WIKI_EDIT_MERGE_REQUIRED；位于主分支且修改已合并时，同步主分支HEAD并发布活动索引（status=published）。
+- PUT /api/wiki/page：请求体包含page_id、body（仅Markdown正文；frontmatter与okw:generated区块只读）、可选commit_message、sync、expected_sha256。保存只写入工作区；sync=true时提交被编辑页面：配置了Git远端时提交到编辑分支（位于主分支或detached HEAD时自动创建并切换到wiki-edit/<页面>-<时间戳>分支），不会直接提交到主分支，也不会直接发布活动索引（pull_request_required=true）；未检测到Git远端且位于主分支时直接提交主分支，并在auto_sync开启时同步发布活动索引（status=published，pull_request_required=false）。响应包含branch、pull_request_required、commit、sync与warnings。
+- POST /api/wiki/page/sync（或POST /api/wiki/page/{page_id}/sync）：页面有未提交修改时按上述规则提交（有远端时提交到编辑分支并返回status=committed，需Pull Request合并；无远端且在主分支时直接提交主分支并发布）；当前分支不是主分支时返回409 WIKI_EDIT_MERGE_REQUIRED；位于主分支且修改已合并时，同步主分支HEAD并发布活动索引（status=published）。
 
 如需浏览源页面，page_id可使用sources/<source_id>形式（也可传source_id或Wiki路径前缀）。当前活动索引真实运行列表total=108，详情sources/src_ce59b6f49a9e返回《行政许可法》来源正文38027字符/83 claims。后端Wiki路由专项测试6项与Wiki编辑API专测10项通过；前端Wiki浏览UI已全中文，提供“知识库/Wiki”导航并支持列表与详情加载活动索引页面，本轮文档更新前复跑76项测试通过，历史记录中的类型检查与生产构建已通过。
 
@@ -71,6 +71,7 @@ POST /api/imports/{job_id}/retry可重试失败任务。任务响应包含job_id
 - POST /api/sync/run：同步允许发布的已合并Git revision，可指定revision和rebuild。
 - POST /api/sync/retry：重试失败同步。
 - POST /api/rebuild：对允许发布的合并revision执行全量重建。
+- POST /api/ontology/candidates/{ontology_id}/approve：批准候选本体。默认会先按新本体强制编译 Wiki，再从当前工作区全量重建图谱与向量索引，全部成功后才完成本体应用；请求体传 apply: false 时仅执行兼容性的本体激活流程。应用失败时恢复原活动本体、Wiki 工作区和活动索引。
 
 不能通过API参数或main_branch覆盖绕过未合并revision发布限制。错误响应包含error_code、stage、detail和HTTP状态码。
 

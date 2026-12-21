@@ -1,22 +1,19 @@
-"""Embedding providers for vector projections.
+"""向量投影使用的嵌入供应商。
 
-Providers:
+供应商：
 
-* ``local_hash`` -- deterministic offline feature-hashing embedder (bag of word
-  tokens and CJK character bigrams) used for local POC/tests when no embedding
-  service is configured.  It is explicitly labelled as an offline fallback.
-* ``openai_compatible`` -- calls an OpenAI-compatible ``/embeddings`` endpoint
-  configured via environment variables.
-* ``siliconflow`` -- alias for the SiliconFlow OpenAI-compatible
-  ``https://api.siliconflow.cn/v1/embeddings`` endpoint (defaults to that base
-  URL when ``OKW_EMBEDDING_BASE_URL`` is not set).
+* ``local_hash`` -- 确定性离线特征哈希嵌入器（词元词袋与 CJK 字符二元组），
+  在未配置嵌入服务时用于本地 POC/测试。它被明确标记为离线回退方案。
+* ``openai_compatible`` -- 调用通过环境变量配置的 OpenAI 兼容 ``/embeddings``
+  端点。
+* ``siliconflow`` -- SiliconFlow 的 OpenAI 兼容
+  ``https://api.siliconflow.cn/v1/embeddings`` 端点别名（未设置
+  ``OKW_EMBEDDING_BASE_URL`` 时默认使用该基础 URL）。
 
-Missing configuration raises a clear :class:`ConfigurationError`.  Responses are
-standardized and validated: model name (when returned, and required for
-SiliconFlow), complete unique batch indices, vector count equal to the batch
-length, non-empty finite vectors, and a consistent vector dimension across
-vectors and batches.  Credentials are only sent in the ``Authorization`` header
-and are redacted from error messages.
+缺少配置时会抛出清晰的 :class:`ConfigurationError`。响应会被规范化并校验：
+模型名称（返回时校验，SiliconFlow 必填）、完整且唯一的批次索引、向量数量与
+批次长度一致、向量非空且有限，以及向量与批次间维度一致。凭据仅通过
+``Authorization`` 请求头发送，并在错误消息中脱敏。
 """
 
 from __future__ import annotations
@@ -71,18 +68,18 @@ def _features(text: str) -> list[str]:
                 features.append(piece)
             else:
                 features.extend(piece[i : i + 2] for i in range(len(piece) - 1))
-                features.extend(piece)  # individual characters add recall
+                features.extend(piece)  # 单字补充以提升召回
         else:
             features.append(piece)
     return features
 
 
 class LocalHashEmbedder:
-    """Deterministic offline hashing embedder (not a semantic model)."""
+    """确定性离线哈希嵌入器（非语义模型）。"""
 
     def __init__(self, *, dimension: int = 384, model: str = "local-hash-v1") -> None:
         if dimension <= 0:
-            raise ConfigurationError("OKW_EMBEDDING_DIM must be a positive integer", stage="config")
+            raise ConfigurationError("OKW_EMBEDDING_DIM 必须为正整数", stage="config")
         self._dimension = int(dimension)
         self._model = model
 
@@ -98,8 +95,8 @@ class LocalHashEmbedder:
             "dimension": self._dimension,
             "offline_fallback": True,
             "note": (
-                "Deterministic offline feature-hashing embedder for local POC/tests; "
-                "configure OKW_EMBEDDING_PROVIDER=openai_compatible for real embeddings."
+                "用于本地 POC/测试的确定性离线特征哈希嵌入器；"
+                "如需真实嵌入，请配置 OKW_EMBEDDING_PROVIDER=openai_compatible。"
             ),
         }
 
@@ -127,7 +124,7 @@ class LocalHashEmbedder:
 
 
 class OpenAICompatibleEmbedder:
-    """OpenAI-compatible ``/embeddings`` transport (also used by SiliconFlow)."""
+    """OpenAI 兼容的 ``/embeddings`` 传输实现（SiliconFlow 亦使用）。"""
 
     def __init__(self, settings: Settings) -> None:
         settings.validate_embedding()
@@ -136,8 +133,8 @@ class OpenAICompatibleEmbedder:
         base_url = settings.effective_embedding_base_url
         if not base_url:
             raise ConfigurationError(
-                "Missing required embedding configuration: OKW_EMBEDDING_BASE_URL "
-                "(or QA_EMBED_BASE_URL / EMBEDDING_BASE_URL).",
+                "缺少嵌入所需的配置：OKW_EMBEDDING_BASE_URL"
+                "（或 QA_EMBED_BASE_URL / EMBEDDING_BASE_URL）。",
                 stage="config",
             )
         self.base_url = str(base_url).rstrip("/")
@@ -150,12 +147,12 @@ class OpenAICompatibleEmbedder:
     @property
     def dimension(self) -> int:
         if self._dimension is None:
-            # Probe the configured model once so index projection can size the
-            # LanceDB vector schema before the bulk embedding batches run.
+            # 先探测一次已配置的模型，以便索引投影在批量嵌入运行前
+            # 确定 LanceDB 向量 schema 的维度。
             self._request_batch(["dimension probe"])
-        if self._dimension is None:  # pragma: no cover - defensive
+        if self._dimension is None:  # pragma: no cover - 防御性分支
             raise EmbeddingError(
-                "Embedding dimension could not be determined from the endpoint",
+                "无法从端点确定嵌入维度",
                 stage="embedding",
             )
         return self._dimension
@@ -192,94 +189,94 @@ class OpenAICompatibleEmbedder:
                 detail = ""
             detail = _redact(detail, self.api_key)
             raise EmbeddingError(
-                f"Embedding endpoint returned HTTP {exc.code} for model {self.model!r}: {detail}",
+                f"嵌入端点针对模型 {self.model!r} 返回了 HTTP {exc.code}：{detail}",
                 stage="embedding",
             ) from exc
         except (urllib.error.URLError, socket.timeout, TimeoutError, OSError) as exc:
             raise EmbeddingError(
-                f"Embedding endpoint call failed: {_redact(str(exc), self.api_key)}",
+                f"嵌入端点调用失败：{_redact(str(exc), self.api_key)}",
                 stage="embedding",
             ) from exc
         try:
             raw = json.loads(raw_bytes.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise EmbeddingError(
-                "Embedding endpoint returned invalid JSON", stage="embedding"
+                "嵌入端点返回了无效的 JSON", stage="embedding"
             ) from exc
         if not isinstance(raw, dict):
             raise EmbeddingError(
-                "Embedding endpoint response must be a JSON object", stage="embedding"
+                "嵌入端点响应必须是一个 JSON 对象", stage="embedding"
             )
         returned_model = raw.get("model")
         if returned_model is not None:
             if not isinstance(returned_model, str) or returned_model != self.model:
                 raise EmbeddingError(
-                    f"Embedding endpoint returned model {returned_model!r}, "
-                    f"expected {self.model!r}",
+                    f"嵌入端点返回的模型为 {returned_model!r}，"
+                    f"期望为 {self.model!r}",
                     stage="embedding",
                 )
         elif self.provider == "siliconflow":
             raise EmbeddingError(
-                "Embedding endpoint response is missing the model name",
+                "嵌入端点响应缺少模型名称",
                 stage="embedding",
             )
         data = raw.get("data")
         if not isinstance(data, list):
             raise EmbeddingError(
-                "Embedding endpoint response is missing data[]", stage="embedding"
+                "嵌入端点响应缺少 data[]", stage="embedding"
             )
         if len(data) != len(batch):
             raise EmbeddingError(
-                f"Embedding endpoint returned {len(data)} vectors for {len(batch)} inputs",
+                f"嵌入端点针对 {len(batch)} 个输入返回了 {len(data)} 个向量",
                 stage="embedding",
             )
         by_index: dict[int, list[float]] = {}
         for item in data:
             if not isinstance(item, dict):
                 raise EmbeddingError(
-                    "Embedding endpoint response data[] items must be objects",
+                    "嵌入端点响应的 data[] 元素必须是对象",
                     stage="embedding",
                 )
             index = item.get("index")
             if isinstance(index, bool) or not isinstance(index, int):
                 raise EmbeddingError(
-                    "Embedding endpoint response data[].index must be an integer",
+                    "嵌入端点响应的 data[].index 必须为整数",
                     stage="embedding",
                 )
             if index < 0 or index >= len(batch):
                 raise EmbeddingError(
-                    f"Embedding endpoint response data[].index {index} is out of range",
+                    f"嵌入端点响应的 data[].index {index} 超出范围",
                     stage="embedding",
                 )
             if index in by_index:
                 raise EmbeddingError(
-                    f"Embedding endpoint response has duplicate data[].index {index}",
+                    f"嵌入端点响应的 data[].index {index} 重复",
                     stage="embedding",
                 )
             embedding = item.get("embedding")
             if not isinstance(embedding, (list, tuple)) or not embedding:
                 raise EmbeddingError(
-                    "Embedding endpoint response is missing data[].embedding",
+                    "嵌入端点响应缺少 data[].embedding",
                     stage="embedding",
                 )
             vector: list[float] = []
             for value in embedding:
                 if isinstance(value, bool) or not isinstance(value, (int, float)):
                     raise EmbeddingError(
-                        "Embedding endpoint returned a non-numeric vector value",
+                        "嵌入端点返回了非数值的向量元素",
                         stage="embedding",
                     )
                 number = float(value)
                 if not math.isfinite(number):
                     raise EmbeddingError(
-                        "Embedding endpoint returned a non-finite vector value",
+                        "嵌入端点返回了非有限的向量值",
                         stage="embedding",
                     )
                 vector.append(number)
             by_index[index] = vector
         if set(by_index) != set(range(len(batch))):
             raise EmbeddingError(
-                "Embedding endpoint response indices are incomplete",
+                "嵌入端点响应索引不完整",
                 stage="embedding",
             )
         vectors = [by_index[idx] for idx in range(len(batch))]
@@ -287,15 +284,15 @@ class OpenAICompatibleEmbedder:
         for vector in vectors:
             if len(vector) != dim:
                 raise EmbeddingError(
-                    f"Embedding endpoint returned inconsistent vector dimensions "
-                    f"({len(vector)} vs {dim})",
+                    f"嵌入端点返回的向量维度不一致"
+                    f"（{len(vector)} 与 {dim}）",
                     stage="embedding",
                 )
         if self._dimension is None:
             self._dimension = dim
         elif dim != self._dimension:
             raise EmbeddingError(
-                f"Embedding dimension changed from {self._dimension} to {dim}",
+                f"嵌入维度已从 {self._dimension} 变为 {dim}",
                 stage="embedding",
             )
         return vectors
@@ -320,7 +317,7 @@ def build_embedder(settings: Settings) -> Embedder:
     if provider in {"openai_compatible", "siliconflow"}:
         return OpenAICompatibleEmbedder(settings)
     raise ConfigurationError(
-        f"Unsupported embedding provider {settings.embedding_provider!r}; use "
-        "'local_hash', 'openai_compatible' or 'siliconflow'.",
+        f"不支持的嵌入供应商 {settings.embedding_provider!r}；请使用 "
+        "'local_hash'、'openai_compatible' 或 'siliconflow'。",
         stage="config",
     )

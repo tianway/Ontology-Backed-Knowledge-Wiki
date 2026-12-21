@@ -141,10 +141,9 @@ def test_cli_eval_validate_and_missing_config_errors(tmp_path, capsys, monkeypat
     assert out["approved"] == 1
     assert out["pending"] == 1
 
-    # Missing-config path must be isolated from the repository `.env` (which
-    # may hold a real LLM configuration locally) and from the real active
-    # index: run from an empty temporary working directory so no model,
-    # backend or LadybugDB files are touched.
+    # 缺少配置的路径必须与仓库的 `.env`（本地可能保存真实 LLM 配置）以及
+    # 真实的活动索引隔离：从空的临时工作目录运行，避免触碰任何模型、
+    # 后端或 LadybugDB 文件。
     empty_cwd = tmp_path / "empty_cwd"
     empty_cwd.mkdir()
     monkeypatch.chdir(empty_cwd)
@@ -307,9 +306,9 @@ def test_cli_eval_run_end_to_end_with_local_model_endpoint(tmp_path, capsys, fak
 
 
 # ---------------------------------------------------------------------------
-# CLI .env/OKW/LocalBackend integration.  These tests use a synthetic local
-# HTTP fake model server and a fake backend.backend:LocalBackend module that
-# wraps the in-memory synthetic corpus; no real external model is called.
+# CLI .env/OKW/LocalBackend 集成。这些测试使用本地合成 HTTP 伪模型服务器，
+# 以及包装内存合成语料库的伪 backend.backend:LocalBackend 模块；
+# 不会调用任何真实的外部模型。
 # ---------------------------------------------------------------------------
 
 
@@ -378,7 +377,7 @@ def test_cli_dotenv_okw_config_uses_default_local_backend_and_overrides(
     assert requests and requests[-1]["body"]["model"] == "okw-real-model"
     assert all("your-" not in str(r["body"].get("model")) for r in requests)
 
-    # Explicit environment overrides must win over both .env OKW_* and QA_* values.
+    # 显式环境变量覆盖必须优先于 .env 中的 OKW_* 和 QA_* 值。
     code = main(
         ["answer", "--question", "《示例现行条例》第一条规定了什么？"],
         env={
@@ -434,8 +433,8 @@ def test_cli_explicit_qa_overrides_win_and_default_backend_factory_is_local(
     assert payload["model"]["model"] == "explicit-qa-model"
     assert requests[-1]["body"]["model"] == "explicit-qa-model"
 
-    # When no factory is configured, load_configured_backend defaults to
-    # backend.backend:LocalBackend with resolved Settings from .env/overrides.
+    # 未配置工厂时，load_configured_backend 默认使用 backend.backend:LocalBackend，
+    # 并采用从 .env/覆盖变量解析出的 Settings。
     (tmp_path / ".env").write_text(
         "\n".join(
             [
@@ -470,7 +469,7 @@ def test_cli_explicit_qa_overrides_win_and_default_backend_factory_is_local(
     assert calls and calls[0].llm_model == "settings-model"
     assert calls[0].llm_base_url == base_url
 
-    # Reloading with an explicit override picks up the new model.
+    # 带显式覆盖重新加载时会采用新的模型。
     adapter2 = load_configured_backend(env={"OKW_LLM_MODEL": "override-model"})
     assert adapter2.index_metadata()["index_revision"] == "idx-test-001"
     assert calls[-1].llm_model == "override-model"

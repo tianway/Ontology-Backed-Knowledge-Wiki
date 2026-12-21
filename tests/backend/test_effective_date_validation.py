@@ -1,6 +1,6 @@
-"""Regression tests for effective-date validation and bad-record recovery.
+"""生效日期校验与坏记录修复的回归测试。
 
-Synthetic fixtures only; no real legal material or corpus data is modified.
+仅使用合成夹具；不修改任何真实法律材料或语料数据。
 """
 
 from __future__ import annotations
@@ -52,7 +52,7 @@ def test_import_rejects_inverted_or_equal_effective_dates_before_persisting(tmp_
     assert exc_info.value.http_status == 422
     assert "effective_to" in (exc_info.value.field or "")
     assert "effective_to" in exc_info.value.message
-    # Nothing was persisted to the manifest or source snapshot.
+    # 清单与来源快照中均未持久化任何内容。
     assert not settings.imports_manifest_path.exists() or (
         json.loads(settings.imports_manifest_path.read_text(encoding="utf-8")).get("sources") == {}
     )
@@ -74,7 +74,7 @@ def test_local_file_and_url_entries_share_date_validation(tmp_path):
             "https://www.gov.cn/sample.txt",
             {"effective_from": "2021-01-01", "effective_to": "2020-01-01"},
         )
-    # Transport must not have been called for a rejected date range.
+    # 对于被拒绝的日期范围，不得调用传输层。
     assert not settings.imports_manifest_path.exists()
 
 
@@ -176,7 +176,7 @@ def test_historical_bad_date_record_can_be_repaired_by_same_sha_correct_upload(t
     service = SourceService(settings)
     data = b"Article 1 Historical synthetic provision.\n"
 
-    # Simulate a record persisted by the old buggy importer (bypassing new validation).
+    # 模拟旧版有缺陷的导入器持久化的记录（绕过新校验）。
     bad_meta = SourceMetadata.model_construct(
         source_id="placeholder",
         title="Legacy Bad Synthetic",
@@ -224,17 +224,16 @@ def test_historical_bad_date_record_can_be_repaired_by_same_sha_correct_upload(t
     service.store.save_manifest(manifest)
     assert not (settings.wiki_path / "sources" / f"{sid}.md").exists()
 
-    # While the bad record exists, compiling fails.
+    # 只要坏记录存在，编译就会失败。
     with pytest.raises(WikiValidationError):
         WikiCompiler(settings).compile()
 
-    # Re-upload same bytes without corrected dates is refused and keeps bad record
-    # from silently staying unchanged.
+    # 重新上传相同字节但未更正日期会被拒绝，避免坏记录悄无声息地保持不变。
     with pytest.raises(ImportFailure):
         service.import_upload("legacy.txt", data, {"title": "Legacy Bad Synthetic"})
 
-    # Re-upload same SHA with corrected dates is allowed (not blocked as duplicate)
-    # and persists the corrected interval.
+    # 使用相同 SHA 并更正日期后重新上传是允许的（不会被当作重复项阻止），
+    # 并会持久化更正后的区间。
     repaired = service.import_upload(
         "legacy_fixed.txt",
         data,
@@ -254,7 +253,7 @@ def test_historical_bad_date_record_can_be_repaired_by_same_sha_correct_upload(t
     assert manifest_after["sources"][sid]["effective_from"] == "2020-01-01"
     assert manifest_after["sources"][sid]["effective_to"] == "2025-01-01"
 
-    # Compilation now succeeds and produces the source page.
+    # 现在编译成功并生成来源页面。
     result = WikiCompiler(settings).compile()
     assert f"sources/{sid}.md" in result.added or f"sources/{sid}.md" in result.updated
     assert (settings.wiki_path / "sources" / f"{sid}.md").exists()
@@ -274,8 +273,7 @@ def test_valid_existing_record_is_still_protected_from_override_by_duplicate_upl
             "effective_to": "2025-01-01",
         },
     )
-    # Different valid override on identical bytes must stay a duplicate and not
-    # overwrite the valid record.
+    # 对相同字节使用不同的合法覆盖信息仍应视为重复项，不得覆盖已有的有效记录。
     second = service.import_upload(
         "valid2.txt",
         data,

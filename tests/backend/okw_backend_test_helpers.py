@@ -1,10 +1,9 @@
-"""Shared non-fixture helpers for the backend test suite.
+"""后端测试套件共享的非夹具辅助函数。
 
-This module intentionally has a unique name: ``tests/qa`` also provides a
-top-level ``conftest.py``, and a single pytest invocation collecting both
-suites can otherwise let the other directory's ``conftest`` module shadow the
-helper imports in backend tests.  Pytest fixtures remain in
-``tests/backend/conftest.py`` for automatic discovery.
+本模块刻意使用了唯一的名称：``tests/qa`` 也提供了一个顶层
+``conftest.py``，若在同一次 pytest 调用中同时收集两个测试套件，
+另一个目录的 ``conftest`` 模块可能会遮蔽后端测试中的辅助模块导入。
+Pytest 夹具保留在 ``tests/backend/conftest.py`` 中以便自动发现。
 """
 
 from __future__ import annotations
@@ -84,7 +83,7 @@ def make_docx(path: Path) -> Path:
 
 
 def make_docx_with_soft_breaks(path: Path, paragraphs: list[str | list[str]]) -> Path:
-    """Build a DOCX where list items become soft line breaks inside one paragraph."""
+    """构建一个 DOCX，其中列表项表现为同一段落内的软换行。"""
     from docx import Document
 
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -148,7 +147,7 @@ def run_git(cwd: Path, *args: str) -> str:
         errors="replace",
     )
     if result.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr}\n{result.stdout}")
+        raise RuntimeError(f"git {' '.join(args)} 执行失败: {result.stderr}\n{result.stdout}")
     return result.stdout.strip()
 
 

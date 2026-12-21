@@ -1,6 +1,6 @@
-"""Regressions for prompt evidence budgeting and truncated model output.
+"""提示词证据预算与截断模型输出的回归测试。
 
-Synthetic fixtures only; FakeLLM is an offline deterministic test double.
+仅使用合成夹具；FakeLLM 是离线确定性测试替身。
 """
 
 from __future__ import annotations
@@ -24,7 +24,7 @@ TODAY = date(2026, 12, 17)
 
 
 class _ManyGraphFactsBackend(InMemoryKnowledgeBackend):
-    """Synthetic backend whose graph retrieval returns a large fact set."""
+    """图检索返回大量事实的合成后端。"""
 
     def __init__(self, facts: list[dict[str, Any]], **kwargs: Any) -> None:
         super().__init__(graph_facts=[], **kwargs)
@@ -122,7 +122,7 @@ def test_graph_query_with_84_facts_trims_prompt_evidence_within_top_k_and_keeps_
         today=TODAY,
     )
 
-    # FakeLLM call contract: one JSON-mode generation call with the bounded prompt.
+    # FakeLLM 调用契约：使用受限提示词进行一次 JSON 模式的生成调用。
     assert len(llm.calls) == 1
     assert llm.call_kwargs[0]["json_mode"] is True
     prompt_ids = evidence_ids_from_prompt(llm.calls[0])
@@ -306,7 +306,7 @@ def test_default_max_tokens_is_bounded_increase_and_configured_value_is_passed_t
     assert llm.call_kwargs[0]["max_tokens"] == 6144
     assert llm.call_kwargs[0]["json_mode"] is True
 
-    # Defaults are passed explicitly as well, and normal stop behavior is unchanged.
+    # 默认值同样被显式传入，正常的 stop 行为保持不变。
     default_llm = FakeLLM()
     default_engine = WikiQAEngine(backend, default_llm, QAConfig())
     default_answer = default_engine.answer(
@@ -321,14 +321,14 @@ def test_default_max_tokens_is_bounded_increase_and_configured_value_is_passed_t
 
 def test_prompt_instructs_terse_single_point_claims_and_evidence_ids():
     user_prompt = SYSTEM_PROMPT.lower()
-    # Terse claims, fewer claims and no copied statutory articles.
-    assert "one short claim per distinct legal point" in user_prompt
-    assert "1-3 claims total" in user_prompt
-    assert "do not copy or quote full statutory articles" in user_prompt
-    assert "1-2 short sentences" in user_prompt
-    # Evidence IDs stay mandatory and tied to supporting selected evidence.
+    # 断言简洁、数量更少，且不整段复制法条原文。
+    assert "每个不同的法律要点只写一条简短断言" in user_prompt
+    assert "总共输出 1-3 条断言" in user_prompt
+    assert "不要复制或引用完整的法律条文" in user_prompt
+    assert "1-2 句简短陈述" in user_prompt
+    # 证据 ID 仍为必填，并且必须对应支撑该断言所选证据。
     assert "evidence_ids" in user_prompt
-    assert "never cite an evidence id that does not support" in user_prompt
+    assert "绝不引用不支撑断言文本的证据 id" in user_prompt
 
 
 def test_verbose_evidence_input_still_produces_parseable_answer_with_evidence_ids():
@@ -397,10 +397,10 @@ def test_truncated_model_output_retries_once_then_returns_safe_error_not_partial
     assert answer.status == "error"
     assert answer.claims == []
     assert answer.citations == []
-    # One retry with a larger completion budget before giving up.
+    # 放弃前用更大的补全预算重试一次。
     assert [kw["max_tokens"] for kw in llm.call_kwargs] == [8192, 16384]
-    assert answer.summary.startswith("The answer could not be generated")
-    assert "truncated" in (answer.error or "")
+    assert answer.summary.startswith("由于模型输出在生成完整的 JSON 答案前被截断")
+    assert "截断" in (answer.error or "")
     assert "finish_reason='length'" in (answer.error or "")
     assert "max_tokens=16384" in (answer.error or "")
     assert answer.model is not None
@@ -441,7 +441,7 @@ def test_long_evidence_excerpt_is_clipped_in_prompt_to_keep_json_complete():
     )
     prompt = format_evidence([evidence])
     assert len(prompt) < len(long_excerpt)
-    assert "…[truncated]" in prompt
+    assert "…[已截断]" in prompt
     assert "第三十二条" in prompt
 
 
@@ -521,7 +521,7 @@ def test_openai_compatible_client_reports_length_finish_reason_as_safe_error():
     assert answer.status == "error"
     assert answer.claims == []
     assert answer.citations == []
-    assert "truncated" in (answer.error or "")
+    assert "截断" in (answer.error or "")
     assert "finish_reason='length'" in (answer.error or "")
     assert "max_tokens=64" in (answer.error or "")
     assert answer.model is not None

@@ -624,7 +624,7 @@ describe("WikiPanel 页面编辑、保存与同步", () => {
     expect(commitInput.value).toBe("补充人工复核备注");
 
     expect(screen.getByRole("button", { name: "仅保存" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "保存并提交分支" })).toBeEnabled();
+    expect(screen.getByRole("button", { name: "保存并同步" })).toBeEnabled();
     expect(screen.getByTestId("wiki-branch-pr-hint")).toHaveTextContent("Pull Request");
     expect(screen.queryByTestId("wiki-publish")).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /编辑说明|在线编辑/ })).not.toBeInTheDocument();
@@ -679,7 +679,7 @@ describe("WikiPanel 页面编辑、保存与同步", () => {
     expect(mocks.syncWikiPage).not.toHaveBeenCalled();
   });
 
-  it("保存并提交分支调用真实 PUT（sync=true），提交到编辑分支并提示通过 Pull Request 合并后再发布", async () => {
+  it("保存并同步调用真实 PUT（sync=true），提交到编辑分支并提示通过 Pull Request 合并后再发布", async () => {
     const user = userEvent.setup();
     const detail = makeDetail({ page_id: "src_page_001" });
     const newBody = `${detail.body}\n\n人工复核备注：提交到分支。`;
@@ -742,6 +742,41 @@ describe("WikiPanel 页面编辑、保存与同步", () => {
     expect(mocks.getWikiPage).toHaveBeenCalledTimes(1);
     expect(mocks.listWikiPages).toHaveBeenCalledTimes(1);
     expect(mocks.syncWikiPage).not.toHaveBeenCalled();
+  });
+
+  it("无远端直接提交主分支但未发布时不提示 Pull Request", async () => {
+    const user = userEvent.setup();
+    const detail = makeDetail({ page_id: "src_page_001" });
+    const newBody = `${detail.body}\n\n无远端直接提交主分支。`;
+    const newRevision = "mainrev123456";
+    const mainResponse = makeEditResponse({
+      page_id: detail.page_id,
+      status: "committed",
+      published: false,
+      changed: true,
+      branch: "main",
+      pull_request_required: false,
+      working_tree_revision: newRevision,
+      commit: {
+        committed: true,
+        revision: newRevision,
+        paths: ["data/wiki/sources/src_page_001.md"],
+        message: "直接提交主分支",
+        branch: "main",
+      },
+      warnings: ["未检测到 Git 远端：修改已直接提交到主分支 'main'。"],
+    });
+    const saveWikiPage = vi.fn().mockResolvedValue(mainResponse);
+    await openDetailAndEdit(user, { overrides: { saveWikiPage } });
+
+    const textarea = screen.getByTestId("wiki-edit-body");
+    await user.clear(textarea);
+    await user.type(textarea, newBody);
+    await user.click(screen.getByTestId("wiki-save-and-sync"));
+
+    const status = await screen.findByTestId("wiki-edit-status");
+    expect(status).toHaveTextContent("修改已提交到 Git（分支：main），尚未发布到活动索引。");
+    expect(status).not.toHaveTextContent("Pull Request");
   });
 
 
@@ -841,7 +876,7 @@ describe("WikiPanel 页面编辑、保存与同步", () => {
     expect(saveWikiPage).toHaveBeenCalledTimes(1);
 
     await waitFor(() => {
-      expect(screen.getByTestId("wiki-detail")).toHaveTextContent("已将已合并的主分支修订发布到活动索引。");
+      expect(screen.getByTestId("wiki-detail")).toHaveTextContent("已将主分支修订发布到活动索引。");
     });
     expect(screen.queryByTestId("wiki-save-pending")).not.toBeInTheDocument();
     expect(screen.getByTestId("wiki-edit-status")).toHaveTextContent("同步状态：成功");

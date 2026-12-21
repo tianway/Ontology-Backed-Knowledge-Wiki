@@ -134,10 +134,10 @@ def test_compile_source_pages_validate_and_incremental(settings, workspace):
     compiler = WikiCompiler(settings)
 
     first = compiler.compile()
-    assert first.added, "first compile should add pages"
+    assert first.added, "首次编译应当新增页面"
     assert first.updated == [] and first.removed == []
     assert {f"sources/{source_a}.md", f"sources/{source_b}.md"} <= set(first.added)
-    # Metadata concepts/procedures were merged into cross-source pages.
+    # 元数据中的概念/流程已合并到跨来源页面。
     assert "concepts/licensing-application.md" in first.added
     assert "procedures/licensing-procedure.md" in first.added
 
@@ -155,21 +155,21 @@ def test_compile_source_pages_validate_and_incremental(settings, workspace):
     assert all(c["evidence"][0]["location"] for c in fm["claims"])
     assert "Licensing Application" in fm["concepts"]
     assert "Licensing Procedure" in fm["procedures"]
-    # Generated blocks are present and notes section is outside them.
+    # 生成的块存在，且备注部分位于这些块之外。
     assert "<!-- okw:generated:start:provisions -->" in source_page.body
-    assert "## Notes" in source_page.body
+    assert "## 备注" in source_page.body
 
-    # The compiled wiki passes full validation on disk.
+    # 编译后的 Wiki 在磁盘上通过完整校验。
     validation = validate_wiki(settings.wiki_path, sources_manifest=SourceStore(settings).load_manifest())
     validation.raise_if_invalid()
 
-    # Summary written in both formats.
+    # 汇总同时以两种格式写出。
     summary_md = (settings.manifests_path / "compile_summary.md").read_text(encoding="utf-8")
-    assert "Added pages" in summary_md
+    assert "新增页面" in summary_md
     assert f"sources/{source_a}.md" in summary_md
     assert (settings.manifests_path / "compile_summary.json").exists()
 
-    # Recompile with no changes: nothing rewritten.
+    # 无变更时重新编译：不重写任何内容。
     before = {p: p.read_bytes() for p in settings.wiki_path.rglob("*.md")}
     second = compiler.compile()
     assert second.added == [] and second.updated == [] and second.removed == []
@@ -203,10 +203,10 @@ def test_compile_catalog_cross_source_conflicts_and_scenarios(settings, workspac
     for claim in claims:
         assert claim["conflicts_with"] == [c["id"] for c in claims if c["id"] != claim["id"]]
         assert claim["evidence"][0]["location"]["provision_number"] == "Article 1"
-    # Both distinct statements are preserved separately in the body, not merged.
+    # 两条不同的陈述在正文中分别保留，不做合并。
     assert "Form A" in concept.body and "Form B" in concept.body
-    assert "Conflicting claims" in concept.body
-    # Concept links to procedure and sources.
+    assert "冲突断言" in concept.body
+    # 概念链接到流程和来源。
     assert "procedures/licensing-procedure" in concept.body
     assert f"sources/{source_a}" in concept.body
 
@@ -231,7 +231,7 @@ def test_compile_catalog_cross_source_conflicts_and_scenarios(settings, workspac
     assert sfm["claims"]
     assert "concepts/licensing-application" in scenario.body
 
-    # Source pages link back to concept/procedure/scenario pages.
+    # 来源页面反向链接到概念/流程/场景页面。
     source_a_fm = parse_markdown_text(
         (settings.wiki_path / f"sources/{source_a}.md").read_text(encoding="utf-8")
     ).frontmatter
@@ -239,10 +239,10 @@ def test_compile_catalog_cross_source_conflicts_and_scenarios(settings, workspac
     assert "procedures/licensing-procedure" in source_a_fm["wikilinks"]
     assert "scenarios/fictional-licence-scenario" in source_a_fm["wikilinks"]
 
-    # Everything validates on disk.
+    # 磁盘上的全部内容均通过校验。
     validate_wiki(settings.wiki_path, sources_manifest=SourceStore(settings).load_manifest()).raise_if_invalid()
 
-    # Incremental recompile is stable.
+    # 增量重新编译保持稳定。
     second = compiler.compile()
     assert second.added == [] and second.updated == [] and second.removed == []
 
@@ -255,14 +255,14 @@ def test_compile_preserves_human_edits_and_removes_stale_pages(settings, workspa
 
     concept_path = settings.wiki_path / "concepts/licensing-application.md"
     original = concept_path.read_text(encoding="utf-8")
-    # Human adds a note outside generated blocks and edits frontmatter extras.
+    # 人工在生成块之外添加备注，并编辑 frontmatter 的额外字段。
     edited = original.replace(
-        "<!-- Human notes go here; text outside okw:generated blocks is preserved on recompile. -->",
+        "<!-- 在此填写人工备注；okw:generated 块之外的文本会在重新编译时保留。 -->",
         "Reviewer note: verify the application form with the provincial authority.",
     ).replace("tags:\n- licensing", "tags:\n- licensing\n- reviewed")
     concept_path.write_text(edited, encoding="utf-8")
 
-    # Change the catalog: new summary for the concept, remove the scenario.
+    # 修改目录：为该概念设置新摘要，并移除场景。
     catalog_raw = yaml.safe_load(settings.catalog_path.read_text(encoding="utf-8"))
     catalog_raw["concepts"][0]["summary"] = "Updated summary after human review."
     catalog_raw["scenarios"] = []
@@ -272,7 +272,7 @@ def test_compile_preserves_human_edits_and_removes_stale_pages(settings, workspa
 
     result = compiler.compile()
     assert "concepts/licensing-application.md" in result.updated
-    assert any("human edits" in reason for reason in result.reasons.values())
+    assert any("人工编辑" in reason for reason in result.reasons.values())
     updated_text = concept_path.read_text(encoding="utf-8")
     assert "Reviewer note: verify the application form" in updated_text
     assert "Updated summary after human review." in updated_text
@@ -281,13 +281,13 @@ def test_compile_preserves_human_edits_and_removes_stale_pages(settings, workspa
     assert not (settings.wiki_path / "scenarios/fictional-licence-scenario.md").exists()
     validate_wiki(settings.wiki_path, sources_manifest=SourceStore(settings).load_manifest()).raise_if_invalid()
 
-    # Now edit the stale concept page (removed from catalog) and verify it is kept with a warning.
+    # 现在编辑已过时的概念页面（已从目录中移除），并验证它被保留且给出警告。
     catalog_raw["concepts"] = []
     catalog_raw["procedures"] = []
     settings.catalog_path.write_text(
         yaml.safe_dump(catalog_raw, allow_unicode=True, sort_keys=False), encoding="utf-8"
     )
-    # Ensure source metadata no longer drives concept pages either by clearing them.
+    # 通过清空来源元数据，确保来源元数据也不再驱动概念页面。
     store = SourceStore(settings)
     manifest = store.load_manifest()
     for sid in (source_a, source_b):
@@ -300,17 +300,17 @@ def test_compile_preserves_human_edits_and_removes_stale_pages(settings, workspa
         manifest["sources"][sid]["procedures"] = []
     store.save_manifest(manifest)
 
-    # The concept page is kept (human edits), so the procedure page it links to is
-    # kept as well instead of leaving a broken Wikilink.
+    # 概念页面因人工编辑而被保留，因此它链接到的流程页面也会一并保留，
+    # 而不是留下失效的 Wikilink。
     result = compiler.compile()
     assert "concepts/licensing-application.md" not in result.removed
-    assert any("human edits outside generated blocks" in w for w in result.warnings)
+    assert any("生成块之外的人工编辑" in w for w in result.warnings)
     assert concept_path.exists()
-    assert any("still linked from" in w for w in result.warnings)
+    assert any("仍被" in w for w in result.warnings)
     assert (settings.wiki_path / "procedures/licensing-procedure.md").exists()
     validate_wiki(settings.wiki_path, sources_manifest=SourceStore(settings).load_manifest()).raise_if_invalid()
 
-    # A stale generated page that is neither edited nor linked is removed.
+    # 既未被编辑也未被链接的过期生成页面会被移除。
     procedure_path = settings.wiki_path / "procedures/licensing-procedure.md"
     concept_path.unlink()
     result = compiler.compile()
@@ -342,7 +342,7 @@ def test_compile_fails_before_writing_on_bad_catalog(settings, workspace):
     assert "Article 999" in str(excinfo.value)
     assert not settings.wiki_path.exists() or not list(settings.wiki_path.rglob("*.md"))
 
-    # Unknown related concept is also rejected.
+    # 未知的关联概念同样会被拒绝。
     settings.catalog_path.write_text(
         yaml.safe_dump(
             {
@@ -370,7 +370,7 @@ def test_compile_validation_failure_does_not_write(settings, workspace, monkeypa
     compiler.compile()
     before = {p: p.read_bytes() for p in settings.wiki_path.rglob("*.md")}
 
-    # Force a validation failure in the final validation step.
+    # 在最终校验步骤中强制制造一次校验失败。
     import backend.compiler as compiler_module
     from backend.wiki import ValidationResult, WikiIssue
 

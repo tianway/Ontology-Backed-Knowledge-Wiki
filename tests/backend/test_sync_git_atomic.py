@@ -1,4 +1,4 @@
-"""Real Git + real LadybugDB/LanceDB tests for revision-pinned atomic sync."""
+"""基于真实 Git + 真实 LadybugDB/LanceDB 的修订版本固定原子同步测试。"""
 
 from __future__ import annotations
 
@@ -24,7 +24,7 @@ from backend.sync import (
 
 
 def _tree_state(root: Path) -> dict:
-    """Capture index files + active pointer to prove failure leaves them intact."""
+    """捕获索引文件与活动指针，以证明失败后它们保持不变。"""
     settings = make_settings(root)
     active_dir = active_index_dir(settings)
     meta = active_index_metadata(settings)
@@ -52,18 +52,18 @@ def test_unmerged_rejected_and_merged_claim_edit_uses_committed_snapshot(tmp_pat
     concept_before = next(p for p in before_pages if p["page_id"] == "concepts/licensing-application")
     assert concept_before["claims"][0]["text"].startswith("Article 2 Applicants shall submit Form A within 15 working days")
     backend.close()
-    # Opening a LadybugDB store may checkpoint graph.lbug bytes, so capture
-    # the active tree after that read and before the rejected sync starts.
+    # 打开 LadybugDB 存储可能会检查点写入 graph.lbug 字节，因此在读取之后、
+    # 被拒绝的同步开始之前捕获活动目录树。
     active_before = _tree_state(root)
 
-    # Uncommitted working tree edit must never influence a revision snapshot.
+    # 未提交的工作区编辑绝不得影响修订版本快照。
     dirty_source = root / "data" / "sources" / env["source_id"] / "extracted.txt"
     original_source_text = dirty_source.read_text(encoding="utf-8")
     dirty_source.write_text(
         original_source_text.replace("15 working days", "77 working days"), encoding="utf-8"
     )
 
-    # Feature branch: edit the compiled claim statement only (keep source excerpt valid).
+    # 特性分支：仅编辑已编译的断言陈述（保持来源摘录有效）。
     run_git(root, "checkout", "-b", "feature/claim-edit")
     edit_concept_claim(root)
     run_git(root, "add", "data/wiki/concepts/licensing-application.md")
@@ -83,11 +83,11 @@ def test_unmerged_rejected_and_merged_claim_edit_uses_committed_snapshot(tmp_pat
     assert failed_sync["can_retry"] is True
     assert failed_sync["previous_index_preserved"] is True
     assert failed_sync["started_at"] and failed_sync["finished_at"]
-    # Active pointer + active files unchanged.
+    # 活动指针与活动文件保持不变。
     assert _tree_state(root) == active_before
     assert failed_status["active_index"]["wiki_revision"] == initial_sha
 
-    # Query after rejection still reflects the old published snapshot.
+    # 拒绝后的查询仍反映旧的已发布快照。
     backend = LocalBackend(settings)
     still_old = next(
         p for p in backend.search_wiki_pages("Licensing Application", top_k=3)
@@ -96,10 +96,9 @@ def test_unmerged_rejected_and_merged_claim_edit_uses_committed_snapshot(tmp_pat
     assert "15 working days" in still_old["claims"][0]["text"]
     backend.close()
 
-    # Invalid revision is rejected clearly as a request error and recorded as failed.
-    # Reading via LadybugDB may checkpoint graph.lbug bytes, so take the
-    # baseline immediately adjacent to the rejected sync; pointer and metadata
-    # must still be byte-identical to the original published state.
+    # 无效修订版本会明确作为请求错误被拒绝，并记录为失败。
+    # 通过 LadybugDB 读取可能会检查点写入 graph.lbug 字节，因此在被拒绝的
+    # 同步紧邻之前取基线；指针与元数据仍必须与原始发布状态逐字节一致。
     active_before_invalid = _tree_state(root)
     assert active_before_invalid["pointer"] == active_before["pointer"]
     assert active_before_invalid["meta"] == active_before["meta"]
@@ -109,8 +108,8 @@ def test_unmerged_rejected_and_merged_claim_edit_uses_committed_snapshot(tmp_pat
     assert manager.status()["sync"]["status"] == "failed"
     assert _tree_state(root) == active_before_invalid
 
-    # Merge feature into main while the working tree still has unrelated
-    # uncommitted edits (source text + dirty concept claim).
+    # 在工作区仍存在无关的未提交编辑（来源文本 + 未提交的概念断言）时，
+    # 将特性分支合并到 main。
     run_git(root, "checkout", "main")
     run_git(root, "merge", "--no-ff", "feature/claim-edit", "-m", "merge claim edit")
     merged_sha = run_git(root, "rev-parse", "HEAD").strip()
@@ -121,7 +120,7 @@ def test_unmerged_rejected_and_merged_claim_edit_uses_committed_snapshot(tmp_pat
         ),
         encoding="utf-8",
     )
-    assert run_git(root, "status", "--porcelain").strip()  # working tree is dirty
+    assert run_git(root, "status", "--porcelain").strip()  # 工作区存在未提交修改
 
     result = manager.sync(revision=merged_sha)
     assert result.sync["status"] == "succeeded"
@@ -132,7 +131,7 @@ def test_unmerged_rejected_and_merged_claim_edit_uses_committed_snapshot(tmp_pat
     assert result.sync["started_at"] and result.sync["finished_at"]
     assert result.active_index["index_version"] != active_before["meta"]["index_version"]
     assert active_index_dir(settings) is not None
-    # History keeps the failure and the success entries.
+    # 历史记录同时保留失败条目与成功条目。
     kinds = [entry["status"] for entry in manager.status()["history"]]
     assert "failed" in kinds and kinds[-1] == "succeeded"
 
@@ -143,8 +142,8 @@ def test_unmerged_rejected_and_merged_claim_edit_uses_committed_snapshot(tmp_pat
     concept = next(p for p in pages if p["page_id"] == "concepts/licensing-application")
     assert "30 working days" in concept["claims"][0]["text"]
     assert "99 working days" not in concept["claims"][0]["text"]
-    # Raw source chunks still come from the committed snapshot, not the dirty
-    # working-tree edit of extracted.txt.
+    # 原始来源分块仍来自已提交的快照，而不是工作区中 extracted.txt 的
+    # 未提交编辑。
     chunks = backend.search_source_chunks("Form A 15 working days", top_k=5)
     assert chunks
     joined = "\n".join(c["text"] for c in chunks)
@@ -152,7 +151,7 @@ def test_unmerged_rejected_and_merged_claim_edit_uses_committed_snapshot(tmp_pat
     assert "77 working days" not in joined
     backend.close()
 
-    # Working tree edits and HEAD remain untouched by sync.
+    # 同步不会改动工作区编辑与 HEAD。
     assert run_git(root, "rev-parse", "HEAD").strip() == merged_sha
     assert "99 working days uncommitted dirty" in concept_path.read_text(encoding="utf-8")
     assert "77 working days" in dirty_source.read_text(encoding="utf-8")
@@ -167,7 +166,7 @@ def test_graph_and_vector_failures_preserve_old_index_and_retry(tmp_path, monkey
     initial_sha = env["commit"]
     active_before = _tree_state(root)
 
-    # New merged revision changing the compiled claim text.
+    # 新的已合并修订版本，修改了已编译的断言文本。
     run_git(root, "checkout", "-b", "feature/next")
     edit_concept_claim(root)
     run_git(root, "add", "data/wiki/concepts/licensing-application.md")
@@ -177,7 +176,7 @@ def test_graph_and_vector_failures_preserve_old_index_and_retry(tmp_path, monkey
     next_sha = run_git(root, "rev-parse", "HEAD").strip()
     assert next_sha != initial_sha
 
-    # --- graph projection failure -----------------------------------------
+    # --- 图投影失败 -----------------------------------------
     from backend.projections import GraphStore, VectorStore
 
     original_replace = GraphStore.replace_page
@@ -199,7 +198,7 @@ def test_graph_and_vector_failures_preserve_old_index_and_retry(tmp_path, monkey
     assert st["previous_index_preserved"] is True
     monkeypatch.setattr(GraphStore, "replace_page", original_replace)
 
-    # Old active index still answers with the previous claim.
+    # 旧的活动索引仍以之前的断言作答。
     backend = LocalBackend(settings)
     concept = next(
         p for p in backend.search_wiki_pages("Licensing Application", top_k=3)
@@ -207,10 +206,10 @@ def test_graph_and_vector_failures_preserve_old_index_and_retry(tmp_path, monkey
     )
     assert "15 working days" in concept["claims"][0]["text"]
     backend.close()
-    # Re-baseline after the read (LadybugDB may checkpoint graph.lbug on open).
+    # 读取后重新取基线（LadybugDB 可能在打开时检查点写入 graph.lbug）。
     active_before_vector = _tree_state(root)
 
-    # --- vector projection failure ----------------------------------------
+    # --- 向量投影失败 ----------------------------------------
     original_add = VectorStore.add_wiki_pages
 
     def fail_vectors(self, rows):
@@ -229,8 +228,8 @@ def test_graph_and_vector_failures_preserve_old_index_and_retry(tmp_path, monkey
     assert st["can_retry"] is True
     monkeypatch.setattr(VectorStore, "add_wiki_pages", original_add)
 
-    # --- retry succeeds and publishes the merged revision ------------------
-    # No index directory was lost by failures; retry rebuilds from last target.
+    # --- 重试成功并发布已合并的修订版本 ------------------
+    # 失败没有丢失任何索引目录；重试会基于上一个目标重建。
     retry_result = manager.retry()
     assert retry_result.sync["status"] == "succeeded"
     assert retry_result.sync["target_revision"] == next_sha
@@ -255,7 +254,7 @@ def test_first_time_failure_state_and_deleted_indexes_rebuild(tmp_path):
     manager = env["manager"]
     sha = env["commit"]
 
-    # Simulate losing the whole index directory.
+    # 模拟整个索引目录丢失。
     shutil.rmtree(settings.indexes_path)
     assert not settings.active_pointer_path.exists()
     backend = LocalBackend(settings)
@@ -265,8 +264,8 @@ def test_first_time_failure_state_and_deleted_indexes_rebuild(tmp_path):
     assert "sync" in no_index.value.message.lower() or "rebuild" in no_index.value.message.lower()
     backend.close()
 
-    # With no active index, a failed request records previous_index_preserved false
-    # and an empty active_index (first-time failure).
+    # 没有活动索引时，失败的请求会记录 previous_index_preserved 为 false
+    # 以及空的 active_index（首次失败）。
     with pytest.raises(RevisionNotMergedError):
         run_git(root, "checkout", "-b", "feature/unmerged")
         edit_concept_claim(root)
@@ -281,7 +280,7 @@ def test_first_time_failure_state_and_deleted_indexes_rebuild(tmp_path):
     assert st["sync"]["can_retry"] is True
     assert st["sync"]["active_revision"] is None
 
-    # Rebuild from the explicit merged revision restores an active index.
+    # 从显式指定的已合并修订版本重建，可恢复活动索引。
     run_git(root, "checkout", "main")
     rebuilt = manager.rebuild(revision=sha)
     assert rebuilt.sync["status"] == "succeeded"
@@ -297,7 +296,7 @@ def test_first_time_failure_state_and_deleted_indexes_rebuild(tmp_path):
     assert chunks
     backend.close()
 
-    # Incremental update still works after rebuild.
+    # 重建后增量更新仍可正常工作。
     run_git(root, "checkout", "feature/unmerged")
     run_git(root, "checkout", "main")
     run_git(root, "merge", "--no-ff", "feature/unmerged", "-m", "merge unmerged feature")

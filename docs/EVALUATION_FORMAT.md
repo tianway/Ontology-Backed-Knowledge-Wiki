@@ -28,7 +28,7 @@ approved 题目必须包含 expected_evidence、reviewer 和 reviewed_at。pendi
 
 ## 当前题库与正式评测状态
 
-evaluation/questions.approved.json与evaluation/questions.approved.csv已存在；当前questions.approved.*与questions.draft.*逐字节一致，均为40道题、40 approved、0 pending、0 rejected、126条expected_evidence。用户于2026-12-19T07:03:06Z在本会话中确认40道评测题已人工审核通过并可作为正式评测集；reviewer=human-review-confirmed为审计值，不代表具体个人身份，reviewed_at=2026-12-19T07:03:06Z，notes记录该授权。其中27道题按至少2个不同source_id计算为多来源题（eval032删除不适用陕西来源后，由旧124条证据/28道多来源题更新；评测题类别cross_document为8道，eval validator的cross_document类别结果28不等于独立source计数）。类别分布为provision_lookup 11、concept 1、version_comparison 4、cross_document 8、multi_hop 8、fictional_case 8。JSON与CSV validate均valid且载入后一致，excerpt/source/offset独立核对126条无问题。后续如修改题目、参考答案、证据或语料revision，应重新履行人工审核并更新reviewer/reviewed_at。
+evaluation/questions.approved.json与evaluation/questions.approved.csv已存在；当前questions.approved.*与questions.draft.*逐字节一致，均为40道题、40 approved、0 pending、0 rejected、126条expected_evidence。用户于2026-12-19T07:03:06Z在本会话中确认40道评测题已人工审核通过并可作为正式评测集；此后用户又在本次会话中要求基于当前资料现状修订题面并保持区分度：本轮改写15道过绕题面，保留历史查询（eval-012）、效力未知（eval-033、eval-035）、证据不足（eval-040）、版本对比与高难多跳题，并为40题补充metadata.scenario_route、metadata.difficulty、metadata.expected_expectation标注；reviewer=user-directed-revision、reviewed_at=2026-12-19T12:13:13Z，待人工逐题复核后更新审核记录。其中27道题按至少2个不同source_id计算为多来源题（eval032删除不适用陕西来源后，由旧124条证据/28道多来源题更新；评测题类别cross_document为8道，eval validator的cross_document类别结果28不等于独立source计数）。类别分布为provision_lookup 11、concept 1、version_comparison 4、cross_document 8、multi_hop 8、fictional_case 8。JSON与CSV validate均valid且载入后一致，excerpt/source/offset独立核对126条无问题。后续如修改题目、参考答案、证据或语料revision，应重新履行人工审核并更新reviewer/reviewed_at。
 
 正式双方案评测已完成（run_id=8b2f34257653，2026-12-19T07:48:46Z至08:14:45Z，evaluation_today=2026-12-19）。数据集为evaluation/questions.approved.json，canonical dataset_sha256为`6b8aefa522a1a686557155022c96b4b0b151a0ddca6500dccdaa4df3a733c93f`；两方案固定在活动索引idx-20261219-043435-35bbae4、revision 35bbae4a4d7da2a0dfa5bb0b9c39477520856022（评测运行时的索引，91页；其后活动索引已重建为idx-20261219-082148-64bacbb，108页，正式评测尚未在新索引上重跑），生成模型为Magpie本机服务上的apikl-ai/deepseek-v4.1-flash-1214（temperature=0.0，max_tokens=4096），共80行真实结果。报告文件evaluation_report.json、run_config.json和per_question_results.csv仅保存在被.gitignore忽略的`data/tmp/eval/formal_run/`，未纳入版本控制。结果与限制详见evaluation/README.md及docs/POC_REPORT.md第六节。
 
@@ -46,9 +46,9 @@ Windows PowerShell 示例：
     python -m qa.cli eval validate --dataset evaluation/questions.draft.json
     python -m qa.cli eval validate --dataset evaluation/questions.draft.csv
     python -m qa.cli answer --question "..." --approach wiki --date 2020-06-01
-    python -m qa.cli eval run --dataset evaluation/questions.approved.json --output data/tmp/eval/formal_run --approaches wiki_ssot,vector_rag --today 2026-12-19
+    python -m qa.cli eval run --dataset evaluation/questions.approved.json --output data/tmp/eval/formal_run --approaches wiki_ssot,vector_rag --today 2026-12-19 --reasoning-effort low
 
-answer 支持 --approach {wiki,vector}、--date YYYY-MM-DD、--case、--top-k 和 --output。eval run 支持 --approaches、--judge 和 --today YYYY-MM-DD。
+answer 支持 --approach {wiki,vector}、--date YYYY-MM-DD、--case、--top-k、--output 和 --reasoning-effort。eval run 支持 --approaches、--judge、--today YYYY-MM-DD 和 --reasoning-effort（默认 low，通过 Magpie 的 reasoning.effort 参数传给 DeepSeek：low 速度更快，适合正式评测批量运行；可用 none/minimal/medium/high/xhigh/max/ultra 覆盖）。
 
 eval run 会写出 evaluation_report.json（配置、语料/索引版本、问题审核筛选、逐题回答/评分/错误/耗时、方案汇总和失败案例）、run_config.json（模型、提示词、分块与检索参数、评分模式、索引信息和语料版本）及 per_question_results.csv（逐题逐方案维度分数、错误类型、耗时和审核信息）。
 

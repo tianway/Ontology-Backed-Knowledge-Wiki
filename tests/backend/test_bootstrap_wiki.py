@@ -60,33 +60,33 @@ def test_settings_paths_and_clear_configuration_errors(workspace: Path):
 
     warnings = settings.config_warnings()
     assert any("local_hash" in w for w in warnings)
-    assert any("LLM endpoint is not configured" in w for w in warnings)
-    assert any("No active index" in w for w in warnings)
+    assert any("LLM 端点未配置" in w for w in warnings)
+    assert any("尚未发布活动索引" in w for w in warnings)
 
-    # LLM missing config produces a clear actionable error.
+    # LLM 缺少配置时会给出清晰、可操作的错误。
     with pytest.raises(ConfigurationError) as exc_info:
         settings.validate_llm()
     message = str(exc_info.value)
     assert "OKW_LLM_BASE_URL" in message and "OKW_LLM_MODEL" in message
 
-    # Remote endpoint without key requires credential.
+    # 远程端点未配置密钥时需要凭据。
     remote = make_settings(workspace, llm_base_url="https://llm.example.invalid/v1", llm_model="m")
     with pytest.raises(ConfigurationError) as exc_info:
         remote.validate_llm()
     assert "OKW_LLM_API_KEY" in str(exc_info.value)
 
-    # Localhost endpoint without key is allowed.
+    # 本地回环端点未配置密钥时允许使用。
     local = make_settings(workspace, llm_base_url="http://127.0.0.1:11434/v1", llm_model="m")
     local.validate_llm()
 
-    # Explicit openai-compatible embeddings require config.
+    # 显式使用 openai-compatible 嵌入时需要配置。
     emb = make_settings(workspace, embedding_provider="openai_compatible")
     with pytest.raises(ConfigurationError) as exc_info:
         emb.validate_embedding()
     assert "OKW_EMBEDDING_BASE_URL" in str(exc_info.value)
     assert "OKW_EMBEDDING_MODEL" in str(exc_info.value)
 
-    # Secrets are not exposed via repr/redacted dump.
+    # 密钥不会通过 repr 或脱敏导出暴露。
     secret = make_settings(workspace, llm_api_key="sk-super-secret-value-123456")
     assert "sk-super-secret" not in repr(secret)
     redacted = secret.redacted_dict()
@@ -472,4 +472,4 @@ def test_duplicate_page_ids_are_reported(workspace: Path):
         },
     )
     result = validate_wiki(wiki_dir)
-    assert any("duplicate page id" in issue.message for issue in result.issues)
+    assert any("重复的页面 id" in issue.message for issue in result.issues)

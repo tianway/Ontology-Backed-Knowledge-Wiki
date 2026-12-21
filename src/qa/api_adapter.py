@@ -1,8 +1,7 @@
-"""Adapter from QA :class:`~qa.models.Answer` to the frontend HTTP contract.
+"""从 QA :class:`~qa.models.Answer` 到前端 HTTP 契约的适配器。
 
-Mirrors the canonical ``POST /api/query`` response shape documented in
-``docs/API_CONTRACT.md`` so the shared FastAPI backend can expose QA answers
-without re-implementing mapping logic.
+与 ``docs/API_CONTRACT.md`` 中记录的规范 ``POST /api/query`` 响应结构保持一致，
+使共享的 FastAPI 后端无需重复实现映射逻辑即可暴露 QA 答案。
 """
 
 from __future__ import annotations
@@ -26,6 +25,16 @@ def _claim_confidence(claim: AnswerClaim, answer: Answer) -> str:
     return "supported"
 
 
+_EVIDENCE_METADATA_KEYS = (
+    "authored_wiki",
+    "wiki_context_only",
+    "wiki_section",
+    "wiki_context_text",
+    "page_type",
+    "wiki_context_page",
+)
+
+
 def _evidence_payload(ev: Evidence) -> dict[str, Any]:
     location = ev.location_text() or ev.wiki_page or ""
     payload: dict[str, Any] = {
@@ -37,6 +46,15 @@ def _evidence_payload(ev: Evidence) -> dict[str, Any]:
         "location": location,
         "excerpt": ev.excerpt,
     }
+    metadata = {
+        key: ev.metadata[key]
+        for key in _EVIDENCE_METADATA_KEYS
+        if ev.metadata.get(key) not in (None, "", False)
+    }
+    if metadata:
+        # 保留人工编写 Wiki 内容的来源类型/章节/正文等元数据，供前端区分展示；
+        # 原始来源证据通常不携带这些键。
+        payload["metadata"] = metadata
     if ev.metadata.get("issuing_authority"):
         payload["issuing_authority"] = ev.metadata["issuing_authority"]
     if ev.validity and ev.validity.effective_from:
@@ -57,11 +75,11 @@ def _validity_notice(answer: Answer) -> str:
     if answer.historical_query:
         return f"historical_as_of_{answer.query_date.isoformat()}"
     if answer.status == "error":
-        # A failed generation did not verify any current-effective basis.
+        # 生成失败时并未核实任何现行有效的依据。
         return "insufficient_evidence"
     if "unsupported_claim" in kinds or "evidence_gap" in kinds:
-        # Part of the answer carries claims without traceable supporting
-        # evidence; do not advertise the whole answer as current-effective.
+        # 答案中部分断言缺少可追溯的支撑证据；
+        # 不要将整个答案宣称为现行有效。
         return "insufficient_evidence"
     return "current_effective"
 
@@ -72,7 +90,7 @@ def answer_to_api_payload(
     mode: str | None = None,
     baseline_comparison: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Convert an :class:`Answer` to the canonical API response payload."""
+    """将 :class:`Answer` 转换为规范的 API 响应载荷。"""
     mode_value = mode or ("wiki" if answer.approach == "wiki_ssot" else "vector_baseline")
     flags: list[str] = []
     for notice in answer.notices:
@@ -157,13 +175,13 @@ def answer_to_api_payload(
     }
     rerank_trace = answer.retrieval.retrieval_params.get("rerank")
     if rerank_trace is not None:
-        # Present only when the optional rerank stage ran or was attempted;
-        # contains provider/model/top_n/scores and never credentials.
+        # 仅在可选的重排阶段执行或尝试执行时出现；
+        # 包含 provider/model/top_n/scores，绝不包含凭据。
         retrieval_trace["rerank"] = rerank_trace
     evidence_selection = answer.retrieval.retrieval_params.get("evidence_selection")
     if evidence_selection is not None:
-        # Records candidate evidence count, prompt evidence count (budget),
-        # trimming rule and which evidence groups were preserved.
+        # 记录候选证据数量、提示词证据数量（预算）、
+        # 裁剪规则以及保留了哪些证据组。
         retrieval_trace["evidence_selection"] = evidence_selection
     return {
         "question": answer.question,

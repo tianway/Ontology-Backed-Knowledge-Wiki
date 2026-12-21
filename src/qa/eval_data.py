@@ -1,12 +1,11 @@
-"""Evaluation dataset format, validation and review-status gating.
+"""评测数据集格式、校验与审核状态门控。
 
-Supported formats:
-- JSON: a list of question objects, or ``{"questions": [...]}``.
-- CSV: one row per question with JSON-encoded list/object columns.
+支持格式：
+- JSON：问题对象组成的列表，或 ``{"questions": [...]}``。
+- CSV：每行一个问题，列表/对象列以 JSON 编码。
 
-Only questions with ``review_status == "approved"`` are eligible for official
-evaluation runs.  Unreviewed (``pending``) and ``rejected`` questions are
-excluded and reported, never silently dropped.
+只有 ``review_status == "approved"`` 的问题才能进入正式评测运行。
+未审核（``pending``）和被 ``rejected`` 的问题会被排除并报告，绝不静默丢弃。
 """
 
 from __future__ import annotations
@@ -53,7 +52,7 @@ CATEGORIES = (
 
 
 class EvaluationDataError(ValueError):
-    """Raised when an evaluation dataset cannot be loaded or validated."""
+    """评测数据集无法加载或校验失败时抛出。"""
 
 
 @dataclass
@@ -118,7 +117,7 @@ def _parse_json_cell(value: Any, *, field_name: str, location: str, default: Any
         return json.loads(str(value))
     except json.JSONDecodeError as exc:
         raise EvaluationDataError(
-            f"{location}: column {field_name!r} is not valid JSON: {exc}"
+            f"{location}: 列 {field_name!r} 不是合法的 JSON：{exc}"
         ) from exc
 
 
@@ -132,7 +131,7 @@ def _parse_bool(value: Any) -> bool:
         return True
     if text in {"false", "0", "no", "n", ""}:
         return False
-    raise ValueError(f"not a boolean value: {value!r}")
+    raise ValueError(f"不是布尔值：{value!r}")
 
 
 def _normalize_question_dict(
@@ -156,7 +155,7 @@ def _normalize_question_dict(
                 data["expected_cross_document_count"] = int(data["expected_cross_document_count"])
             except (TypeError, ValueError) as exc:
                 raise EvaluationDataError(
-                    f"{location}: expected_cross_document_count must be an integer"
+                    f"{location}: expected_cross_document_count 必须是整数"
                 ) from exc
         try:
             data["is_cross_document"] = _parse_bool(data.get("is_cross_document"))
@@ -167,20 +166,20 @@ def _normalize_question_dict(
         else:
             parsed_date = _parse_date(data["query_date"])
             if parsed_date is None:
-                raise EvaluationDataError(f"{location}: query_date is not a valid date")
+                raise EvaluationDataError(f"{location}: query_date 不是合法日期")
             data["query_date"] = parsed_date
         if data.get("reviewed_at") in ("", None):
             data["reviewed_at"] = None
         else:
             parsed_dt = _parse_datetime(data["reviewed_at"])
             if parsed_dt is None:
-                raise EvaluationDataError(f"{location}: reviewed_at is not a valid datetime")
+                raise EvaluationDataError(f"{location}: reviewed_at 不是合法日期时间")
             data["reviewed_at"] = parsed_dt
         for optional in ("reviewer", "notes", "expected_uncertainty", "expected_cross_document_count"):
             if data.get(optional) == "":
                 data[optional] = None
         data.setdefault("review_status", "pending")
-    # Normalise empty optional values regardless of source format.
+    # 无论来源格式如何，都统一处理可选字段的空值。
     if data.get("query_date") in ("", None):
         data["query_date"] = None
     if data.get("reviewed_at") in ("", None):
@@ -193,7 +192,7 @@ def _normalize_question_dict(
     if data.get("metadata") in (None, ""):
         data["metadata"] = {}
     if not isinstance(data.get("metadata", {}), dict):
-        raise EvaluationDataError(f"{location}: metadata must be an object")
+        raise EvaluationDataError(f"{location}: metadata 必须是对象")
     try:
         return EvaluationQuestion.model_validate(data)
     except ValidationError as exc:
@@ -205,28 +204,28 @@ def _normalize_question_dict(
 
 
 def load_questions(path: str | Path) -> list[EvaluationQuestion]:
-    """Load and validate evaluation questions from a JSON or CSV file."""
+    """从 JSON 或 CSV 文件加载并校验评测问题。"""
     path = Path(path)
     if not path.exists():
-        raise EvaluationDataError(f"Evaluation dataset not found: {path}")
+        raise EvaluationDataError(f"未找到评测数据集：{path}")
     suffix = path.suffix.lower()
     if suffix == ".json":
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
         except json.JSONDecodeError as exc:
-            raise EvaluationDataError(f"{path}: invalid JSON: {exc}") from exc
+            raise EvaluationDataError(f"{path}: JSON 无效：{exc}") from exc
         if isinstance(raw, dict):
             raw_questions = raw.get("questions")
         else:
             raw_questions = raw
         if not isinstance(raw_questions, list):
             raise EvaluationDataError(
-                f"{path}: expected a list of questions or an object with a 'questions' list"
+                f"{path}: 应为问题列表，或包含 'questions' 列表的对象"
             )
         questions: list[EvaluationQuestion] = []
         for idx, item in enumerate(raw_questions):
             if not isinstance(item, dict):
-                raise EvaluationDataError(f"{path}: question at index {idx} must be an object")
+                raise EvaluationDataError(f"{path}: 索引 {idx} 处的问题必须是对象")
             questions.append(
                 _normalize_question_dict(
                     item, location=f"{path.name}[{idx}]", source_format="json"
@@ -237,7 +236,7 @@ def load_questions(path: str | Path) -> list[EvaluationQuestion]:
         with path.open("r", encoding="utf-8-sig", newline="") as handle:
             reader = csv.DictReader(handle)
             if reader.fieldnames is None:
-                raise EvaluationDataError(f"{path}: CSV has no header row")
+                raise EvaluationDataError(f"{path}: CSV 缺少表头行")
             missing = [
                 col
                 for col in ("id", "question", "category", "expected_answer")
@@ -245,7 +244,7 @@ def load_questions(path: str | Path) -> list[EvaluationQuestion]:
             ]
             if missing:
                 raise EvaluationDataError(
-                    f"{path}: CSV is missing required columns: {', '.join(missing)}"
+                    f"{path}: CSV 缺少必需列：{', '.join(missing)}"
                 )
             questions = []
             for row_num, row in enumerate(reader, start=2):
@@ -255,11 +254,11 @@ def load_questions(path: str | Path) -> list[EvaluationQuestion]:
                     )
                 )
         return questions
-    raise EvaluationDataError(f"Unsupported evaluation dataset format: {path.suffix!r}")
+    raise EvaluationDataError(f"不支持的评测数据集格式：{path.suffix!r}")
 
 
 def save_questions(path: str | Path, questions: Iterable[EvaluationQuestion]) -> None:
-    """Write questions as reviewable JSON or CSV (format inferred from suffix)."""
+    """将问题写成可审核的 JSON 或 CSV（格式由后缀推断）。"""
     path = Path(path)
     questions = list(questions)
     if path.suffix.lower() == ".json":
@@ -283,7 +282,7 @@ def save_questions(path: str | Path, questions: Iterable[EvaluationQuestion]) ->
                         row[col] = value
                 writer.writerow(row)
         return
-    raise EvaluationDataError(f"Unsupported evaluation dataset format: {path.suffix!r}")
+    raise EvaluationDataError(f"不支持的评测数据集格式：{path.suffix!r}")
 
 
 def select_approved(questions: Iterable[EvaluationQuestion]) -> ApprovedSelection:
@@ -309,7 +308,7 @@ def validate_questions(questions: Iterable[EvaluationQuestion]) -> DatasetValida
     for idx, question in enumerate(questions):
         location = f"question[{idx}] id={question.id!r}"
         if question.id in seen_ids:
-            issues.append(DatasetIssue(location=location, message="duplicate question id"))
+            issues.append(DatasetIssue(location=location, message="问题 id 重复"))
         seen_ids.add(question.id)
         categories[question.category] = categories.get(question.category, 0) + 1
         if question.is_cross_document or question.category in {"cross_document", "multi_hop"}:
@@ -319,7 +318,7 @@ def validate_questions(questions: Iterable[EvaluationQuestion]) -> DatasetValida
                 issues.append(
                     DatasetIssue(
                         location=location,
-                        message="fictional_case question should list scenario_facts",
+                        message="fictional_case 问题应列出 scenario_facts",
                     )
                 )
         if question.review_status == "approved":
@@ -327,7 +326,7 @@ def validate_questions(questions: Iterable[EvaluationQuestion]) -> DatasetValida
                 issues.append(
                     DatasetIssue(
                         location=location,
-                        message="approved question must have expected_evidence",
+                        message="已通过审核的问题必须包含 expected_evidence",
                     )
                 )
             for ev_idx, spec in enumerate(question.expected_evidence):
@@ -336,8 +335,8 @@ def validate_questions(questions: Iterable[EvaluationQuestion]) -> DatasetValida
                         DatasetIssue(
                             location=location,
                             message=(
-                                f"approved question expected_evidence[{ev_idx}] is empty; "
-                                "provide source and location details"
+                                f"已通过审核的问题 expected_evidence[{ev_idx}] 为空；"
+                                "请提供来源与位置信息"
                             ),
                         )
                     )
@@ -347,8 +346,8 @@ def validate_questions(questions: Iterable[EvaluationQuestion]) -> DatasetValida
                         DatasetIssue(
                             location=location,
                             message=(
-                                f"approved question expected_evidence[{ev_idx}] must "
-                                "identify a source (source_id, regulation_name or official_url)"
+                                f"已通过审核的问题 expected_evidence[{ev_idx}] 必须"
+                                "标明来源（source_id、regulation_name 或 official_url）"
                             ),
                         )
                     )
@@ -357,8 +356,8 @@ def validate_questions(questions: Iterable[EvaluationQuestion]) -> DatasetValida
                         DatasetIssue(
                             location=location,
                             message=(
-                                f"approved question expected_evidence[{ev_idx}] must include "
-                                "a provision_number, location or excerpt"
+                                f"已通过审核的问题 expected_evidence[{ev_idx}] 必须包含"
+                                " provision_number、location 或 excerpt"
                             ),
                         )
                     )
@@ -367,8 +366,8 @@ def validate_questions(questions: Iterable[EvaluationQuestion]) -> DatasetValida
                     DatasetIssue(
                         location=location,
                         message=(
-                            "approved question must not use a draft placeholder "
-                            "expected_answer; replace it with a reviewed reference answer"
+                            "已通过审核的问题不得使用草稿占位 "
+                            "expected_answer；请替换为经审核的参考答案"
                         ),
                     )
                 )
@@ -376,7 +375,7 @@ def validate_questions(questions: Iterable[EvaluationQuestion]) -> DatasetValida
                 issues.append(
                     DatasetIssue(
                         location=location,
-                        message="approved question must record reviewer and reviewed_at",
+                        message="已通过审核的问题必须记录 reviewer 和 reviewed_at",
                     )
                 )
     selection = select_approved(questions)
@@ -399,5 +398,5 @@ def approved_for_evaluation(path_or_questions: str | Path | Iterable[EvaluationQ
     report = validate_questions(questions)
     if not report.valid:
         details = "; ".join(f"{i.location}: {i.message}" for i in report.issues)
-        raise EvaluationDataError(f"Evaluation dataset validation failed: {details}")
+        raise EvaluationDataError(f"评测数据集校验失败：{details}")
     return select_approved(questions)

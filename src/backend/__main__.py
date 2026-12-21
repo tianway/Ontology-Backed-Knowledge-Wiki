@@ -1,4 +1,4 @@
-"""Allow ``python -m backend`` to invoke the local backend CLI."""
+"""允许使用 ``python -m backend`` 调用本地后端 CLI。"""
 
 from .cli import main
 

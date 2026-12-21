@@ -5,6 +5,8 @@ import {
   isSupportedUploadFile,
   normalizeAnswerResponse,
   normalizeImportJob,
+  normalizeOntologyActiveResponse,
+  normalizeOntologyCandidate,
   normalizeWikiPageDetail,
   normalizeWikiPagesResponse,
   normalizeWikiEditResponse,
@@ -12,8 +14,8 @@ import {
 } from "./api";
 import { determinationBadgeClass, recordedValidityStatusBadgeClass } from "./validity";
 
-describe("WikiApiClient & normalization", () => {
-  it("validates supported upload extensions", () => {
+describe("WikiApiClient 与数据规范化", () => {
+  it("校验支持的上传扩展名", () => {
     expect(isSupportedUploadFile("law.pdf")).toBe(true);
     expect(isSupportedUploadFile("guidance.DOCX")).toBe(true);
     expect(isSupportedUploadFile("notes.md")).toBe(true);
@@ -23,7 +25,7 @@ describe("WikiApiClient & normalization", () => {
     expect(isSupportedUploadFile("script.exe")).toBe(false);
   });
 
-  it("normalizes src/qa Answer model payload with claims, citations, notices, and index metadata", () => {
+  it("规范化 src/qa Answer 模型载荷中的结论、引用、提示与索引元数据", () => {
     const normalized = normalizeAnswerResponse({
       question: "What is the statutory filing timeline?",
       approach: "wiki_ssot",
@@ -79,7 +81,93 @@ describe("WikiApiClient & normalization", () => {
     expect(normalized.notices[0].kind).toBe("unknown_validity");
   });
 
-  it("parses FastAPI validation error arrays and custom error stages", async () => {
+  it("保留人工编写 Wiki 引用证据的 metadata（来源类型、章节与正文）", () => {
+    const normalized = normalizeAnswerResponse({
+      question: "示例办理的窗口期是多久？",
+      approach: "wiki_ssot",
+      status: "answered_with_caveats",
+      summary: "根据人工编写的 Wiki 页面，窗口期为五个工作日。",
+      query_date: "2026-12-17",
+      historical_query: false,
+      legal_version_mode: "current",
+      index_metadata: { index_version: "idx-authored", wiki_revision: "rev-authored" },
+      notices: [],
+      claims: [
+        {
+          claim_id: "C1",
+          text: "示例办理的窗口期为五个工作日。",
+          supported: true,
+          requires_verification: false,
+          evidence: [
+            {
+              evidence_id: "E1",
+              source_id: null,
+              regulation_name: "示例人工概念",
+              provision_number: null,
+              official_url: null,
+              wiki_page: "concept-authored-demo",
+              location: "concept-authored-demo",
+              excerpt: null,
+              metadata: {
+                authored_wiki: true,
+                wiki_context_only: true,
+                wiki_section: "办理要点",
+                wiki_context_text: "示例办理的窗口期为五个工作日，由人工在 Wiki 中记录。",
+              },
+            },
+          ],
+        },
+      ],
+    });
+
+    const evidence = normalized.claims[0].evidence[0];
+    expect(evidence.metadata?.authored_wiki).toBe(true);
+    expect(evidence.metadata?.wiki_section).toBe("办理要点");
+    expect(evidence.metadata?.wiki_context_text).toContain("五个工作日");
+    // 引用列表也由同一规范化路径派生，需保留 metadata
+    expect(normalized.citations[0].metadata?.authored_wiki).toBe(true);
+    expect(normalized.citations[0].metadata?.wiki_section).toBe("办理要点");
+  });
+
+  it("兼容顶层字段形式的人工编写 Wiki 引用元数据", () => {
+    const normalized = normalizeAnswerResponse({
+      question: "示例问题",
+      approach: "wiki_ssot",
+      status: "answered_with_caveats",
+      summary: "示例摘要",
+      query_date: "2026-12-17",
+      historical_query: false,
+      legal_version_mode: "current",
+      index_metadata: { index_version: "idx-authored", wiki_revision: "rev-authored" },
+      notices: [],
+      claims: [
+        {
+          claim_id: "C1",
+          text: "示例结论",
+          supported: true,
+          requires_verification: false,
+          evidence: [
+            {
+              evidence_id: "E1",
+              source_id: null,
+              wiki_page: "concept-authored-demo",
+              excerpt: null,
+              authored_wiki: true,
+              wiki_section: "备注",
+              wiki_context_text: "顶层字段形式的 Wiki 正文。",
+            },
+          ],
+        },
+      ],
+    });
+
+    const evidence = normalized.claims[0].evidence[0];
+    expect(evidence.metadata?.authored_wiki).toBe(true);
+    expect(evidence.metadata?.wiki_section).toBe("备注");
+    expect(evidence.metadata?.wiki_context_text).toBe("顶层字段形式的 Wiki 正文。");
+  });
+
+  it("解析 FastAPI 校验错误数组与自定义错误阶段", async () => {
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -99,7 +187,7 @@ describe("WikiApiClient & normalization", () => {
     );
   });
 
-  it("falls back from /api/query to /api/ask when backend returns 404", async () => {
+  it("后端返回 404 时从 /api/query 回退到 /api/ask", async () => {
     const mockFetch = vi
       .fn()
       .mockResolvedValueOnce(new Response("Not Found", { status: 404 }))
@@ -123,7 +211,7 @@ describe("WikiApiClient & normalization", () => {
     expect(mockFetch.mock.calls[1][0]).toBe("/api/ask");
   });
 
-  it("rejects unsupported file types before sending network requests", async () => {
+  it("在发送网络请求前拒绝不支持的文件类型", async () => {
     const mockFetch = vi.fn();
     const client = new WikiApiClient({ fetchImpl: mockFetch });
     const badFile = new File(["hello"], "bad.xlsx", { type: "application/octet-stream" });
@@ -132,7 +220,7 @@ describe("WikiApiClient & normalization", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("normalizes failed import jobs with parse stage errors", () => {
+  it("规范化带解析阶段错误的失败导入任务", () => {
     const job = normalizeImportJob({
       job_id: "imp-9",
       filename: "scan.pdf",
@@ -147,7 +235,38 @@ describe("WikiApiClient & normalization", () => {
     expect(job.can_retry).toBe(true);
   });
 
-  it("handles vector_baseline historical insufficient_evidence repro with zero-evidence case_analysis", () => {
+  it("题目给定的关键事实按题设前提展示，只有待补充查明的事实要求核实", () => {
+    const normalized = normalizeAnswerResponse({
+      question: "如何处理这个案例？",
+      status: "answered_with_caveats",
+      claims: [
+        {
+          claim_id: "C1",
+          statement: "申请公开整个行政执法案卷，案卷同时可能含有可公开内容。",
+          section: "key_facts",
+          requires_verification: true,
+          evidence: [],
+        },
+      ],
+      case_analysis: {
+        key_facts: ["申请公开整个行政执法案卷，案卷同时可能含有可公开内容。"],
+        facts_to_verify: ["核实案卷各部分是否属于执法案卷信息及能否区分处理。"],
+      },
+    });
+
+    expect(normalized.case_analysis?.key_facts[0]).toMatchObject({
+      section: "key_facts",
+      supported: false,
+      requires_verification: false,
+      evidence: [],
+    });
+    expect(normalized.case_analysis?.facts_to_verify[0]).toMatchObject({
+      section: "facts_to_verify",
+      requires_verification: true,
+    });
+  });
+
+  it("处理 vector_baseline 历史 insufficient_evidence 且 case_analysis 无证据的复现用例", () => {
     const normalized = normalizeAnswerResponse({
       mode: "vector_baseline",
       as_of_date: "2020-06-01",
@@ -202,7 +321,7 @@ describe("WikiApiClient & normalization", () => {
     });
   });
 
-  it("normalizes canonical src/qa/api_adapter.py payload linking case_analysis strings to claims, validity, and conflicts", () => {
+  it("规范化规范的 src/qa/api_adapter.py 载荷，将 case_analysis 字符串关联到结论、效力和冲突", () => {
     const normalized = normalizeAnswerResponse({
       question: "如果示例申请逾期了，应当如何办理？",
       mode: "wiki",
@@ -320,12 +439,12 @@ describe("WikiApiClient & normalization", () => {
     expect(normalized.retrieval.graph_hits).toBe(2);
     expect(normalized.retrieval.vector_hits).toBe(3);
 
-    // Conflict notice should not be duplicated when notices[] already includes it
+    // 当 notices[] 已包含冲突提示时，不应重复添加
     expect(normalized.notices.filter((n) => n.kind === "conflict")).toHaveLength(1);
     expect(normalized.conflicts).toHaveLength(1);
     expect(normalized.conflicts?.[0].positions).toHaveLength(2);
 
-    // Linked case_analysis claims preserve evidence, claim_id, confidence, validity_status, and verification state
+    // 关联后的 case_analysis 结论保留证据、claim_id、confidence、validity_status 与核实状态
     const basisClaim = normalized.case_analysis?.applicable_basis[0];
     expect(basisClaim?.claim_id).toBe("C1");
     expect(basisClaim?.supported).toBe(true);
@@ -344,7 +463,7 @@ describe("WikiApiClient & normalization", () => {
     expect(verifyClaim?.evidence).toEqual([]);
   });
 
-  it("normalizes nested baseline_comparison and wrapper compare payloads", () => {
+  it("规范化嵌套的 baseline_comparison 与包装形式的对比载荷", () => {
     const nested = normalizeAnswerResponse({
       question: "Compare timelines",
       mode: "wiki",
@@ -395,7 +514,7 @@ describe("WikiApiClient & normalization", () => {
     expect(wrapped.baseline_comparison?.query_date).toBe("2020-06-01");
   });
 
-  it("maps query modes to canonical backend request payloads without sending historical or fictional-case fields", async () => {
+  it("将查询模式映射为规范后端请求载荷，不发送历史或虚拟案例字段", async () => {
     const mockFetch = vi.fn().mockImplementation(async () =>
       new Response(
         JSON.stringify({
@@ -456,7 +575,7 @@ describe("WikiApiClient & normalization", () => {
     });
   });
 
-  it("sends optional user_role as a top-level field, omits it by default and when cleared, and keeps compare single-valued", async () => {
+  it("将可选的 user_role 作为顶层字段发送，默认与清空时省略，并保持 compare 为单值", async () => {
     const mockFetch = vi.fn().mockImplementation(async () =>
       new Response(
         JSON.stringify({
@@ -519,7 +638,7 @@ describe("WikiApiClient & normalization", () => {
     expect(clearedBody.question).toBe(question);
   });
 
-  it("normalizes unknown sync status and first-time sync failure without previous active index", async () => {
+  it("规范化未知同步状态以及没有上一版活动索引的首次同步失败", async () => {
     const mockFetch = vi
       .fn()
       .mockResolvedValueOnce(
@@ -573,7 +692,7 @@ describe("WikiApiClient & normalization", () => {
     expect(subsequentFailure.sync.previous_index_preserved).toBe(true);
   });
 
-  it("defaults upload validity_status to unknown, forwards effective dates, and rejects inverted date ranges", async () => {
+  it("上传 validity_status 默认为 unknown，转发生效日期，并拒绝倒置的日期区间", async () => {
     const mockFetch = vi.fn().mockImplementation(async () =>
       new Response(
         JSON.stringify({
@@ -632,7 +751,7 @@ describe("WikiApiClient & normalization", () => {
     ]);
   });
 
-  it("forces zero-evidence claims to supported=false even if raw payload claims supported=true", () => {
+  it("即使原始载荷中 claims 标记 supported=true，也将无证据结论强制设为 supported=false", () => {
     const normalized = normalizeAnswerResponse({
       question: "What is the penalty?",
       mode: "wiki",
@@ -652,7 +771,7 @@ describe("WikiApiClient & normalization", () => {
     expect(normalized.claims[0].evidence).toEqual([]);
   });
 
-  it("classifies validity determination and recorded status badges without conflating recorded effective with confirmed in_force", () => {
+  it("区分效力判定与记录状态徽标，不将记录的 effective 混同于确认的 in_force", () => {
     expect(determinationBadgeClass("in_force")).toBe("chip chip-ok");
     expect(determinationBadgeClass("not_in_force")).toBe("chip chip-danger");
     expect(determinationBadgeClass("unknown")).toBe("chip chip-warn");
@@ -666,7 +785,7 @@ describe("WikiApiClient & normalization", () => {
     expect(recordedValidityStatusBadgeClass("unknown")).toBe("chip chip-warn");
   });
 
-  it("downgrades over-optimistic answered status on zero-evidence, empty-evidence, or non-effective current payloads", () => {
+  it("对无证据、空证据或非现行有效的当前载荷，降级过于乐观的 answered 状态", () => {
     const zeroClaims = normalizeAnswerResponse({
       question: "No claims returned",
       mode: "wiki",
@@ -731,7 +850,7 @@ describe("WikiApiClient & normalization", () => {
     expect(currentRepealed.claims[0].validity_status).toBe("repealed");
   });
 
-  it("normalizes real backend compare and historical unknown_validity API payloads accurately", () => {
+  it("准确规范化真实后端的对比与历史 unknown_validity API 载荷", () => {
     const realCompare = normalizeAnswerResponse({
       question: "Article 2 Applicants shall submit Form A within 15 working days",
       mode: "compare",
@@ -835,7 +954,7 @@ describe("WikiApiClient & normalization", () => {
     expect(historicalUnknown.claims[0].confidence).toBe("unknown_validity");
   });
 
-  it("preserves import job warnings from array, singular, and metadata fields and keeps sync history on runSync", async () => {
+  it("保留来自数组、单值及 metadata 字段的导入任务警告，并在 runSync 中保留同步历史", async () => {
     const job = normalizeImportJob({
       job_id: "imp-warn-1",
       filename: "draft.txt",
@@ -916,7 +1035,7 @@ describe("WikiApiClient & normalization", () => {
     expect(status.sync_history[0].status).toBe("succeeded");
   });
 
-  it("normalizes active_index.source_ids from /api/status and /api/sync/status with deduplication", async () => {
+  it("规范化来自 /api/status 与 /api/sync/status 的 active_index.source_ids 并去重", async () => {
     const mockFetch = vi
       .fn()
       .mockResolvedValueOnce(
@@ -960,7 +1079,7 @@ describe("WikiApiClient & normalization", () => {
     expect(fallbackStatus.active_index.source_ids).toEqual(["src-c"]);
   });
 
-  it("lists wiki pages via GET /api/wiki/pages with query, page_type and limit, and normalizes the contract payload", async () => {
+  it("通过 GET /api/wiki/pages 携带 query、page_type 和 limit 列出 Wiki 页面，并规范化契约载荷", async () => {
     const mockFetch = vi.fn().mockImplementation(async () =>
       new Response(
         JSON.stringify({
@@ -1010,7 +1129,7 @@ describe("WikiApiClient & normalization", () => {
     );
   });
 
-  it("normalizes wiki page list payloads defensively and drops entries without page_id", () => {
+  it("防御性地规范化 Wiki 页面列表载荷，并丢弃缺少 page_id 的条目", () => {
     const normalized = normalizeWikiPagesResponse({
       items: [
         { page_id: "p1", title: "页面一", page_type: "SOURCE", path: "sources/p1.md", summary: "" },
@@ -1024,7 +1143,7 @@ describe("WikiApiClient & normalization", () => {
     expect(normalized.total).toBe(1);
   });
 
-  it("loads a wiki page via GET /api/wiki/page?page_id=... and normalizes detail fields", async () => {
+  it("通过 GET /api/wiki/page?page_id=... 加载 Wiki 页面并规范化详情字段", async () => {
     const mockFetch = vi.fn().mockImplementation(async () =>
       new Response(
         JSON.stringify({
@@ -1090,7 +1209,7 @@ describe("WikiApiClient & normalization", () => {
     expect(detail.body).toContain("第一条 正文");
   });
 
-  it("surfaces wiki page 404 errors as ApiClientError and rejects missing page_id before fetching", async () => {
+  it("将 Wiki 页面 404 错误作为 ApiClientError 暴露，并在请求前拒绝缺少 page_id 的调用", async () => {
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ detail: "Wiki page not found: src_missing" }), {
         status: 404,
@@ -1113,7 +1232,7 @@ describe("WikiApiClient & normalization", () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it("normalizes raw wiki detail payloads with string claims and missing optional arrays", () => {
+  it("规范化含字符串结论且缺少可选数组的原始 Wiki 详情载荷", () => {
     const detail = normalizeWikiPageDetail({
       page_id: "procedure_x",
       title: "办事程序",
@@ -1129,7 +1248,7 @@ describe("WikiApiClient & normalization", () => {
     expect(detail.claims[0].evidence).toEqual([]);
   });
 
-  it("saves a wiki page via PUT /api/wiki/page with save-only and save-and-sync payloads", async () => {
+  it("通过 PUT /api/wiki/page 保存 Wiki 页面，支持仅保存与保存并同步载荷", async () => {
     const editPayload = {
       ok: true,
       status: "saved",
@@ -1233,7 +1352,7 @@ describe("WikiApiClient & normalization", () => {
     expect(synced.index_version).toBe("idx-new");
   });
 
-  it("rejects missing page_id before fetching and parses backend error details", async () => {
+  it("在请求前拒绝缺少 page_id 的调用，并解析后端错误详情", async () => {
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -1263,7 +1382,7 @@ describe("WikiApiClient & normalization", () => {
     });
   });
 
-  it("publishes a saved page through POST /api/wiki/page/sync and falls back to the path route when needed", async () => {
+  it("通过 POST /api/wiki/page/sync 发布已保存页面，并在需要时回退到路径路由", async () => {
     const published = {
       ok: true,
       status: "published",
@@ -1312,7 +1431,7 @@ describe("WikiApiClient & normalization", () => {
     expect(result.published).toBe(true);
     expect(result.wiki_revision).toBe("rev-new");
 
-    // First route missing (generic 404) -> path route fallback with encoded page id.
+    // 首个路由缺失（通用 404）-> 使用编码后的页面 ID 回退到路径路由。
     const fallback = await client.syncWikiPage({
       pageId: "concepts/licensing",
       commitMessage: "发布已保存修改",
@@ -1325,7 +1444,7 @@ describe("WikiApiClient & normalization", () => {
     expect(fallback.status).toBe("published");
   });
 
-  it("does not fall back to the path route for meaningful 404 errors", async () => {
+  it("对有意义的 404 错误不回退到路径路由", async () => {
     const mockFetch = vi.fn().mockResolvedValue(
       new Response(
         JSON.stringify({
@@ -1343,7 +1462,7 @@ describe("WikiApiClient & normalization", () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 
-  it("normalizes wiki edit responses defensively", () => {
+  it("防御性地规范化 Wiki 编辑响应", () => {
     const normalized = normalizeWikiEditResponse({
       status: "published",
       page_id: "sources/src_1",
@@ -1373,5 +1492,160 @@ describe("WikiApiClient & normalization", () => {
     expect(minimal.commit).toBeNull();
     expect(minimal.sync).toBeNull();
     expect(minimal.warnings).toEqual([]);
+  });
+});
+
+describe("场景本体 API 与数据规范化", () => {
+  it("规范化活动本体与候选本体的实体、属性、关系和校验结果", () => {
+    const active = normalizeOntologyActiveResponse({
+      active: true,
+      active_ontology_id: "onto_abc123def456",
+      core_ontology_version: "0.1.0",
+      core_entity_types: ["Scenario", "Procedure"],
+      core_relations: [
+        { name: "SCENARIO_USES_PROCEDURE", subject_type: "Scenario", object_type: "Procedure" },
+      ],
+      ontology: {
+        ontology_id: "onto_abc123def456",
+        name: "居住证办理场景本体",
+        scenario: "办理居住证",
+        status: "approved",
+        core_entity_types: ["Scenario", "Procedure"],
+        entity_types: [
+          {
+            name: "Applicant",
+            label: "申请人",
+            properties: [
+              {
+                name: "applicant_name",
+                label: "姓名",
+                data_type: "string",
+                required: true,
+                enum_values: ["A", "", null],
+              },
+            ],
+          },
+        ],
+        relations: [
+          {
+            name: "SUBMITS",
+            label: "提交",
+            subject_type: "Applicant",
+            object_type: "Application",
+          },
+        ],
+        approved_at: "2026-12-21T10:00:00Z",
+        approved_by: "human_reviewer",
+      },
+    });
+    expect(active.active).toBe(true);
+    expect(active.active_ontology_id).toBe("onto_abc123def456");
+    expect(active.core_entity_types).toEqual(["Scenario", "Procedure"]);
+    expect(active.ontology?.name).toBe("居住证办理场景本体");
+    expect(active.ontology?.entity_types[0].properties[0]).toMatchObject({
+      name: "applicant_name",
+      label: "姓名",
+      data_type: "string",
+      required: true,
+      enum_values: ["A"],
+    });
+    expect(active.ontology?.relations[0]).toMatchObject({
+      name: "SUBMITS",
+      subject_type: "Applicant",
+      object_type: "Application",
+    });
+
+    const candidate = normalizeOntologyCandidate({
+      ontology_id: "onto_abc123def456",
+      name: "候选",
+      scenario: "场景",
+      status: "pending",
+      is_active: false,
+      validation: {
+        valid: false,
+        issues: [
+          "纯字符串问题",
+          { code: "unknown_relation_type", path: "relations[0].object_type", message: "未声明类型" },
+        ],
+      },
+      entity_types: [],
+      relations: [],
+    });
+    expect(candidate.status).toBe("pending");
+    expect(candidate.is_active).toBe(false);
+    expect(candidate.validation.valid).toBe(false);
+    expect(candidate.validation.issues).toHaveLength(2);
+    expect(candidate.validation.issues[0].message).toBe("纯字符串问题");
+    expect(candidate.validation.issues[1]).toMatchObject({
+      code: "unknown_relation_type",
+      path: "relations[0].object_type",
+      message: "未声明类型",
+    });
+
+    const inactive = normalizeOntologyActiveResponse({});
+    expect(inactive.active).toBe(false);
+    expect(inactive.ontology).toBeNull();
+    expect(inactive.core_entity_types).toEqual([]);
+    expect(inactive.core_relations).toEqual([]);
+  });
+
+  it("调用本体生成、编辑与批准端点并发送正确请求体", async () => {
+    const mockFetch = vi
+      .fn()
+      .mockImplementation(async () =>
+        new Response(
+          JSON.stringify({
+            ontology_id: "onto_abc123def456",
+            name: "候选本体",
+            scenario: "场景",
+            status: "pending",
+            validation: { valid: true, issues: [] },
+            is_active: false,
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      );
+    const client = new WikiApiClient({ baseUrl: "", fetchImpl: mockFetch });
+
+    await client.generateOntology("  场景  ", "  候选本体  ");
+    expect(mockFetch.mock.calls[0][0]).toBe("/api/ontology/generate");
+    expect(JSON.parse(mockFetch.mock.calls[0][1].body as string)).toEqual({
+      scenario: "场景",
+      name: "候选本体",
+    });
+
+    await client.updateOntologyCandidate("onto_abc123def456", {
+      name: "修订名称",
+      entity_types: [],
+      relations: [],
+    });
+    expect(mockFetch.mock.calls[1][0]).toBe("/api/ontology/candidates/onto_abc123def456");
+    expect(mockFetch.mock.calls[1][1].method).toBe("PUT");
+    expect(JSON.parse(mockFetch.mock.calls[1][1].body as string)).toEqual({
+      name: "修订名称",
+      entity_types: [],
+      relations: [],
+    });
+
+    await client.createOntologyUpdateDraft("onto_abc123def456");
+    expect(mockFetch.mock.calls[2][0]).toBe(
+      "/api/ontology/candidates/onto_abc123def456/revise",
+    );
+    expect(mockFetch.mock.calls[2][1].method).toBe("POST");
+
+    await client.approveOntologyCandidate("onto_abc123def456", true);
+    expect(mockFetch.mock.calls[3][0]).toBe(
+      "/api/ontology/candidates/onto_abc123def456/approve",
+    );
+    expect(mockFetch.mock.calls[3][1].method).toBe("POST");
+    expect(JSON.parse(mockFetch.mock.calls[3][1].body as string)).toEqual({ apply: true });
+
+    await expect(client.generateOntology("   ")).rejects.toMatchObject({
+      code: "MISSING_SCENARIO",
+      field: "scenario",
+    });
+    await expect(client.updateOntologyCandidate("  ", {})).rejects.toMatchObject({
+      code: "MISSING_ONTOLOGY_ID",
+    });
   });
 });

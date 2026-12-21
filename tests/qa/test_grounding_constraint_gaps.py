@@ -1,6 +1,6 @@
-"""Regression tests for explicit regulation/provision grounding gaps.
+"""显式法规/条款证据支撑缺口的回归测试。
 
-Synthetic fixtures only; FakeLLM / HashingEmbedder are offline test doubles.
+仅使用合成夹具；FakeLLM / HashingEmbedder 是离线的测试替身。
 """
 
 from __future__ import annotations
@@ -64,7 +64,7 @@ def _requirements(question: str, *, historical: bool = False):
 
 
 # ---------------------------------------------------------------------------
-# Grounding unit tests: pairing, historical version family, unknown title
+# 证据支撑单元测试：配对、历史版本族、未知标题
 # ---------------------------------------------------------------------------
 
 
@@ -79,7 +79,7 @@ def test_query_requirements_keep_explicit_pairs_not_cartesian_product():
         frozenset({"src-old"}),
     ]
     assert [r.provision_key for r in reqs] == ["1", "2"]
-    # Neither (示例现行条例, 第二条) nor (示例旧版条例, 第一条) is requested.
+    # 请求中既没有（示例现行条例, 第二条），也没有（示例旧版条例, 第一条）。
     assert ("2" in reqs[0].anchor.provision_keys) is False
     assert reqs[1].anchor.provision_keys == frozenset({"2"})
 
@@ -147,7 +147,7 @@ def test_historical_anchor_keeps_same_law_version_family_but_not_other_laws():
 
 
 # ---------------------------------------------------------------------------
-# Complete miss: refuse without calling the model (current AND historical)
+# 完全未命中：不调用模型直接拒绝（当前与历史查询均如此）
 # ---------------------------------------------------------------------------
 
 
@@ -172,7 +172,7 @@ def test_unknown_regulation_with_article_is_refused_without_model_call(approach,
 
 
 # ---------------------------------------------------------------------------
-# Partial matches: report missing regulation/article and never full "answered"
+# 部分命中：报告缺失的法规/条款，绝不给完整的 "answered"
 # ---------------------------------------------------------------------------
 
 
@@ -187,8 +187,7 @@ def test_same_regulation_missing_article_reports_gap(approach, query_date):
     assert answer.status == "answered_with_caveats"
     assert answer.status != "answered"
     assert len(llm.calls) == 1
-    # Only the existing article is cited; nothing from another regulation or
-    # another article of the same regulation leaks in.
+    # 只引用存在的条款；其他法规或同一法规其他条款的内容都不会混入。
     assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
         ("src-new", "第一条")
     }
@@ -211,8 +210,8 @@ def test_cross_regulation_missing_article_does_not_borrow_other_regulation(appro
     assert answer.status == "answered_with_caveats"
     assert answer.status != "answered"
     assert len(llm.calls) == 1
-    # The 示例现行条例 第二条 chunk must NOT be used to fill the nonexistent
-    # regulation's 第二条 (no cross-regulation substitution).
+    # 不能用示例现行条例第二条的分块去填充不存在法规的第二条
+    # （禁止跨法规替换）。
     assert {(ev.source_id, ev.provision_number) for ev in answer.citations} == {
         ("src-new", "第一条")
     }
@@ -225,10 +224,10 @@ def test_cross_regulation_missing_article_does_not_borrow_other_regulation(appro
 
 @pytest.mark.parametrize("approach", ["wiki", "vector"])
 def test_multi_regulation_pairing_rejects_cross_paired_article(approach):
-    # 《示例现行条例》第二条 exists and 《示例旧版条例》第一条 exists, but the
-    # question explicitly pairs 现行条例 with 第二条 and 旧版条例 with 第一条.
-    # Asking for 旧版条例's nonexistent 第二条 must not be satisfied by
-    # 现行条例 第二条 or by 旧版条例 第一条.
+    # 《示例现行条例》第二条存在，《示例旧版条例》第一条存在，
+    # 但问题显式将现行条例与第二条配对、旧版条例与第一条配对。
+    # 请求旧版条例中不存在的第二条，不能用现行条例第二条或
+    # 旧版条例第一条来满足。
     answer, llm = _ask(
         approach,
         "《示例现行条例》第一条和《示例旧版条例》第二条规定了什么？",
@@ -265,9 +264,8 @@ def test_all_explicit_pairs_covered_is_answered_for_wiki_retrieval():
 
 
 def test_all_explicit_pairs_covered_is_answered_for_vector_with_separate_chunks():
-    # Default 800-char baseline chunks merge both articles of src-new into a
-    # single chunk labeled 第一条; smaller chunks keep them as separate
-    # retrievable provisions so both explicit pairs are genuinely covered.
+    # 默认 800 字符的基线分块会把 src-new 的两条合并成一个标记为第一条的分块；
+    # 更小的分块则保留为单独可检索的条款，从而真正覆盖两个显式配对。
     backend = make_backend()
     llm = FakeLLM()
     config = QAConfig(
@@ -290,9 +288,8 @@ def test_all_explicit_pairs_covered_is_answered_for_vector_with_separate_chunks(
 
 
 def test_vector_default_chunking_keeps_articles_separate_and_covers_both():
-    # Baseline chunks split at statutory provision boundaries, so the default
-    # 800-char chunking keeps 第一条 and 第二条 as separately labelled chunks
-    # and both explicitly requested pairs are covered.
+    # 基线分块在法条款边界切分，因此默认 800 字符分块会让第一条和第二条
+    # 保持为单独标记的分块，两个显式请求的配对都能覆盖。
     answer, llm = _ask(
         "vector",
         "《示例现行条例》第一条和第二条分别规定什么？",
@@ -307,7 +304,7 @@ def test_vector_default_chunking_keeps_articles_separate_and_covers_both():
 
 
 # ---------------------------------------------------------------------------
-# Historical queries: constraints stay enforced, valid old version is kept
+# 历史查询：约束保持生效，有效的旧版本会被保留
 # ---------------------------------------------------------------------------
 
 
@@ -328,8 +325,8 @@ def test_historical_query_keeps_same_law_old_version_in_force(approach):
 
 @pytest.mark.parametrize("approach", ["wiki", "vector"])
 def test_historical_query_missing_article_on_in_force_version_reports_gap(approach):
-    # On 2020-06-01 only src-old (第一条) is in force; asking for 第二条 must
-    # not fall back to the current src-new 第二条.
+    # 在 2020-06-01 只有 src-old（第一条）有效；询问第二条时
+    # 不得回退到当前 src-new 的第二条。
     answer, llm = _ask(
         approach,
         "《示例现行条例》第二条规定了什么？",
@@ -343,7 +340,7 @@ def test_historical_query_missing_article_on_in_force_version_reports_gap(approa
 
 
 # ---------------------------------------------------------------------------
-# Final citation coverage (answer.py): model cites only part of retrieved pairs
+# 最终引用覆盖（answer.py）：模型只引用部分已检索到的配对
 # ---------------------------------------------------------------------------
 
 
@@ -362,7 +359,7 @@ def test_final_citations_not_covering_all_requested_pairs_reports_gap(approach):
                 for line in user.splitlines()
             )
         ]
-        # Prompt blocks are multi-line; fall back to locating the block.
+        # 提示词块是多行的；回退为按块定位。
         if not article_one_ids:
             blocks = user.split("\n\n")
             for block in blocks:
@@ -401,9 +398,8 @@ def test_final_citations_not_covering_all_requested_pairs_reports_gap(approach):
         QueryRequest(question="《示例现行条例》第一条和第二条分别规定什么？"),
         today=TODAY,
     )
-    # Retrieval found both pairs (small separate chunks for the vector
-    # baseline), so there is no retrieval gap; the model cited only the first
-    # article, so final citation coverage must still flag 第二条.
+    # 检索找到了两个配对（向量基线使用较小的独立分块），因此没有检索缺口；
+    # 模型只引用了第一条，所以最终引用覆盖仍须标记第二条。
     assert answer.retrieval.retrieval_params["query_coverage"]["missing"] == []
     assert answer.status == "answered_with_caveats"
     assert answer.status != "answered"
@@ -415,7 +411,7 @@ def test_final_citations_not_covering_all_requested_pairs_reports_gap(approach):
 
 
 # ---------------------------------------------------------------------------
-# Non-anchored retrieval behaviour is preserved (concept / case / pure vector)
+# 无锚点检索行为保持不变（概念 / 案例 / 纯向量）
 # ---------------------------------------------------------------------------
 
 

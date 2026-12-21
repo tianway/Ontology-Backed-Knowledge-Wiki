@@ -1,9 +1,8 @@
-"""Shared data structures used by the QA and evaluation layers.
+"""QA 与评测层共用的数据结构。
 
-These models intentionally mirror the eight core ontology types and the
-retrieval payloads exposed by the shared index backend.  The backend adapter
-in :mod:`qa.backend` normalises shared backend objects into these records so
-the QA package remains decoupled from storage implementation details.
+这些模型有意对应八种核心本体类型，以及共享索引后端暴露的检索载荷。
+:mod:`qa.backend` 中的后端适配器会将共享后端对象规范化为这些记录，
+从而让 QA 包与存储实现细节保持解耦。
 """
 
 from __future__ import annotations
@@ -39,7 +38,7 @@ _DRAFT_PLACEHOLDER_RE = _re.compile(
 
 
 def is_draft_placeholder_text(value: str | None) -> bool:
-    """Detect template/draft placeholder reference answers that are not reviewed."""
+    """检测尚未经过审核的模板/草稿占位参考答案。"""
     text = str(value or "").strip()
     if not text:
         return True
@@ -47,7 +46,7 @@ def is_draft_placeholder_text(value: str | None) -> bool:
 
 
 class ValidityInfo(BaseModel):
-    """Validity metadata attached to a source, provision or claim."""
+    """附属于来源、条款或断言的效力元数据。"""
 
     status: str | None = None
     effective_from: date | None = None
@@ -64,24 +63,21 @@ class ValidityInfo(BaseModel):
         return str(value).strip().lower() or None
 
     def determine(self, query_date: date, *, historical: bool) -> "ValidityInfo":
-        """Return a copy with validity resolved for ``query_date``.
+        """返回一个按 ``query_date`` 解析效力后的副本。
 
-        Rules:
-        - A recorded ``effective_from`` in the future or ``effective_to`` on/before
-          the query date always means ``not_in_force`` for that date.
-        - Draft status is never in force.
-        - A complete recorded interval (both dates) is authoritative for dates
-          inside the interval.
-        - Known inactive statuses (repealed/abolished/expired/...) are never
-          upgraded to in-force just because only a start date exists; for a
-          current query they are ``not_in_force``. For a historical query the
-          missing end date cannot be reconstructed, so dates on/after the start
-          are ``unknown`` (unless a full interval was recorded).
-        - An active status with a start date and no end date is open-ended: at
-          or after the start date it is in force. An active status with no dates
-          is in force for a current query (noting missing dates), but unknown for
-          a historical query.
-        - Everything else is ``unknown`` and must be surfaced to the user.
+        规则：
+        - 已记录的 ``effective_from`` 位于未来，或 ``effective_to`` 等于/早于
+          查询日期时，对该日期始终意味着 ``not_in_force``。
+        - 草稿状态永远不具有效力。
+        - 完整记录的区间（同时具备起止日期）对该区间内的日期具有权威性。
+        - 已知的失效状态（repealed/abolished/expired/...）不会仅因为只记录了
+          起始日期就被提升为有效；对于当前查询，它们是 ``not_in_force``。对于
+          历史查询，缺失的结束日期无法重建，因此起始日期当天及之后的日期为
+          ``unknown``（除非记录了完整区间）。
+        - 具备起始日期但没有结束日期的有效状态是开放式的：在起始日期当天或
+          之后有效。没有任何日期的有效状态在当前查询下有效（并注明缺少日期），
+          但在历史查询下为 unknown。
+        - 其他所有情况均为 ``unknown``，且必须向用户呈现。
         """
         status = self.status
         draft_statuses = {
@@ -140,97 +136,93 @@ class ValidityInfo(BaseModel):
         if has_from and query_date < self.effective_from:  # type: ignore[operator]
             determination = "not_in_force"
             note_parts.append(
-                f"not yet effective on {query_date.isoformat()} "
-                f"(effective from {self.effective_from.isoformat()})"  # type: ignore[union-attr]
+                f"在 {query_date.isoformat()} 尚未生效"
+                f"（生效起始日期为 {self.effective_from.isoformat()}）"  # type: ignore[union-attr]
             )
         elif has_to and query_date >= self.effective_to:  # type: ignore[operator]
             determination = "not_in_force"
             note_parts.append(
-                f"no longer in force on {query_date.isoformat()} "
-                f"(effective to {self.effective_to.isoformat()})"  # type: ignore[union-attr]
+                f"在 {query_date.isoformat()} 已不再有效"
+                f"（生效截止日期为 {self.effective_to.isoformat()}）"  # type: ignore[union-attr]
             )
         elif status in draft_statuses:
             determination = "not_in_force"
             note_parts.append(
-                f"recorded validity status is '{status}' (draft material is not in force)"
+                f"记录的效力状态为 '{status}'（草稿材料不具有效力）"
             )
         elif complete_interval:
-            # Recorded complete interval and query date falls inside it.
+            # 记录了完整区间，且查询日期落在该区间内。
             determination = "in_force"
             note_parts.append(
-                f"in force on {query_date.isoformat()} within recorded effective "
-                f"interval {self.effective_from.isoformat()} to "  # type: ignore[union-attr]
-                f"{self.effective_to.isoformat()}"  # type: ignore[union-attr]
+                f"在 {query_date.isoformat()} 有效，处于已记录的生效区间 "
+                f"{self.effective_from.isoformat()} 至 "  # type: ignore[union-attr]
+                f"{self.effective_to.isoformat()} 内"  # type: ignore[union-attr]
             )
         elif status in active_statuses:
             if has_from:
                 determination = "in_force"
                 note_parts.append(
-                    "effective end date is not recorded; the recorded active status "
-                    "is treated as open-ended from the effective start date"
+                    "未记录生效截止日期；已记录的有效状态自生效起始日期起"
+                    "视为开放式有效"
                 )
             elif has_to:
                 if historical:
                     determination = "unknown"
                     note_parts.append(
-                        "effective start date is not recorded, so historical validity "
-                        f"on {query_date.isoformat()} cannot be confirmed"
+                        "未记录生效起始日期，因此无法确认 "
+                        f"{query_date.isoformat()} 的历史效力"
                     )
                 else:
                     determination = "in_force"
                     note_parts.append(
-                        "effective start date not recorded; validity is based on the "
-                        "recorded current active status"
+                        "未记录生效起始日期；效力依据已记录的当前有效状态判定"
                     )
             else:
                 if historical:
                     determination = "unknown"
                     note_parts.append(
-                        "effective dates are not recorded, so historical validity "
-                        f"on {query_date.isoformat()} cannot be confirmed"
+                        "未记录生效日期，因此无法确认 "
+                        f"{query_date.isoformat()} 的历史效力"
                     )
                 else:
                     determination = "in_force"
                     note_parts.append(
-                        "effective dates are not recorded; validity is based on the "
-                        "recorded current status"
+                        "未记录生效日期；效力依据已记录的当前状态判定"
                     )
         elif status in inactive_statuses:
             if historical:
                 determination = "unknown"
                 if has_from:
                     note_parts.append(
-                        f"recorded validity status is '{status}' but the effective end "
-                        "date is not recorded, so historical validity on "
-                        f"{query_date.isoformat()} cannot be confirmed"
+                        f"记录的效力状态为 '{status}'，但未记录生效截止日期，"
+                        f"因此无法确认 {query_date.isoformat()} 的历史效力"
                     )
                 elif has_to:
                     note_parts.append(
-                        f"recorded validity status is '{status}' but the effective start "
-                        "date is not recorded, so historical validity on "
-                        f"{query_date.isoformat()} cannot be confirmed"
+                        f"记录的效力状态为 '{status}'，但未记录生效起始日期，"
+                        f"因此无法确认 {query_date.isoformat()} 的历史效力"
                     )
                 else:
                     note_parts.append(
-                        f"recorded validity status is '{status}' with no effective dates; "
-                        f"historical validity on {query_date.isoformat()} cannot be confirmed"
+                        f"记录的效力状态为 '{status}' 且没有生效日期；"
+                        f"无法确认 {query_date.isoformat()} 的历史效力"
                     )
             else:
                 determination = "not_in_force"
-                note_parts.append(f"recorded validity status is '{status}'")
+                note_parts.append(f"记录的效力状态为 '{status}'")
         else:
             determination = "unknown"
             if historical:
                 note_parts.append(
-                    "validity status or effective dates are incomplete, so historical "
-                    f"validity on {query_date.isoformat()} cannot be confirmed"
+                    "效力状态或生效日期不完整，因此无法确认 "
+                    f"{query_date.isoformat()} 的历史效力"
                 )
             elif has_from or has_to:
                 note_parts.append(
-                    "validity status is not recorded and effective dates are incomplete"
+                    "未记录效力状态，且生效日期不完整"
                 )
             else:
-                note_parts.append("validity status and effective dates are not recorded")
+                note_parts.append("未记录效力状态和生效日期")
 
         if self.note:
             note_parts.append(self.note)
@@ -245,7 +237,7 @@ class ValidityInfo(BaseModel):
 
 
 class Evidence(BaseModel):
-    """A single piece of supporting evidence with a source location."""
+    """带有来源位置的单条支撑证据。"""
 
     evidence_id: str | None = None
     source_id: str | None = None
@@ -263,14 +255,14 @@ class Evidence(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
     def has_source_provenance(self) -> bool:
-        """True when the evidence is tied to an identifiable original source."""
+        """当证据关联到可识别的原始来源时返回 True。"""
         return bool(
             (self.source_id and str(self.source_id).strip())
             or (self.official_url and str(self.official_url).strip())
         )
 
     def has_original_location(self) -> bool:
-        """True when the evidence points to a location in the original text."""
+        """当证据指向原始文本中的某个位置时返回 True。"""
         if self.provision_number and str(self.provision_number).strip():
             return True
         for value in (self.location or {}).values():
@@ -287,11 +279,14 @@ class Evidence(BaseModel):
         return False
 
     def is_substantive(self) -> bool:
-        """Traceable support: original source provenance plus original location.
+        """可溯源的支撑：具备原始来源溯源信息和原始位置。
 
-        Unsourced Wiki self-descriptions (wiki_page only), Wiki context items
-        and graph relations that carry no original-text location are not
-        substantive support.
+        仅含 wiki_page 的无来源 Wiki 自述、Wiki 上下文条目，以及不携带
+        原始文本位置的图关系，都不属于实质性支撑。
+
+        注意：人工编写的 Wiki 内容（``metadata.authored_wiki``）可用
+        :meth:`is_authored_wiki` 单独识别，它属于较弱的可引用来源，但**不**
+        属于这里的原始来源实质性支撑，以保留与原始法规原文不同的可靠性语义。
         """
         if self.metadata.get("wiki_context_only") or self.metadata.get(
             "unverified_source_excerpt"
@@ -299,8 +294,30 @@ class Evidence(BaseModel):
             return False
         return self.has_source_provenance() and self.has_original_location()
 
+    def is_authored_wiki(self) -> bool:
+        """当证据来自人工编写的 Wiki 正文（非编译器生成、非原始来源摘录）时返回 True。
+
+        此类证据可作为可引用的 Wiki 页面/章节来源参与回答，但其可靠性低于
+        原始法规原文：它不满足 :meth:`is_substantive`，回答状态被限制为
+        ``answered_with_caveats``。
+        """
+        return bool(self.metadata.get("authored_wiki"))
+
+    def evidence_reliability(self) -> str:
+        """返回证据的可靠性层级，用于下游分支判断。
+
+        - ``"raw_source"``：可溯源的原始来源证据（``is_substantive()``）。
+        - ``"authored_wiki"``：人工编写的 Wiki 内容（``is_authored_wiki()``）。
+        - ``"context"``：其他检索上下文（编译/派生 Wiki 文本、图关系等）。
+        """
+        if self.is_substantive():
+            return "raw_source"
+        if self.is_authored_wiki():
+            return "authored_wiki"
+        return "context"
+
     def display_title(self) -> str:
-        return self.regulation_name or self.source_title or self.source_id or "unknown source"
+        return self.regulation_name or self.source_title or self.source_id or "未知来源"
 
     def location_text(self) -> str:
         parts: list[str] = []
@@ -327,7 +344,7 @@ class Evidence(BaseModel):
 
 
 class WikiClaim(BaseModel):
-    """A claim parsed from a compiled Wiki page."""
+    """从已编译 Wiki 页面中解析出的一条断言。"""
 
     claim_id: str
     text: str
@@ -341,7 +358,7 @@ class WikiClaim(BaseModel):
 
 
 class WikiPageRecord(BaseModel):
-    """A compiled Wiki page returned by the shared index."""
+    """由共享索引返回的已编译 Wiki 页面。"""
 
     page_id: str
     title: str
@@ -357,7 +374,7 @@ class WikiPageRecord(BaseModel):
 
 
 class SourceChunkRecord(BaseModel):
-    """A raw source chunk (or wiki chunk) returned by retrieval."""
+    """检索返回的原始来源分块（或 Wiki 分块）。"""
 
     chunk_id: str
     source_id: str | None = None
@@ -392,7 +409,7 @@ class GraphPath(BaseModel):
 
 
 class GraphQuery(BaseModel):
-    """Controlled graph query request understood by the shared graph API."""
+    """共享图 API 能够理解的受控图查询请求。"""
 
     query_type: Literal["relations", "multi_hop", "entity", "provision_lookup"] = "relations"
     entity: str
@@ -428,7 +445,7 @@ class QueryRequest(BaseModel):
     def _non_blank(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("question must not be blank")
+            raise ValueError("问题不能为空")
         return value
 
 
@@ -606,7 +623,7 @@ class EvaluationQuestion(BaseModel):
     def _required_text(cls, value: str) -> str:
         value = value.strip()
         if not value:
-            raise ValueError("must not be blank")
+            raise ValueError("不能为空")
         return value
 
     @model_validator(mode="after")
@@ -614,31 +631,31 @@ class EvaluationQuestion(BaseModel):
         if self.review_status == "approved":
             if not self.expected_evidence:
                 raise ValueError(
-                    f"approved question {self.id!r} must list expected_evidence"
+                    f"已通过审核的问题 {self.id!r} 必须列出 expected_evidence"
                 )
             for idx, spec in enumerate(self.expected_evidence):
                 if spec.is_blank():
                     raise ValueError(
-                        f"approved question {self.id!r} expected_evidence[{idx}] "
-                        "must identify source and location details, not be empty"
+                        f"已通过审核的问题 {self.id!r} 的 expected_evidence[{idx}] "
+                        "必须标明来源与位置信息，不能为空"
                     )
                 if not spec.has_source_identifier():
                     raise ValueError(
-                        f"approved question {self.id!r} expected_evidence[{idx}] "
-                        "must identify a source (source_id, regulation_name or official_url)"
+                        f"已通过审核的问题 {self.id!r} 的 expected_evidence[{idx}] "
+                        "必须标明来源（source_id、regulation_name 或 official_url）"
                     )
             if not (self.reviewer and self.reviewer.strip()):
                 raise ValueError(
-                    f"approved question {self.id!r} must record reviewer and reviewed_at"
+                    f"已通过审核的问题 {self.id!r} 必须记录 reviewer 和 reviewed_at"
                 )
             if self.reviewed_at is None:
                 raise ValueError(
-                    f"approved question {self.id!r} must record reviewer and reviewed_at"
+                    f"已通过审核的问题 {self.id!r} 必须记录 reviewer 和 reviewed_at"
                 )
             if is_draft_placeholder_text(self.expected_answer):
                 raise ValueError(
-                    f"approved question {self.id!r} must not use a draft placeholder "
-                    "expected_answer; replace it with a reviewed reference answer"
+                    f"已通过审核的问题 {self.id!r} 不得使用草稿占位 "
+                    "expected_answer；请替换为经审核的参考答案"
                 )
         return self
 

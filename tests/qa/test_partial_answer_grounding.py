@@ -1,7 +1,6 @@
-"""Regression tests: partially supported answers must not leak unsupported claims.
+"""回归测试：部分支撑的答案不得泄漏无支撑的断言。
 
-Synthetic fixtures only; FakeLLM is an offline deterministic test double, not
-a real model.
+仅使用合成夹具；FakeLLM 是离线确定性测试替身，不是真实模型。
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ def test_mixed_answer_does_not_leak_unsupported_claim_into_summary(approach):
     assert GROUNDED_CLAIM in answer.summary
     assert answer.summary == GROUNDED_CLAIM
 
-    # Per-claim marking is preserved: first supported, second rejected.
+    # 保留逐条断言的标记：第一条有支撑，第二条被拒绝。
     assert [c.supported for c in answer.claims] == [True, False]
     assert answer.claims[1].evidence == []
     assert "E999" in answer.claims[1].metadata.get("invalid_evidence_ids", [])
@@ -410,7 +409,7 @@ def test_unsupported_claim_is_repaired_once_with_cited_evidence():
     def responder(messages):
         calls["n"] += 1
         ids = evidence_ids_from_prompt(messages)
-        if "not backed by the supplied evidence IDs" in messages[-1]["content"]:
+        if "未被所提供证据 ID 支撑的断言" in messages[-1]["content"]:
             return {
                 "summary": GROUNDED_CLAIM,
                 "claims": [

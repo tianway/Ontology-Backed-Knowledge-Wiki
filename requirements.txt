@@ -1,5 +1,5 @@
-# Ontology-Backed Knowledge Wiki POC -- backend runtime (Python 3.12)
-# Install: python -m pip install -r requirements.txt
+# 本体驱动的知识库 Wiki（POC）后端运行时依赖（Python 3.12）
+# 安装：python -m pip install -r requirements.txt
 
 # Web API / CLI
 fastapi==0.141.1
@@ -10,26 +10,26 @@ pydantic-settings==2.15.0
 python-dotenv==1.2.2
 PyYAML==6.0.5
 
-# Parsing and OCR
+# 解析与 OCR
 pymupdf==2.2
 python-docx==1.2.0
 Pillow==13.0.0
 numpy==2.5.5
 rapidocr-onnxruntime==1.4.4
-# onnxruntime 1.32.x segfaults on import in this Windows 10 environment;
-# 1.20.1 was verified working with rapidocr-onnxruntime 1.4.4.
+# 在本 Windows 10 环境中，onnxruntime 1.32.x 导入时会段错误；
+# 已验证 1.20.1 可与 rapidocr-onnxruntime 1.4.4 正常工作。
 onnxruntime==1.20.1
 
-# Embedded graph projection store (LadybugDB).  The PyPI name "ladybug" 0.23.1
-# failed to load its native extension on this Windows host (missing OpenSSL 3
-# runtime DLLs); the official "real-ladybug" wheel works and is used here.
+# 嵌入式图投影存储（LadybugDB）。PyPI 上的 "ladybug" 0.23.1 在这台
+# Windows 主机上无法加载原生扩展（缺少 OpenSSL 3 运行时 DLL）；
+# 官方 "real-ladybug" wheel 可正常工作，此处采用该包。
 real-ladybug==0.15.3
 
-# Embedded vector projection store
+# 嵌入式向量投影存储
 lancedb==0.42.1
 pyarrow==26.0.1
 
-# Tests
+# 测试依赖
 pytest==9.2.0
 pytest-timeout==2.4.0
 httpx==0.29.0

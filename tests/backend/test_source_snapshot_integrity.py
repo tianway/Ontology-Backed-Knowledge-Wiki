@@ -1,8 +1,8 @@
-"""Regression tests for source snapshot integrity before projections.
+"""投影构建前来源快照完整性的回归测试。
 
-The original snapshot, extracted text and chunks are one provenance unit.
-Projection loading must reject any tampered or inconsistent source snapshot
-before either graph or vector projections are built/published.
+原始快照、提取文本与分块构成一个完整的溯源单元。
+在构建/发布图投影或向量投影之前，投影加载必须拒绝任何被篡改
+或不一致的来源快照。
 """
 
 from __future__ import annotations
@@ -124,8 +124,8 @@ def test_tampered_chunks_fail_sync_preserve_old_index_and_recover_with_original_
     extracted_before = extracted_path.read_bytes()
     valid_chunks_bytes = chunks_path.read_bytes()
 
-    # Reproduce the severe defect: alter only chunks.json chunk texts while
-    # preserving original.* and extracted.txt.
+    # 复现严重缺陷：仅篡改 chunks.json 中的分块文本，
+    # 同时保留 original.* 与 extracted.txt 不变。
     chunks = json.loads(valid_chunks_bytes.decode("utf-8"))
     altered = 0
     for chunk in chunks:
@@ -144,7 +144,7 @@ def test_tampered_chunks_fail_sync_preserve_old_index_and_recover_with_original_
     with pytest.raises(ProjectionFailure) as exc_info:
         manager.sync(revision=tampered_sha)
     assert source_id in str(exc_info.value)
-    assert "integrity validation" in str(exc_info.value)
+    assert "完整性校验" in str(exc_info.value)
 
     status = manager.status()
     assert status["sync"]["status"] == "failed"
@@ -153,16 +153,16 @@ def test_tampered_chunks_fail_sync_preserve_old_index_and_recover_with_original_
     assert status["active_index"]["wiki_revision"] == initial_sha
     assert _tree_state(root) == active_before
 
-    # Downstream compare still serves the old published index and never cites
-    # or answers with the fabricated 123456-day evidence.
+    # 下游对比仍使用旧的已发布索引，绝不会引用或回答
+    # 伪造的 123456 天证据。
     stale_answer = _compare(settings, question)
     stale_text = json.dumps(stale_answer, ensure_ascii=False)
     assert stale_answer["index_metadata"]["wiki_revision"] == initial_sha
     assert "15 working days" in stale_text
     assert "123456 working days" not in stale_text
 
-    # Restore the authentic chunk snapshot, commit, and sync the recovered
-    # revision.  Original-text answers remain grounded in the real 15 days.
+    # 恢复真实的快照分块，提交并同步恢复后的修订版本。
+    # 基于原文的回答仍以真实的 15 天为依据。
     chunks_path.write_bytes(valid_chunks_bytes)
     recovered_sha = git_commit_all(root, "restore authentic chunks")
     assert recovered_sha != tampered_sha
@@ -292,7 +292,7 @@ def _chunk_with_provision(chunks: list, provision: str) -> dict:
     for chunk in chunks:
         if chunk.get("provision_number") == provision:
             return chunk
-    raise AssertionError(f"chunk with provision {provision!r} not found")
+    raise AssertionError(f"未找到条款为 {provision!r} 的分块")
 
 
 def _mutate_chunk_provision_top_only(ws: Path, settings, sid: str) -> None:
@@ -379,16 +379,16 @@ def _mutate_chunk_provision_type(ws: Path, settings, sid: str) -> None:
 
 def test_chunk_label_mutations_are_rejected(tmp_path):
     cases = [
-        (_mutate_chunk_provision_top_only, "conflicts with"),
-        (_mutate_chunk_location_provision_only, "conflicts with"),
-        (_mutate_chunk_provision_nonexistent, "does not exist"),
-        (_mutate_chunk_provision_other_existing, "does not belong to provision"),
-        (_mutate_chunk_paragraph_out_of_range, "location.paragraph 999 is out of range"),
-        (_mutate_chunk_paragraph_wrong_valid, "is not located at location.paragraph"),
-        (_mutate_chunk_paragraph_end_wrong, "location.paragraph_end 25 is out of range"),
-        (_mutate_chunk_line_start_wrong, "precedes provision record 'Article 2' line_start"),
-        (_mutate_chunk_line_end_exceeds_record, "exceeds provision record 'Article 2' line_end"),
-        (_mutate_chunk_provision_type, "provision_number must be a string"),
+        (_mutate_chunk_provision_top_only, "冲突"),
+        (_mutate_chunk_location_provision_only, "冲突"),
+        (_mutate_chunk_provision_nonexistent, "不存在"),
+        (_mutate_chunk_provision_other_existing, "不属于条款"),
+        (_mutate_chunk_paragraph_out_of_range, "location.paragraph 999 超出"),
+        (_mutate_chunk_paragraph_wrong_valid, "不在 location.paragraph"),
+        (_mutate_chunk_paragraph_end_wrong, "location.paragraph_end 25 超出"),
+        (_mutate_chunk_line_start_wrong, "早于条款记录 'Article 2' 的 line_start"),
+        (_mutate_chunk_line_end_exceeds_record, "超过条款记录 'Article 2' 的 line_end"),
+        (_mutate_chunk_provision_type, "provision_number 必须是字符串"),
     ]
     for mutator, fragment in cases:
         case_dir = tmp_path / mutator.__name__
@@ -398,7 +398,7 @@ def test_chunk_label_mutations_are_rejected(tmp_path):
         with pytest.raises(ProjectionFailure) as exc_info:
             load_corpus(settings)
         message = str(exc_info.value)
-        assert "integrity validation" in message
+        assert "完整性校验" in message
         assert fragment in message, (mutator.__name__, message)
 
 
@@ -430,27 +430,27 @@ def test_pdf_chunk_page_mutations_are_rejected(tmp_path):
     cases = [
         (
             lambda chunks: chunks[article2_index]["location"].__setitem__("page", 999),
-            "location.page 999 is out of range for the referenced source text (3 pages)",
+            "location.page 999 超出所引用来源文本范围（共 3 页）",
         ),
         (
             lambda chunks: chunks[article2_index]["location"].__setitem__("page", 3),
-            "conflicts with provision record 'Article 2' page 2",
+            "与条款记录 'Article 2' 的 page 2 冲突",
         ),
         (
             lambda chunks: chunks[article2_index]["location"].__setitem__("page", 1),
-            "precedes provision record 'Article 2' page 2",
+            "早于条款记录 'Article 2' 的 page 2",
         ),
         (
             lambda chunks: chunks[article2_index]["location"].__setitem__("page_end", 1),
-            "location.page_end 1 precedes location.page 2",
+            "location.page_end 1 早于 location.page 2",
         ),
         (
             lambda chunks: chunks[0]["location"].__setitem__("page_end", 99),
-            "location.page_end 99 is out of range",
+            "location.page_end 99 超出",
         ),
         (
             lambda chunks: chunks[article2_index]["location"].__setitem__("page", "2"),
-            "location.page must be an integer",
+            "location.page 必须是整数",
         ),
     ]
     for mutate, fragment in cases:
@@ -460,7 +460,7 @@ def test_pdf_chunk_page_mutations_are_rejected(tmp_path):
         with pytest.raises(ProjectionFailure) as exc_info:
             load_corpus(settings)
         message = str(exc_info.value)
-        assert "integrity validation" in message
+        assert "完整性校验" in message
         assert fragment in message, (fragment, message)
     _write_json(chunks_path, valid_chunks)
     load_corpus(settings)
@@ -470,17 +470,17 @@ def test_provision_record_tampering_is_rejected(tmp_path):
     cases = [
         (
             lambda records: records[1]["location"].__setitem__("provision_number", "Article 9"),
-            "location.provision_number 'Article 9' conflicts with its number",
+            "location.provision_number 'Article 9' 与其编号冲突",
         ),
         (
             lambda records: records[1].__setitem__("number", "Article 9"),
-            "location.provision_number 'Article 2' conflicts with its number",
+            "location.provision_number 'Article 2' 与其编号冲突",
         ),
         (
             lambda records: records[1]["location"].__setitem__(
                 "char_start", records[1]["location"]["char_start"] + 1
             ),
-            "text does not match extracted text",
+            "文本与提取文本",
         ),
     ]
     for index, (mutator, fragment) in enumerate(cases):
@@ -494,7 +494,7 @@ def test_provision_record_tampering_is_rejected(tmp_path):
         with pytest.raises(ProjectionFailure) as exc_info:
             load_corpus(settings)
         message = str(exc_info.value)
-        assert "integrity validation" in message
+        assert "完整性校验" in message
         assert fragment in message, (fragment, message)
 
 
@@ -539,8 +539,8 @@ def test_newlines_in_txt_markdown_docx_and_legacy_offsets_validate(tmp_path):
         assert job.source_id
     load_corpus(settings)
 
-    # DOCX intra-paragraph soft breaks share one paragraph; relabelling the
-    # provision or pointing it at the neighbouring real provision must fail.
+    # DOCX 段落内的软换行共享同一段落；重新标注条款或将其指向
+    # 相邻的真实条款都必须失败。
     docx_sid = jobs["docx"].source_id
     docx_chunks_path = settings.sources_path / docx_sid / "chunks.json"
     valid_docx_chunks = _read_json(docx_chunks_path)
@@ -551,7 +551,7 @@ def test_newlines_in_txt_markdown_docx_and_legacy_offsets_validate(tmp_path):
     _write_json(docx_chunks_path, docx_chunks)
     with pytest.raises(ProjectionFailure) as exc_info:
         load_corpus(settings)
-    assert "does not belong to provision" in str(exc_info.value)
+    assert "不属于条款" in str(exc_info.value)
 
     docx_chunks = json.loads(json.dumps(valid_docx_chunks, ensure_ascii=False))
     docx_target = next(c for c in docx_chunks if c.get("provision_number") == "Article 2")
@@ -559,10 +559,9 @@ def test_newlines_in_txt_markdown_docx_and_legacy_offsets_validate(tmp_path):
     _write_json(docx_chunks_path, docx_chunks)
     with pytest.raises(ProjectionFailure) as exc_info:
         load_corpus(settings)
-    assert "is not located at location.paragraph 3" in str(exc_info.value)
+    assert "不在 location.paragraph 3" in str(exc_info.value)
 
-    # Legacy chunks without offsets still validate, but mislabelled legacy
-    # chunks are rejected.
+    # 不带偏移量的旧式分块仍可通过校验，但标签错误的旧式分块会被拒绝。
     legacy_root = tmp_path / "legacy"
     legacy_root.mkdir()
     workspace2, settings2, legacy_sid = _import_snapshot(legacy_root)
@@ -617,7 +616,7 @@ def test_spaced_chinese_provision_numbers_in_docx_validate(tmp_path):
     _write_json(chunks_path, chunks)
     with pytest.raises(ProjectionFailure) as exc_info:
         load_corpus(settings)
-    assert "does not belong to provision" in str(exc_info.value)
+    assert "不属于条款" in str(exc_info.value)
 
 
 @pytest.mark.parametrize(
@@ -631,11 +630,11 @@ def test_spaced_chinese_provision_numbers_in_docx_validate(tmp_path):
         (_mutate_chunk_source_id, "source_id"),
         (_mutate_meta_chunk_count, "chunk_count"),
         (_mutate_manifest_chunk_count, "chunk_count"),
-        (_mutate_chunk_text, "trusted location"),
-        (_mutate_chunk_location, "trusted location"),
-        (_mutate_drop_chunk, "not covered by any chunk"),
-        (_mutate_append_extracted_gap, "not covered by any chunk"),
-        (_mutate_missing_original, "original source file is missing"),
+        (_mutate_chunk_text, "受信任位置"),
+        (_mutate_chunk_location, "受信任位置"),
+        (_mutate_drop_chunk, "未被任何分块覆盖"),
+        (_mutate_append_extracted_gap, "未被任何分块覆盖"),
+        (_mutate_missing_original, "缺少原始来源文件"),
     ],
 )
 def test_source_snapshot_integrity_violations_are_rejected(tmp_path, mutator, reason_fragment):
@@ -644,7 +643,7 @@ def test_source_snapshot_integrity_violations_are_rejected(tmp_path, mutator, re
     with pytest.raises(ProjectionFailure) as exc_info:
         load_corpus(settings)
     message = str(exc_info.value)
-    assert "integrity validation" in message
+    assert "完整性校验" in message
     assert reason_fragment in message
 
 
@@ -665,7 +664,7 @@ def test_mislabelled_chunk_provision_and_paragraph_fail_sync_and_keep_old_index(
     chunks_path = root / "data" / "sources" / source_id / "chunks.json"
     chunks = _read_json(chunks_path)
     target = next(c for c in chunks if c.get("provision_number") == "Article 2")
-    # Keep authentic text and char offsets, but fabricate article/paragraph labels.
+    # 保留真实文本与字符偏移，但伪造条/段标签。
     target["provision_number"] = "Article 999"
     target["location"]["provision_number"] = "Article 999"
     target["location"]["paragraph"] = 999
@@ -677,7 +676,7 @@ def test_mislabelled_chunk_provision_and_paragraph_fail_sync_and_keep_old_index(
         manager.sync(revision=tampered_sha)
     message = str(exc_info.value)
     assert source_id in message
-    assert "integrity validation" in message
+    assert "完整性校验" in message
     assert "provision_number" in message
 
     status = manager.status()
@@ -687,7 +686,7 @@ def test_mislabelled_chunk_provision_and_paragraph_fail_sync_and_keep_old_index(
     assert status["active_index"]["wiki_revision"] == initial_sha
     assert _tree_state(root) == active_before
 
-    # The previous complete index still answers with the authentic Article 2.
+    # 之前完整的索引仍以真实的第二条作答。
     stale_answer = _compare(settings, question)
     assert stale_answer["index_metadata"]["wiki_revision"] == initial_sha
     text = json.dumps(stale_answer, ensure_ascii=False)
@@ -700,11 +699,11 @@ def test_mislabelled_chunk_provision_and_paragraph_fail_sync_and_keep_old_index(
 @pytest.mark.parametrize(
     ("mutator", "fragment"),
     [
-        (_mutate_chunk_provision_top_only, "conflicts with"),
-        (_mutate_chunk_location_provision_only, "conflicts with"),
-        (_mutate_chunk_paragraph_out_of_range, "location.paragraph 999 is out of range"),
-        (_mutate_chunk_provision_nonexistent, "does not exist"),
-        (_mutate_chunk_provision_other_existing, "does not belong to provision"),
+        (_mutate_chunk_provision_top_only, "冲突"),
+        (_mutate_chunk_location_provision_only, "冲突"),
+        (_mutate_chunk_paragraph_out_of_range, "location.paragraph 999 超出"),
+        (_mutate_chunk_provision_nonexistent, "不存在"),
+        (_mutate_chunk_provision_other_existing, "不属于条款"),
     ],
 )
 def test_chunk_label_tamper_variants_fail_sync_preserve_index_and_recover(
@@ -735,7 +734,7 @@ def test_chunk_label_tamper_variants_fail_sync_preserve_index_and_recover(
         manager.sync(revision=tampered_sha)
     message = str(exc_info.value)
     assert source_id in message
-    assert "integrity validation" in message
+    assert "完整性校验" in message
     assert fragment in message, (mutator.__name__, message)
 
     status = manager.status()
@@ -746,7 +745,7 @@ def test_chunk_label_tamper_variants_fail_sync_preserve_index_and_recover(
     assert status["active_index"]["wiki_revision"] == initial_sha
     assert _tree_state(root) == active_before
 
-    # The old published index remains queryable with the authentic labels.
+    # 旧的已发布索引仍可使用真实标签查询。
     stale_answer = _compare(settings, question)
     assert stale_answer["index_metadata"]["wiki_revision"] == initial_sha
     stale_text = json.dumps(stale_answer, ensure_ascii=False)
@@ -755,8 +754,8 @@ def test_chunk_label_tamper_variants_fail_sync_preserve_index_and_recover(
     assert evidence["provision_number"] == "Article 2"
     assert "paragraph 999" not in str(evidence.get("location") or "")
 
-    # Restoring the authentic chunk snapshot and syncing the fixed revision
-    # publishes a new active index and answers with the real Article 2 again.
+    # 恢复真实的快照分块并同步修复后的修订版本，会发布新的活动索引，
+    # 并再次以真实的第二条作答。
     chunks_path.write_bytes(valid_chunks_bytes)
     fixed_sha = git_commit_all(root, f"restore labels after {mutator.__name__}")
     assert fixed_sha != tampered_sha
@@ -812,7 +811,7 @@ def test_legacy_chunks_without_offsets_and_windows_crlf_git_newlines_validate(tm
     extracted_path = source_dir / "extracted.txt"
 
     chunks = _read_json(chunks_path)
-    # Legacy-style chunks: text + non-offset location only, no ordinals/ids metadata.
+    # 旧式分块：仅包含文本与不含偏移量的 location，没有序号/ID 元数据。
     legacy_chunks = []
     for chunk in chunks:
         location = {
@@ -827,8 +826,8 @@ def test_legacy_chunks_without_offsets_and_windows_crlf_git_newlines_validate(tm
         newline="",
     )
 
-    # Simulate Windows Git CRLF checkout/archive for extracted text (and chunk
-    # text line endings); validation must normalize whitespace, not fail.
+    # 模拟 Windows Git 对提取文本的 CRLF 检出/归档（以及分块文本的
+    # 行尾）；校验应规范化空白而不是失败。
     extracted = extracted_path.read_text(encoding="utf-8")
     extracted_path.write_bytes(extracted.replace("\n", "\r\n").encode("utf-8"))
     for chunk in legacy_chunks:
@@ -882,7 +881,7 @@ def test_gitattributes_protects_only_original_snapshot_bytes(tmp_path):
         archived = archive.extractfile(members[0]).read()
     assert archived == original_bytes
 
-    # Parsing the original rule must not mark non-original files.
+    # 解析原始文件规则不得标记非原始文件。
     checked = subprocess.run(
         [
             "git",

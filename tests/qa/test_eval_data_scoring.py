@@ -132,7 +132,7 @@ def test_dataset_validation_reports_duplicates_and_category_coverage():
     ]
     report = validate_questions(questions)
     assert not report.valid
-    assert any("duplicate" in issue.message for issue in report.issues)
+    assert any("重复" in issue.message for issue in report.issues)
     assert any("scenario_facts" in issue.message for issue in report.issues)
     assert report.categories["provision_lookup"] == 2
 
@@ -162,7 +162,7 @@ def test_runner_refuses_to_run_without_approved_questions():
     pending = make_question(
         review_status="pending", reviewer=None, reviewed_at=None
     )
-    with pytest.raises(EvaluationDataError, match="No approved questions"):
+    with pytest.raises(EvaluationDataError, match="没有可用于正式评测的已审核题目"):
         runner.run([pending])
 
 
@@ -407,7 +407,7 @@ def test_comparable_evaluation_run_and_report_outputs(tmp_path):
     assert wiki_result.answer.retrieval.query_plan["intent"] == "provision_lookup"
     assert report.config["retrieval"]["wiki_ssot"]["runtime_retrieval_params"]["graph_hops"] == 2
     assert report.config["prompts"]["wiki_ssot"]["version"] == "qa-wiki-v1"
-    assert "Use ONLY the evidence" in report.config["prompts"]["wiki_ssot"]["system_prompt"]
+    assert "只使用用户消息中提供的证据" in report.config["prompts"]["wiki_ssot"]["system_prompt"]
     assert report.config["prompts"]["vector_rag"]["response_schema"]["claims"]
     assert report.config["prompts"]["wiki_ssot"]["user_prompt_template"] == report.config["prompts"]["vector_rag"]["user_prompt_template"]
     assert report.config["corpus_revision"]["index_revision"] == "idx-test-001"
@@ -436,7 +436,7 @@ def test_evaluation_rejects_different_generation_models():
         backend, FakeLLM(model="model-b"), QAConfig(), embedder=HashingEmbedder()
     )
     runner = EvaluationRunner(wiki_engine, vector_engine)
-    with pytest.raises(EvaluationConfigurationError, match="same generation model"):
+    with pytest.raises(EvaluationConfigurationError, match="相同的生成模型配置"):
         runner.run([make_question()])
 
 

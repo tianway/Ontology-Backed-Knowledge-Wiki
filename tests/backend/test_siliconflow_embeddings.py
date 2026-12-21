@@ -1,7 +1,6 @@
-"""SiliconFlow embedding provider and rerank Settings tests for the backend.
+"""后端 SiliconFlow 嵌入提供方与重排设置的测试。
 
-All HTTP endpoints are local fake servers; no external network or real
-credentials are used.
+所有 HTTP 端点均为本地模拟服务器；不使用外部网络或真实凭据。
 """
 
 from __future__ import annotations
@@ -91,7 +90,7 @@ def _echo_responder(path, body, record):
 
 
 # ---------------------------------------------------------------------------
-# Settings: provider alias, defaults, validation, secret handling
+# 设置：提供方别名、默认值、校验、密钥处理
 # ---------------------------------------------------------------------------
 
 
@@ -155,7 +154,7 @@ def test_settings_siliconflow_validation_requires_model_and_remote_key(tmp_path:
         data_dir=Path("data"),
         embedding_provider="other",
     )
-    with pytest.raises(ConfigurationError, match="Unsupported embedding provider"):
+    with pytest.raises(ConfigurationError, match="不支持的嵌入供应商"):
         unsupported.validate_embedding()
 
 
@@ -220,7 +219,7 @@ def test_settings_rerank_defaults_and_secret_redaction(tmp_path: Path):
     assert redacted["rerank_api_key"] == "***"
     assert SECRET not in json.dumps(redacted)
 
-    # Embedding key can be reused when no dedicated rerank key is configured.
+    # 未配置专用重排密钥时可以复用嵌入密钥。
     reuse = Settings(
         _env_file=None,
         repo_root=tmp_path,
@@ -250,7 +249,7 @@ def test_settings_rerank_validation_errors(tmp_path: Path):
             rerank_enabled=True,
             rerank_model="m",
         ).validate_rerank()
-    with pytest.raises(ConfigurationError, match="Unsupported rerank provider"):
+    with pytest.raises(ConfigurationError, match="不支持的重排供应商"):
         Settings(
             _env_file=None,
             repo_root=tmp_path,
@@ -260,7 +259,7 @@ def test_settings_rerank_validation_errors(tmp_path: Path):
             rerank_model="m",
             rerank_api_key=SECRET,
         ).validate_rerank()
-    with pytest.raises(ConfigurationError, match="positive integer"):
+    with pytest.raises(ConfigurationError, match="必须为正整数"):
         Settings(
             _env_file=None,
             repo_root=tmp_path,
@@ -270,7 +269,7 @@ def test_settings_rerank_validation_errors(tmp_path: Path):
             rerank_api_key=SECRET,
             rerank_top_n=0,
         ).validate_rerank()
-    with pytest.raises(ConfigurationError, match="failure mode"):
+    with pytest.raises(ConfigurationError, match="失败模式"):
         Settings(
             _env_file=None,
             repo_root=tmp_path,
@@ -309,7 +308,7 @@ def test_settings_rerank_env_aliases_from_dotenv(tmp_path: Path, monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# Embedder transport
+# 嵌入器传输层
 # ---------------------------------------------------------------------------
 
 
@@ -481,12 +480,12 @@ def test_embedder_rejects_dimension_change_between_batches(tmp_path: Path):
                 embedding_batch_size=1,
             )
         )
-        with pytest.raises(EmbeddingError, match="dimension changed"):
+        with pytest.raises(EmbeddingError, match="嵌入维度已从"):
             embedder.embed(["a", "b"])
 
 
 # ---------------------------------------------------------------------------
-# Index build + snapshot embedder compatibility
+# 索引构建 + 快照嵌入器兼容性
 # ---------------------------------------------------------------------------
 
 
@@ -541,7 +540,7 @@ def test_index_build_with_siliconflow_embedder_publishes_metadata_and_vectors(wo
         assert counts["source_chunks"] >= 3
         assert counts["wiki_chunks"] >= 2
 
-        # Snapshot embedder resolution accepts the matching SiliconFlow config.
+        # 快照嵌入器解析接受匹配的 SiliconFlow 配置。
         snapshot_embedder = _build_snapshot_embedder(settings, meta)
         assert snapshot_embedder.info["provider"] == "siliconflow"
         assert snapshot_embedder.dimension == 4
@@ -554,7 +553,7 @@ def test_snapshot_embedder_rejects_provider_or_model_mismatch(workspace: Path):
         "embedding_dimension": 4,
     }
     local = make_settings(workspace, embedding_provider="local_hash")
-    with pytest.raises(ConfigurationError, match="remote embeddings"):
+    with pytest.raises(ConfigurationError, match="远程嵌入"):
         _build_snapshot_embedder(local, meta)
 
     with fake_server(_echo_responder) as (base_url, _requests):
@@ -565,7 +564,7 @@ def test_snapshot_embedder_rejects_provider_or_model_mismatch(workspace: Path):
             embedding_model="other-embed-model",
             embedding_api_key=SECRET,
         )
-        with pytest.raises(ConfigurationError, match="does not match active index model"):
+        with pytest.raises(ConfigurationError, match="与活动索引模型"):
             _build_snapshot_embedder(wrong_model, meta)
 
         wrong_dim = make_settings(
@@ -575,11 +574,11 @@ def test_snapshot_embedder_rejects_provider_or_model_mismatch(workspace: Path):
             embedding_model="BAAI/bge-m3",
             embedding_api_key=SECRET,
         )
-        with pytest.raises(ConfigurationError, match="does not match active index dimension"):
+        with pytest.raises(ConfigurationError, match="与活动索引维度"):
             _build_snapshot_embedder(wrong_dim, {**meta, "embedding_dimension": 1024})
 
-        # Local hash active index keeps using the offline embedder even when
-        # remote embedding settings are configured, and makes no HTTP call.
+        # 即使配置了远程嵌入设置，本地哈希活动索引仍继续使用离线嵌入器，
+        # 且不发起任何 HTTP 调用。
         requests_before = len(_requests)
         local_meta = {
             "embedding_provider": "local_hash",

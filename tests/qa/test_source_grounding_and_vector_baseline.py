@@ -1,7 +1,7 @@
-"""Regression tests for source grounding and pure-vector baseline retrieval.
+"""来源证据支撑与纯向量基线检索的回归测试。
 
-All legal-looking text here is an invented synthetic fixture used only to test
-plumbing; it is NOT real legal source material.
+此处所有看似法律文本的内容均为虚构的合成夹具，仅用于测试
+管道逻辑，并非真实法律来源材料。
 """
 
 from __future__ import annotations
@@ -31,7 +31,7 @@ def _run_git(cwd: Path, *args: str) -> str:
         errors="replace",
     )
     if result.returncode != 0:
-        raise RuntimeError(f"git {' '.join(args)} failed: {result.stderr}\n{result.stdout}")
+        raise RuntimeError(f"git {' '.join(args)} 执行失败: {result.stderr}\n{result.stdout}")
     return result.stdout.strip()
 
 
@@ -134,7 +134,7 @@ def _assert_original_citations(claims: list[dict[str, Any]], texts: dict[str, st
         for ev in (claim.get("evidence") or [])
         if ev.get("excerpt") is not None
     ]
-    assert evidence_items, "expected substantive evidence citations"
+    assert evidence_items, "应当存在实质性证据引用"
     forbidden_markers = (
         "# Synthetic measure",
         "Issuing authority",
@@ -173,7 +173,7 @@ def test_real_backend_compare_cites_raw_source_text_not_wiki_metadata(tmp_path: 
         baseline_payload["claims"], env["texts"]
     )
 
-    # Cross-document retrieval keeps both synthetic sources distinguishable.
+    # 跨文档检索保持两个合成来源可区分。
     source_ids = set(env["texts"])
     assert {str(ev["source_id"]) for ev in wiki_items} == source_ids
     assert {str(ev["source_id"]) for ev in baseline_items} == source_ids
@@ -226,7 +226,7 @@ def test_real_backend_historical_queries_exclude_inapplicable_sources(tmp_path: 
         assert "Test review takes five days." not in prompt
         assert inapplicable_id not in prompt
 
-    # Date before either source came into force: no applicable evidence at all.
+    # 日期早于任一来源生效时间：没有任何适用证据。
     with backend.pin() as pinned:
         for engine_cls in (WikiQAEngine, VectorRAGEngine):
             llm = FakeLLM()
@@ -243,7 +243,7 @@ def test_real_backend_historical_queries_exclude_inapplicable_sources(tmp_path: 
 
 
 class _RecordingLocalBackend:
-    """Wraps the real LocalBackend to prove which retrieval API QA calls."""
+    """包装真实 LocalBackend，以证明 QA 实际调用的是哪套检索 API。"""
 
     def __init__(self, inner: Any) -> None:
         self.inner = inner
@@ -304,7 +304,7 @@ def test_real_backend_vector_baseline_uses_pure_vector_method_and_records_settin
     assert all(ev.excerpt in env["texts"].values() for ev in answer.citations)
     assert {ev.source_id for ev in answer.citations} == set(env["texts"])
 
-    # pin() exposes the same dedicated pure-vector method.
+    # pin() 暴露同一套专用的纯向量方法。
     with env["backend"].pin() as pinned:
         pinned_llm = FakeLLM()
         pinned_answer = VectorRAGEngine(pinned, pinned_llm, config).answer(
@@ -433,7 +433,7 @@ def test_hybrid_wiki_chunk_is_context_only_and_keeps_edited_claim_with_source_ex
     request = QueryRequest(question="示例申请期限是多久？")
     bundle = WikiRetriever(backend).retrieve(request, today=date(2026, 12, 17))
 
-    # Wiki chunk text never appears as an original-source excerpt.
+    # Wiki 分块文本绝不会作为原始来源摘录出现。
     source_docs = {doc["source_id"]: doc["text"] for doc in backend.source_documents}
     substantive = [ev for ev in bundle.evidence if ev.is_substantive()]
     assert substantive
@@ -448,7 +448,7 @@ def test_hybrid_wiki_chunk_is_context_only_and_keeps_edited_claim_with_source_ex
         assert ctx.excerpt is None
         assert not ctx.is_substantive()
         assert ctx.retrieval_channel == "wiki_hybrid"
-        assert ctx.metadata.get("wiki_context_text")  # kept as explicit context only
+        assert ctx.metadata.get("wiki_context_text")  # 仅作为显式上下文保留
 
     edited_ev = [
         ev
@@ -466,7 +466,7 @@ def test_hybrid_wiki_chunk_is_context_only_and_keeps_edited_claim_with_source_ex
     )
     prompt = llm.calls[0][-1]["content"]
     assert edited_claim in prompt
-    assert "wiki context (compiled/derived retrieval context, NOT an original source excerpt)" in prompt
+    assert "Wiki 上下文（编译/派生的检索上下文，并非原始来源摘录）" in prompt
     assert all(edited_claim not in (ev.excerpt or "") for ev in answer.citations)
     assert any("十个工作日" in (ev.excerpt or "") for ev in answer.citations)
 

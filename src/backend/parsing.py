@@ -1,14 +1,13 @@
-"""Document parsing with source locations and OCR for scanned PDFs.
+"""文档解析：带来源位置，并支持扫描版 PDF 的 OCR。
 
-Supported input formats: PDF, DOCX, Markdown and TXT.  Every parser produces:
+支持的输入格式：PDF、DOCX、Markdown 和 TXT。每个解析器都会产出：
 
-* normalized text (original wording preserved; whitespace/line endings normalized),
-* blocks with source locations (page, heading, paragraph, provision number,
-  character offsets, OCR flag),
-* retrieval chunks with stable IDs and location metadata,
-* structured provisions (``第X条`` / ``Article N``) grouped from blocks.
+* 规范化文本（保留原始措辞；规范化空白/换行符），
+* 带来源位置的文本块（页码、标题、段落、条款编号、字符偏移、OCR 标记），
+* 带稳定 ID 和位置元数据的检索分块，
+* 由文本块分组得到的有结构条款（``第X条`` / ``Article N``）。
 
-Original files are never modified here; callers store them separately.
+此处绝不修改原始文件；调用方会单独存储它们。
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ _OCR_ENGINE_NAME = "rapidocr-onnxruntime"
 
 
 def detect_format(path: str | Path, *, content_type: str | None = None, data: bytes | None = None) -> str:
-    """Detect supported format from extension, content type or magic bytes."""
+    """根据扩展名、内容类型或魔数检测受支持的格式。"""
     suffix = Path(path).suffix.lower()
     if suffix in EXTENSION_FORMATS:
         return EXTENSION_FORMATS[suffix]
@@ -79,7 +78,7 @@ def detect_format(path: str | Path, *, content_type: str | None = None, data: by
     if data.startswith(b"%PDF"):
         return "pdf"
     if data.startswith(b"PK\x03\x04"):
-        # A docx is a zip containing word/document.xml.
+        # docx 是一个包含 word/document.xml 的 zip 文件。
         try:
             with zipfile.ZipFile(path) as archive:
                 if "word/document.xml" in archive.namelist():
@@ -89,13 +88,13 @@ def detect_format(path: str | Path, *, content_type: str | None = None, data: by
     stripped = data.lstrip()[:1024].lower()
     if stripped.startswith(b"<!doctype html") or stripped.startswith(b"<html"):
         raise ParseFailure(
-            f"Unsupported HTML content in {Path(path).name!r}; supported formats: PDF, DOCX, Markdown, TXT",
+            f"不支持的 HTML 内容：{Path(path).name!r}；支持的格式：PDF、DOCX、Markdown、TXT",
             stage="parse",
             file=str(path),
         )
     if suffix:
         raise ParseFailure(
-            f"Unsupported document format for {Path(path).name!r}; supported formats: PDF, DOCX, Markdown, TXT",
+            f"不支持的文档格式：{Path(path).name!r}；支持的格式：PDF、DOCX、Markdown、TXT",
             stage="parse",
             file=str(path),
         )
@@ -106,14 +105,14 @@ def detect_format(path: str | Path, *, content_type: str | None = None, data: by
         except UnicodeDecodeError:
             pass
     raise ParseFailure(
-        f"Unsupported document format for {Path(path).name!r}; supported formats: PDF, DOCX, Markdown, TXT",
+        f"不支持的文档格式：{Path(path).name!r}；支持的格式：PDF、DOCX、Markdown、TXT",
         stage="parse",
         file=str(path),
     )
 
 
 # ---------------------------------------------------------------------------
-# OCR engine wrapper
+# OCR 引擎封装
 # ---------------------------------------------------------------------------
 
 
@@ -122,7 +121,7 @@ class OcrUnavailable(RuntimeError):
 
 
 class OcrEngine:
-    """Lazy wrapper around RapidOCR (onnxruntime) with graceful failure."""
+    """RapidOCR（onnxruntime）的延迟封装，支持优雅失败。"""
 
     def __init__(self) -> None:
         self._engine: Any | None = None
@@ -132,14 +131,14 @@ class OcrEngine:
     def _ensure(self) -> Any:
         if self._loaded:
             if self._engine is None:
-                raise OcrUnavailable(self._load_error or "OCR engine unavailable")
+                raise OcrUnavailable(self._load_error or "OCR 引擎不可用")
             return self._engine
         self._loaded = True
         try:
             from rapidocr_onnxruntime import RapidOCR  # type: ignore
 
             self._engine = RapidOCR()
-        except Exception as exc:  # pragma: no cover - environment dependent
+        except Exception as exc:  # pragma: no cover - 取决于环境
             self._load_error = f"{type(exc).__name__}: {exc}"
             self._engine = None
             raise OcrUnavailable(self._load_error) from exc
@@ -150,9 +149,9 @@ class OcrEngine:
         try:
             import rapidocr_onnxruntime  # type: ignore
 
-            version = getattr(rapidocr_onnxruntime, "__version__", "unknown")
+            version = getattr(rapidocr_onnxruntime, "__version__", "未知")
         except Exception:
-            version = "unknown"
+            version = "未知"
         return f"{_OCR_ENGINE_NAME} {version}"
 
     def recognize(self, image: Any) -> tuple[list[str], list[float]]:
@@ -190,7 +189,7 @@ def get_ocr_engine() -> OcrEngine:
 
 
 def ocr_available() -> tuple[bool, str | None]:
-    """Probe whether the OCR engine can be imported/initialised."""
+    """探测 OCR 引擎能否导入/初始化。"""
     try:
         engine = get_ocr_engine()
         engine._ensure()
@@ -200,7 +199,7 @@ def ocr_available() -> tuple[bool, str | None]:
 
 
 # ---------------------------------------------------------------------------
-# Data structures
+# 数据结构
 # ---------------------------------------------------------------------------
 
 
@@ -292,12 +291,12 @@ class ParsedDocument:
 
 
 # ---------------------------------------------------------------------------
-# Provision detection helpers
+# 条款检测辅助函数
 # ---------------------------------------------------------------------------
 
 
 def detect_provision_number(text: str) -> tuple[str | None, str]:
-    """Return ``(canonical_number, remaining_text)`` if text starts a provision."""
+    """若文本以条款开头，返回 ``(规范化编号, 剩余文本)``。"""
     if not text:
         return None, ""
     stripped = text.lstrip()
@@ -323,7 +322,7 @@ def is_chapter_heading(text: str) -> bool:
 
 
 def _join_lines(lines: list[str]) -> str:
-    """Join wrapped lines from PDF/OCR, avoiding spaces between CJK characters."""
+    """拼接 PDF/OCR 的换行文本，避免在 CJK 字符之间插入空格。"""
     out = ""
     for raw in lines:
         line = raw.strip()
@@ -356,7 +355,7 @@ def _split_paragraphs_from_text(text: str) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# Format-specific block extraction
+# 各格式的文本块提取
 # ---------------------------------------------------------------------------
 
 
@@ -368,7 +367,7 @@ def _decode_text_file(path: Path) -> tuple[str, str]:
         except (UnicodeDecodeError, UnicodeError):
             continue
     raise ParseFailure(
-        f"Unable to decode text file {path.name!r} (tried UTF-8, GB18030, UTF-16)",
+        f"无法解码文本文件 {path.name!r}（已尝试 UTF-8、GB18030、UTF-16）",
         stage="parse",
         file=str(path),
     )
@@ -392,17 +391,16 @@ def _parse_txt(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
     except ParseFailure:
         raise
     except OSError as exc:
-        raise ParseFailure(f"Cannot read TXT file: {exc}", stage="parse", file=str(path)) from exc
+        raise ParseFailure(f"无法读取 TXT 文件：{exc}", stage="parse", file=str(path)) from exc
     text = normalize_text(text)
     raw_lines = text.splitlines()
     blocks: list[TextBlock] = []
     heading: str | None = None
     paragraph_no = 0
 
-    # Group non-empty lines into paragraphs.  Blank lines end a paragraph, but
-    # a provision start (``Article N`` / ``第N条``) always ends the previous
-    # paragraph too, even when adjacent provisions are separated by a single
-    # newline inside a file that also uses blank lines elsewhere.
+    # 将非空行组合为段落。空行会结束段落；而条款起点
+    # （``Article N`` / ``第N条``）也总会结束上一段落，即便相邻条款
+    # 在文件中仅以单个换行分隔，而该文件其他位置使用了空行。
     def flush(lines: list[str], start_line: int) -> None:
         nonlocal paragraph_no, heading
         if not lines:
@@ -440,8 +438,7 @@ def _parse_txt(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
         if not current_lines:
             start_line = idx
         if is_heading:
-            # Chapter/section headings stand alone; they set the heading for
-            # the following blocks.
+            # 章/节标题单独成块；它们会为后续文本块设置标题。
             flush([line], idx)
             continue
         current_lines.append(line)
@@ -453,7 +450,7 @@ def _parse_markdown(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
     try:
         text, encoding = _decode_text_file(path)
     except OSError as exc:
-        raise ParseFailure(f"Cannot read Markdown file: {exc}", stage="parse", file=str(path)) from exc
+        raise ParseFailure(f"无法读取 Markdown 文件：{exc}", stage="parse", file=str(path)) from exc
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     blocks: list[TextBlock] = []
     heading_stack: list[tuple[int, str]] = []
@@ -515,7 +512,7 @@ def _parse_markdown(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
             )
             idx += 1
             continue
-        # Collect paragraph until blank line or heading.
+        # 收集段落，直到空行或标题为止。
         para_lines = [line.strip()]
         start_line = idx + 1
         idx += 1
@@ -529,7 +526,7 @@ def _parse_markdown(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
         para_text = _join_lines(para_lines)
         if not para_text:
             continue
-        # Strip simple list markers while keeping content.
+        # 去除简单列表标记，同时保留内容。
         para_text = re.sub(r"^[-*+]\s+", "", para_text)
         paragraph_no += 1
         blocks.append(
@@ -558,7 +555,7 @@ def _parse_markdown(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
 
 
 def _split_docx_segment_lines(text: str) -> list[str]:
-    """Split a DOCX paragraph's soft line breaks into logical line segments."""
+    """将 DOCX 段落中的软换行拆分为逻辑行段。"""
     if not text:
         return []
     segments: list[str] = []
@@ -580,11 +577,11 @@ def _parse_docx(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
         from docx.table import Table
         from docx.text.paragraph import Paragraph
     except Exception as exc:  # pragma: no cover
-        raise ParseFailure(f"python-docx is not available: {exc}", stage="parse", file=str(path)) from exc
+        raise ParseFailure(f"python-docx 不可用：{exc}", stage="parse", file=str(path)) from exc
     try:
         document = Document(str(path))
     except Exception as exc:
-        raise ParseFailure(f"Unable to open DOCX file: {exc}", stage="parse", file=str(path)) from exc
+        raise ParseFailure(f"无法打开 DOCX 文件：{exc}", stage="parse", file=str(path)) from exc
     blocks: list[TextBlock] = []
     heading_stack: list[tuple[int, str]] = []
     paragraph_no = 0
@@ -639,8 +636,8 @@ def _parse_docx(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
                 segments = _split_docx_segment_lines(raw_text)
                 if not segments:
                     continue
-                # Segments from one DOCX paragraph share its paragraph number so
-                # locations stay traceable to the original paragraph and text.
+                # 同一 DOCX 段落拆分出的行段共用该段落编号，
+                # 使位置仍可追溯到原始段落和文本。
                 paragraph_no += 1
                 para_no = paragraph_no
                 for segment in segments:
@@ -670,13 +667,13 @@ def _parse_docx(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
                             text=row_text,
                             heading=current_heading(),
                             paragraph=paragraph_no,
-                            location={"description": "table row"},
+                            location={"description": "表格行"},
                         )
                     )
     except ParseFailure:
         raise
     except Exception as exc:
-        raise ParseFailure(f"Failed to parse DOCX content: {exc}", stage="parse", file=str(path)) from exc
+        raise ParseFailure(f"解析 DOCX 内容失败：{exc}", stage="parse", file=str(path)) from exc
     return blocks, {}
 
 
@@ -689,21 +686,21 @@ def _parse_pdf(
     try:
         import pymupdf  # type: ignore
     except Exception as exc:  # pragma: no cover
-        raise ParseFailure(f"PyMuPDF is not available: {exc}", stage="parse", file=str(path)) from exc
+        raise ParseFailure(f"PyMuPDF 不可用：{exc}", stage="parse", file=str(path)) from exc
     try:
         doc = pymupdf.open(str(path))
     except Exception as exc:
-        raise ParseFailure(f"Unable to open PDF file: {exc}", stage="parse", file=str(path)) from exc
+        raise ParseFailure(f"无法打开 PDF 文件：{exc}", stage="parse", file=str(path)) from exc
     if getattr(doc, "needs_pass", False):
         try:
             if not doc.authenticate(""):
                 doc.close()
-                raise ParseFailure("PDF is password-protected/encrypted", stage="parse", file=str(path))
+                raise ParseFailure("PDF 已设置密码保护/已加密", stage="parse", file=str(path))
         except ParseFailure:
             raise
         except Exception as exc:
             doc.close()
-            raise ParseFailure(f"PDF is encrypted: {exc}", stage="parse", file=str(path)) from exc
+            raise ParseFailure(f"PDF 已加密：{exc}", stage="parse", file=str(path)) from exc
 
     ocr_enabled = bool(getattr(settings, "ocr_enabled", True)) if settings is not None else True
     ocr_dpi = int(getattr(settings, "ocr_dpi", 200)) if settings is not None else 200
@@ -731,7 +728,7 @@ def _parse_pdf(
                 images = []
             use_ocr = stripped_chars < min_chars and (bool(images) or stripped_chars == 0)
             if use_ocr and not images and stripped_chars == 0:
-                # Truly blank page: record no content but not an OCR failure.
+                # 完全空白的页面：不记录内容，但也不算 OCR 失败。
                 continue
             if use_ocr:
                 ocr_needed_pages.append(page_no)
@@ -740,7 +737,7 @@ def _parse_pdf(
                         {
                             "stage": "ocr",
                             "page": page_no,
-                            "message": "page has no text layer and OCR is disabled (OKW_OCR_ENABLED=false)",
+                            "message": "页面没有文本层且 OCR 已禁用（OKW_OCR_ENABLED=false）",
                         }
                     )
                     ocr_failed_pages.append(page_no)
@@ -763,7 +760,7 @@ def _parse_pdf(
                         {
                             "stage": "ocr",
                             "page": page_no,
-                            "message": f"OCR failed: {type(exc).__name__}: {exc}",
+                            "message": f"OCR 失败：{type(exc).__name__}: {exc}",
                         }
                     )
                     ocr_failed_pages.append(page_no)
@@ -773,7 +770,7 @@ def _parse_pdf(
                         {
                             "stage": "ocr",
                             "page": page_no,
-                            "message": "OCR produced no text for scanned page",
+                            "message": "扫描页面 OCR 未识别出文本",
                         }
                     )
                     ocr_failed_pages.append(page_no)
@@ -790,11 +787,11 @@ def _parse_pdf(
                             page=page_no,
                             paragraph=paragraph_no,
                             ocr=True,
-                            location={"description": f"ocr line {line_no}", "ocr_confidence": round(sum(scores) / max(len(scores), 1), 4)},
+                            location={"description": f"OCR 行 {line_no}", "ocr_confidence": round(sum(scores) / max(len(scores), 1), 4)},
                         )
                     )
                 continue
-            # Text-layer page: extract blocks sorted top-to-bottom.
+            # 文本层页面：按从上到下的顺序提取文本块。
             try:
                 raw_blocks = page.get_text("blocks", sort=True)
             except Exception:
@@ -802,14 +799,14 @@ def _parse_pdf(
             page_blocks: list[str] = []
             for raw in raw_blocks:
                 if len(raw) >= 7 and raw[6] != 0:
-                    continue  # image block
+                    continue  # 图像块
                 block_text = str(raw[4] if len(raw) > 4 else "")
                 if not block_text.strip():
                     continue
                 paragraphs = _split_paragraphs_from_text(block_text)
                 if not paragraphs:
                     continue
-                # Keep each PDF block's paragraphs as blocks.
+                # 将每个 PDF 块中的段落分别保留为文本块。
                 page_blocks.extend(paragraphs)
             if not page_blocks and text_dict.strip():
                 page_blocks = _split_paragraphs_from_text(text_dict)
@@ -852,16 +849,15 @@ def _parse_pdf(
 
 
 # ---------------------------------------------------------------------------
-# Block assembly, chunking and provision grouping
+# 文本块组装、分块与条款分组
 # ---------------------------------------------------------------------------
 
 
 def _assemble_text(blocks: list[TextBlock]) -> tuple[str, list[tuple[int, int]]]:
-    """Join block texts with blank lines and return (text, char ranges).
+    """用空行拼接文本块文本，并返回 (text, 字符范围)。
 
-    Consecutive blocks that were split from the same original paragraph (same
-    ``paragraph`` number) are re-joined with a single newline so paragraph and
-    character locations still point back to that source paragraph.
+    从同一原始段落拆分出的连续文本块（``paragraph`` 编号相同）会用单个换行
+    重新拼接，使段落和字符位置仍能对应回该来源段落。
     """
     parts: list[str] = []
     ranges: list[tuple[int, int]] = []
@@ -889,7 +885,7 @@ def _assemble_text(blocks: list[TextBlock]) -> tuple[str, list[tuple[int, int]]]
 
 
 def _split_long_text(text: str, max_chars: int, overlap: int) -> list[tuple[int, int]]:
-    """Return character ranges splitting long text at sentence boundaries."""
+    """返回在句子边界拆分长文本所得的字符范围。"""
     if len(text) <= max_chars:
         return [(0, len(text))]
     ranges: list[tuple[int, int]] = []
@@ -906,7 +902,7 @@ def _split_long_text(text: str, max_chars: int, overlap: int) -> list[tuple[int,
             if best > 0:
                 end = start + best
             else:
-                # Fall back to the last whitespace or hard cut.
+                # 回退到最后一个空白处或硬截断。
                 space = window.rfind(" ")
                 if space >= int(max_chars * 0.6):
                     end = start + space + 1
@@ -919,7 +915,7 @@ def _split_long_text(text: str, max_chars: int, overlap: int) -> list[tuple[int,
 
 
 def _provision_for_block(block: TextBlock) -> tuple[str | None, str | None]:
-    """Return (provision_number, heading_remainder) for a block."""
+    """返回文本块的 (provision_number, heading_remainder)。"""
     number, rest = detect_provision_number(block.text)
     if number:
         return number, rest
@@ -940,7 +936,7 @@ def _assign_blocks_to_chunks(
     current_provision: str | None = None
     current_provision_heading: str | None = None
 
-    # Group blocks into "units" that share a provision number (for chunking).
+    # 将共享同一条款编号的文本块分组为“单元”（用于分块）。
     units: list[dict[str, Any]] = []
     for block, (start, end) in zip(blocks, ranges):
         text = block.text
@@ -951,9 +947,8 @@ def _assign_blocks_to_chunks(
             current_provision = number
             current_provision_heading = remainder or None
         elif is_chapter_heading(text):
-            # Chapter/section headings are structural: keep them as standalone
-            # non-provision units so they never leak into the preceding
-            # provision's text, location range or chunk.
+            # 章/节标题属于结构信息：将它们保留为独立的
+            # 非条款单元，避免混入前一条款的文本、位置范围或分块。
             units.append(
                 {
                     "text": text,
@@ -965,7 +960,7 @@ def _assign_blocks_to_chunks(
                 }
             )
             continue
-        # Record provision text blocks (including the provision's own block).
+        # 记录条款文本块（包括条款自身的文本块）。
         if current_provision:
             if current_provision not in provision_blocks:
                 provision_order.append(current_provision)
@@ -1013,7 +1008,7 @@ def _assign_blocks_to_chunks(
             }
         )
 
-    # Build chunks grouped by consecutive provision; split long units.
+    # 按连续条款分组构建分块；拆分过长的单元。
     def flush(group: list[dict[str, Any]]) -> None:
         if not group:
             return
@@ -1078,7 +1073,7 @@ def _assign_blocks_to_chunks(
     for unit in units:
         unit_text: str = unit["text"]
         unit_provision = unit["provision"]
-        # Split oversized single unit into overlapping sub-units.
+        # 将超长的单个单元拆分为有重叠的子单元。
         if len(unit_text) > chunk_size:
             if group:
                 flush(group)
@@ -1155,7 +1150,7 @@ def _assign_blocks_to_chunks(
 
 
 # ---------------------------------------------------------------------------
-# Public entry point
+# 公共入口
 # ---------------------------------------------------------------------------
 
 
@@ -1168,17 +1163,17 @@ def parse_document(
     settings: Any | None = None,
     ocr_engine: OcrEngine | None = None,
 ) -> ParsedDocument:
-    """Parse a supported document into normalized text, chunks and provisions."""
+    """将受支持的文档解析为规范化文本、分块和条款。"""
     file_path = Path(path)
     if not file_path.exists() or not file_path.is_file():
-        raise ParseFailure(f"Document does not exist: {file_path}", stage="parse", file=str(file_path))
+        raise ParseFailure(f"文档不存在：{file_path}", stage="parse", file=str(file_path))
     fmt = format or detect_format(file_path, content_type=content_type)
     fmt = fmt.lower()
     if fmt in {"md", "markdown"}:
         fmt = "markdown"
     if fmt not in SUPPORTED_FORMATS:
         raise ParseFailure(
-            f"Unsupported format {fmt!r}; supported: {', '.join(SUPPORTED_FORMATS)}",
+            f"不支持的格式 {fmt!r}；支持：{', '.join(SUPPORTED_FORMATS)}",
             stage="parse",
             file=str(file_path),
         )
@@ -1201,10 +1196,10 @@ def parse_document(
             file_path, settings=settings, ocr_engine=ocr_engine
         )
         errors.extend(pdf_errors)
-    else:  # pragma: no cover - guarded above
-        raise ParseFailure(f"Unsupported format {fmt!r}", stage="parse", file=str(file_path))
+    else:  # pragma: no cover - 已在上面拦截
+        raise ParseFailure(f"不支持的格式 {fmt!r}", stage="parse", file=str(file_path))
 
-    # Remove empty blocks and assemble normalized text with offsets.
+    # 移除空文本块，并组装带偏移量的规范化文本。
     blocks = [block for block in blocks if block.text and block.text.strip()]
     text, ranges = _assemble_text(blocks)
     chunks, provisions = _assign_blocks_to_chunks(
@@ -1219,10 +1214,10 @@ def parse_document(
     if not chunks or not text.strip():
         parse_status = "failed"
         if not errors:
-            errors.append({"stage": "parse", "message": "No extractable text was found in the document"})
+            errors.append({"stage": "parse", "message": "文档中未找到可提取的文本"})
     elif errors:
         parse_status = "partial"
-    # PDF OCR status adjustment: if some pages failed OCR but others parsed.
+    # 调整 PDF 的 OCR 状态：部分页面 OCR 失败但其他页面解析成功时。
     if fmt == "pdf":
         failed_ocr = [e for e in errors if e.get("stage") == "ocr"]
         if failed_ocr and not chunks:

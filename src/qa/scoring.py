@@ -1,9 +1,8 @@
-"""Deterministic scoring and error categorization for evaluation runs.
+"""评测运行使用的确定性评分与错误分类。
 
-Scores are 0..1 per dimension.  All deterministic dimensions are computed from
-the answer's claims/citations/retrieval trace and the reviewed expected data;
-no scores are invented.  An optional judge mode can score factual correctness
-with a configured model, and the judge mode/model is recorded in the report.
+每项维度的分数范围为 0..1。所有确定性维度均根据回答中的断言/引用/检索轨迹
+以及经审核的预期数据计算得出；不编造任何分数。可选的 judge 模式可使用配置的
+模型对事实正确性评分，judge 模式/模型会记录在报告中。
 """
 
 from __future__ import annotations
@@ -31,7 +30,7 @@ _CJK_RE = re.compile(r"^[\u4e00-\u9fff]+$")
 
 
 def tokenize(text: str) -> list[Token]:
-    """Tokenize mixed Chinese/English text into word tokens and CJK bigrams."""
+    """将中英混合文本切分为词元与中文二元组。"""
     tokens: list[Token] = []
     for match in _TOKEN_RE.finditer(text or ""):
         piece = match.group(0)
@@ -177,21 +176,19 @@ def _between_digits(text: str, index: int) -> bool:
 
 
 def _semantic_norm(value: str | None) -> str:
-    """Normalize text for conservative verbatim excerpt matching.
+    """为保守的逐字摘录匹配规范化文本。
 
-    Whitespace, punctuation, full/half-width forms and casing are ignored, and
-    common English contractions are expanded, but semantically meaningful
-    boundaries are preserved: decimal points and numeric separators inside
-    numbers, percent/currency symbols, and word boundaries between Latin
-    tokens.  This prevents "1.5万元" from collapsing into "15万元", "20%" into
-    a slice of "120%", or "do not submit" into "submit".
+    忽略空白、标点、全半角形式和大小写，并展开常见英文缩写，但保留具有语义
+    意义的边界：数字内部的小数点和数字分隔符、百分号/货币符号，以及拉丁
+    词元之间的词边界。这样可避免"1.5万元"被压缩成"15万元"、"20%"被当成
+    "120%"的一部分，或"do not submit"被当成"submit"。
     """
     if not value:
         return ""
     text = unicodedata.normalize("NFKC", str(value)).lower()
     text = text.replace("\u2019", "'").replace("\u2018", "'")
     text = _expand_english_contractions(text)
-    # Thousands separators inside numbers are pure formatting.
+    # 数字内部的千位分隔符纯属格式。
     text = re.sub(r"(?<=\d),(?=\d{3}(?:,|\D|$))", "", text)
     out: list[str] = []
     dropped = False
@@ -221,11 +218,11 @@ def _ends_number(text: str) -> bool:
 
 
 def _boundaries_ok(hay: str, needle: str, start: int) -> bool:
-    """Check that a needle occurrence is not altered by adjacent context."""
+    """检查待匹配文本的出现位置是否未被相邻上下文改变。"""
     end = start + len(needle)
     first = needle[0]
     last = needle[-1]
-    # Left boundary: do not match inside a larger word or number.
+    # 左边界：不要在更大的单词或数字内部匹配。
     if start > 0:
         prev = hay[start - 1]
         if _is_ascii_alnum(first) and _is_ascii_alnum(prev):
@@ -234,17 +231,17 @@ def _boundaries_ok(hay: str, needle: str, start: int) -> bool:
             return False
         if first in _CJK_NUMERAL_CHARS and prev in _CJK_NUMERAL_CHARS:
             return False
-        # Negation immediately attached before the matched text (Chinese).
+        # 紧贴在匹配文本之前的否定词（中文）。
         prefix = hay[:start]
         if any(prefix.endswith(marker) for marker in _ZH_NEGATION_SUFFIXES):
             if not any(needle.startswith(marker) for marker in _ZH_NEGATION_SUFFIXES):
                 return False
-        # Negation word immediately before the matched text (English).
+        # 紧邻匹配文本之前的否定词（英文）。
         if needle[0].isascii() and needle[0].isalpha():
             words = prefix.rstrip().split()
             if words and words[-1] in _EN_NEGATIONS:
                 return False
-    # Right boundary: do not truncate a larger number or word.
+    # 右边界：不要截断更大的数字或单词。
     if end < len(hay):
         nxt = hay[end]
         if _is_ascii_alnum(last) and _is_ascii_alnum(nxt):
@@ -261,7 +258,7 @@ def _boundaries_ok(hay: str, needle: str, start: int) -> bool:
 
 
 def _semantic_contains(needle: str, hay: str) -> bool:
-    """True when needle occurs verbatim in hay at intact semantic boundaries."""
+    """当待匹配文本以完整语义边界逐字出现在目标文本中时返回 True。"""
     if not needle:
         return False
     if not hay:
@@ -313,14 +310,12 @@ def _offset_range(location: dict[str, Any]) -> tuple[int, int] | None:
 
 
 def _offset_provenance_ok(actual: Evidence, location: dict[str, Any]) -> bool:
-    """Whether actual carries chunk offsets that credibly point at its excerpt.
+    """actual 是否带有可信指向其摘录的分块偏移量。
 
-    Used only to allow a different location granularity (e.g. a vector
-    baseline chunk carrying chunk_index + char offsets for an expected
-    page/heading).  It requires chunk provenance AND a character span that
-    tightly covers the non-empty excerpt text: an arbitrary or tiny range
-    (e.g. 0-2, or 0-99 for a 9-character excerpt) is not credible provenance
-    and cannot stand in for a missing expected locator.
+    仅用于允许不同的位置粒度（例如向量基线分块携带 chunk_index + 字符偏移来
+    对应预期的页码/标题）。它要求具备分块溯源信息，并且字符区间紧凑覆盖非空
+    摘录文本：任意或过小的区间（例如 0-2，或对 9 个字符的摘录用 0-99）不算
+    可信溯源，不能替代缺失的预期定位信息。
     """
     rng = _offset_range(location)
     if rng is None:
@@ -382,14 +377,13 @@ def _location_match(expected: dict[str, Any], actual: Evidence) -> bool:
             if not alias_values:
                 missing_granular = True
                 continue
-            # Any present alias (page/page_number) that contradicts the
-            # expected locator is disqualifying.
+            # 任何与预期定位信息矛盾的现存别名（page/page_number）
+            # 都直接判为不匹配。
             if not all(_loc_value_equal(expected_value, value) for value in alias_values):
                 return False
         if missing_granular:
-            # A different granularity is acceptable only for a chunk citation
-            # whose own offsets credibly cover its excerpt; otherwise the
-            # expected locator is unverified.
+            # 仅当分块引用自身的偏移量可信覆盖其摘录时，才接受不同粒度；
+            # 否则预期定位信息视为未验证。
             if not _offset_provenance_ok(actual, location):
                 return False
 
@@ -403,8 +397,8 @@ def _location_match(expected: dict[str, Any], actual: Evidence) -> bool:
                 if actual_range is None:
                     return False
                 a_start, a_end = actual_range
-                # Compatible when actual is the same range or a chunk that
-                # contains the expected span (or a subset fully inside it).
+                # 当 actual 为同一区间，或为包含预期范围（或完全位于其内部的
+                # 子集）的分块时视为兼容。
                 if not (
                     (a_start <= exp_start and a_end >= exp_end)
                     or (exp_start <= a_start and exp_end >= a_end)
@@ -436,11 +430,10 @@ def _provision_key(value: str | None) -> str:
 
 
 def _actual_provision_keys(actual: Evidence) -> set[str]:
-    """Provision keys an evidence item can stand for.
+    """一条证据可代表的条款键。
 
-    Chunked baseline evidence may span or be labelled by a neighbouring
-    article; ``metadata['provision_numbers']`` lists every provision found in
-    the chunk so a valid chunk is not rejected because of its first heading.
+    分块基线证据可能跨越或标有相邻条款；``metadata['provision_numbers']`` 列出
+    该分块中发现的所有条款，以免合法分块因其首个标题而被拒绝。
     """
     keys: set[str] = set()
     primary = _provision_key(actual.provision_number)
@@ -455,7 +448,7 @@ def _actual_provision_keys(actual: Evidence) -> set[str]:
 
 
 def _split_provision_prefix(raw: str | None) -> tuple[str | None, str]:
-    """Split a leading article label from raw text, returning (key, remainder)."""
+    """从原始文本中拆出前导条款标签，返回 (key, 剩余文本)。"""
     text = unicodedata.normalize("NFKC", str(raw or "")).strip()
     if not text:
         return None, ""
@@ -474,16 +467,14 @@ def _excerpt_matches(
     expected_provision: str | None = None,
     actual_provision: str | None = None,
 ) -> bool:
-    """Match an expected excerpt against actual evidence text.
+    """将预期摘录与实际证据文本进行匹配。
 
-    Deliberately strict and verbatim-only: whitespace, punctuation, casing and
-    full/half-width differences are tolerated, and the actual excerpt (a longer
-    chunk, or one without the leading provision label) may contain the whole
-    expected excerpt.  Fuzzy overlap is NOT used, and a lexical substring hit
-    is rejected when it sits inside a negated phrase ("允许转让" in
-    "不允许转让"), a different number or unit ("十日内" in "三十日内",
-    "1.5万元" vs "15万元", "20%" in "120%"), or a different/contradictory
-    provision label ("第三条 ..." embedded under "第十条 ...").
+    刻意严格且仅限逐字匹配：容忍空白、标点、大小写和全半角差异，且实际摘录
+    （较长的分块，或不带前导条款标签的文本）可以包含完整的预期摘录。不使用
+    模糊重叠；当词面子串命中位于否定短语中（"不允许转让"中的"允许转让"）、
+    不同数字或单位中（"三十日内"中的"十日内"、"1.5万元"与"15万元"、
+    "120%"中的"20%"），或位于不同/矛盾的条款标签下（"第十条 ..."下嵌入的
+    "第三条 ..."），都会被拒绝。
     """
     if not expected or not str(expected).strip():
         return True
@@ -494,13 +485,13 @@ def _excerpt_matches(
     exp_prefix, exp_remainder = _split_provision_prefix(expected)
     act_prefix, act_remainder = _split_provision_prefix(actual)
 
-    # Provision labels, when present on both sides, must agree.
+    # 两侧都存在条款标签时，必须一致。
     if exp_prefix and act_prefix and exp_prefix != act_prefix:
         return False
     exp_prov_key = _provision_key(expected_provision)
     act_prov_key = _provision_key(actual_provision)
-    # An actual excerpt whose own leading label contradicts the expected or
-    # cited provision number is not the cited text.
+    # 实际摘录自身的前导标签与预期或引用的条款号矛盾时，
+    # 它不是被引用的文本。
     if act_prefix and exp_prov_key and act_prefix != exp_prov_key:
         return False
     if act_prefix and act_prov_key and act_prefix != act_prov_key:
@@ -509,8 +500,7 @@ def _excerpt_matches(
     body_exp = _semantic_norm(exp_remainder if exp_prefix else expected)
     body_act = _semantic_norm(act_remainder if act_prefix else actual)
     if not body_exp:
-        # Bare provision label: matches only a bare/equal label, never a
-        # substantive excerpt.
+        # 纯条款标签：只匹配纯/相同标签，绝不匹配实质性摘录。
         if exp_prefix and act_prefix:
             return not body_act
         if exp_prefix and not body_act:
@@ -524,12 +514,10 @@ def _excerpt_matches(
 def match_expected_evidence(
     expected: EvaluationEvidenceSpec, actual: Evidence
 ) -> float:
-    """Return 0 (no match), 0.5 (weak title-only) or 1 (strong match).
+    """返回 0（不匹配）、0.5（仅标题弱匹配）或 1（强匹配）。
 
-    A match requires traceable evidence and every specified identity/detail
-    field to agree.  In particular the same source with the wrong provision or
-    location is not a match, and identical text from a different document is
-    not a match.
+    匹配要求证据可溯源，并且所有指定的身份/细节字段都一致。特别是：同一来源
+    但条款或位置错误不算匹配，不同文档中的相同文本也不算匹配。
     """
     if not actual.is_substantive():
         return 0.0
@@ -566,10 +554,9 @@ def match_expected_evidence(
         actual_provision=actual.provision_number,
     )
 
-    # Every specified identity field must be present and agree; a missing
-    # source id / official URL on the actual evidence is unverified identity,
-    # not a match.  Explicit contradictions are likewise disqualifying even
-    # when the provision, page or excerpt text happens to be identical.
+    # 每个指定的身份字段都必须存在且一致；实际证据缺少 source id / official URL
+    # 属于身份未验证，不算匹配。显式矛盾同样判为不匹配，即使条款、页码或摘录
+    # 文本恰好完全相同。
     if expected_source_id and not source_id_match:
         return 0.0
     if expected_url and not url_match:
@@ -589,8 +576,7 @@ def match_expected_evidence(
     if identity_checked and not identity_matched:
         return 0.0
 
-    # Every specified detail must match; this catches same-source wrong
-    # provisions and wrong locations.
+    # 每个指定的细节都必须匹配；这可发现同来源但条款错误和位置错误的情况。
     if provision_expected and not provision_match:
         return 0.0
     if location_expected and not location_match:
@@ -759,7 +745,7 @@ class QuestionScore:
 
 
 class ScoringError(RuntimeError):
-    """Raised when judge-mode scoring fails."""
+    """judge 模式评分失败时抛出。"""
 
 
 def _judge_factual(
@@ -782,9 +768,9 @@ def _judge_factual(
         {
             "role": "system",
             "content": (
-                "You are an evaluation judge. Compare the candidate answer to the "
-                "reviewed expected answer for factual correctness. Return JSON only: "
-                '{"factual_correctness": <float 0..1>, "reason": "<short explanation>"}.'
+                "你是一个评测裁判。比较候选答案与已审核的预期答案，判断事实正确性。"
+                "只返回 JSON："
+                '{"factual_correctness": <float 0..1>, "reason": "<简短说明>"}。'
             ),
         },
         {
@@ -821,7 +807,7 @@ def _judge_factual(
         score = max(0.0, min(1.0, score))
         return score, str(data.get("reason") or "")
     except (ModelCallError, ModelOutputError, TypeError, ValueError) as exc:
-        raise ScoringError(f"Judge scoring failed: {exc}") from exc
+        raise ScoringError(f"judge 评分失败：{exc}") from exc
 
 
 def score_answer(
@@ -838,10 +824,10 @@ def score_answer(
     claims_needing = _claims_needing_evidence(answer)
     details: dict[str, Any] = {}
 
-    # 1. factual correctness
+    # 1. 事实正确性
     if config.mode == "judge":
         if config.judge_client is None:
-            raise ScoringError("judge scoring mode requires a judge_client")
+            raise ScoringError("judge 评分模式需要提供 judge_client")
         factual, judge_reason = _judge_factual(question, answer, config.judge_client)
         details["factual_method"] = "judge"
         details["judge_reason"] = judge_reason
@@ -849,7 +835,7 @@ def score_answer(
         factual = text_coverage(question.expected_answer, _answer_text(answer))
         details["factual_method"] = "lexical_overlap"
 
-    # 2. cross-document coverage
+    # 2. 跨文档覆盖度
     if question.is_cross_document or question.category in {"cross_document", "multi_hop"} or (
         question.expected_cross_document_count or 0
     ) > 1:
@@ -875,10 +861,9 @@ def score_answer(
     else:
         cross_doc = 1.0 if cited else 0.0
 
-    # 3. evidence support: fraction of legal claims backed by substantive
-    # evidence (any valid retrieved citation); expected-evidence coverage is
-    # reported separately in details and scored by citation_location /
-    # cross_document_coverage.
+    # 3. 证据支撑：由实质性证据（任意有效的已检索引用）支撑的法律断言占比；
+    # 预期证据覆盖率单独在 details 中报告，并通过 citation_location /
+    # cross_document_coverage 计分。
     if claims_needing:
         supported_substantive = 0
         supported_expected = 0
@@ -898,7 +883,7 @@ def score_answer(
     else:
         evidence_support = 0.0
 
-    # 4. citation location: expected evidence matched in citations with location/provenance
+    # 4. 引用位置：引用中带位置/溯源信息地匹配到预期证据
     if expected:
         location_scores: list[float] = []
         for spec in expected:
@@ -906,7 +891,7 @@ def score_answer(
             if score >= 1.0:
                 location_scores.append(1.0)
             elif score >= 0.5:
-                # Partial match only if the cited evidence has a usable location.
+                # 仅当引用证据具备可用位置时才给予部分匹配。
                 matching = [
                     ev for ev in cited if match_expected_evidence(spec, ev) >= 0.5
                 ]
@@ -920,7 +905,7 @@ def score_answer(
     else:
         citation_location = 0.0
 
-    # 5. uncertainty handling
+    # 5. 不确定性处理
     expected_tokens = _uncertainty_tokens(question.expected_uncertainty)
     present_tokens = _answer_uncertainty_tokens(answer)
     if not expected_tokens or expected_tokens == {"none"}:
@@ -951,7 +936,7 @@ def score_answer(
         details["expected_uncertainty"] = sorted(expected_tokens)
         details["present_uncertainty"] = sorted(present_tokens)
 
-    # 6/7. case-specific dimensions
+    # 6/7. 案例特定维度
     procedure_coverage: float | None = None
     scenario_fit: float | None = None
     if question.category == "fictional_case":
@@ -1061,7 +1046,7 @@ def _corpus_missing_expected(
             if any(spec_norm in title or title in spec_norm for title in titles if title):
                 found = True
         if not found and not spec.source_id and not spec.regulation_name and not spec.official_url:
-            # Cannot disprove existence from corpus metadata alone.
+            # 仅凭语料元数据无法证伪其存在。
             found = True
         if not found:
             missing.append(
@@ -1076,29 +1061,29 @@ def _version_error_reason(
     expected_date = question.query_date
     if expected_date is not None and answer.query_date != expected_date:
         return (
-            f"answer used query_date {answer.query_date.isoformat()} but question requested "
+            f"回答使用的 query_date 为 {answer.query_date.isoformat()}，但题目要求 "
             f"{expected_date.isoformat()}"
         )
     if expected_date is not None and expected_date != answer.query_date:
-        return "historical query date was not applied"
+        return "未应用历史查询日期"
     expected_tokens = _uncertainty_tokens(question.expected_uncertainty)
     if ({"historical", "historical_date"} & expected_tokens) and not answer.historical_query:
-        return "expected a historical-date answer but answer was not marked historical"
+        return "预期为历史日期回答，但回答未标记为历史查询"
     if question.category == "version_comparison":
         plan = answer.retrieval.query_plan or {}
         if plan.get("intent") != "version_comparison" and not answer.historical_query:
-            return "version comparison question was not planned as a version comparison"
-        # For a version comparison the answer should carry validity/version context.
+            return "版本对比题目未被规划为版本对比"
+        # 版本对比回答应携带效力/版本上下文。
         has_validity_context = any(ev.validity is not None for ev in cited)
         has_superseded = any(
             ev.validity and ev.validity.determination == "not_in_force" for ev in cited
         )
         if not has_validity_context and not has_superseded:
-            return "version comparison answer cites no validity/version context"
+            return "版本对比回答未引用任何效力/版本上下文"
     if answer.legal_version_mode == "historical" and not answer.historical_query:
-        return "historical version mode set without historical query"
+        return "未进行历史查询却设置了历史版本模式"
     if answer.historical_query and answer.legal_version_mode != "historical":
-        return "historical query answered in current version mode"
+        return "历史查询却以现行版本模式作答"
     return None
 
 
@@ -1113,13 +1098,13 @@ def categorize_error(
     config: ScoringConfig,
 ) -> tuple[str, str | None]:
     if answer.status == "error":
-        return "model_error", answer.error or "answer generation failed"
+        return "model_error", answer.error or "回答生成失败"
 
     missing = _corpus_missing_expected(question, corpus_sources)
     if missing:
         return (
             "missing_source_material",
-            "Expected source/evidence is absent from the corpus: " + ", ".join(missing),
+            "语料中缺少预期的来源/证据：" + ", ".join(missing),
         )
 
     expected = question.expected_evidence
@@ -1130,69 +1115,69 @@ def categorize_error(
         if retrieved_matches < len(expected):
             return (
                 "retrieval_miss",
-                f"Retrieved evidence covered {retrieved_matches} of {len(expected)} expected evidence items.",
+                f"检索到的证据覆盖了 {len(expected)} 条预期证据中的 {retrieved_matches} 条。",
             )
 
     version_reason = _version_error_reason(question, answer, cited)
     if version_reason:
         return "version_error", version_reason
 
-    # Citation errors: expected evidence not cited with a location, unsupported
-    # claims, or citations lacking source/location information.
+    # 引用错误：预期证据未被带位置地引用、存在未支撑的断言，
+    # 或引用缺少来源/位置信息。
     if expected:
         cited_matches = sum(1 for spec in expected if _best_match_score(spec, cited) >= 0.5)
         if cited_matches < len(expected):
             return (
                 "citation_error",
-                f"Cited evidence covered {cited_matches} of {len(expected)} expected evidence items.",
+                f"引用的证据覆盖了 {len(expected)} 条预期证据中的 {cited_matches} 条。",
             )
         if dimensions.citation_location < 0.75:
             return (
                 "citation_error",
-                f"Citation location/provenance score is {dimensions.citation_location:.2f}.",
+                f"引用位置/溯源评分为 {dimensions.citation_location:.2f}。",
             )
     if any(not claim.supported for claim in answer.claims):
-        return "citation_error", "Answer contains claims without valid supporting evidence."
+        return "citation_error", "回答包含缺少有效支持证据的断言。"
     if not cited:
-        return "citation_error", "Answer contains no citations."
+        return "citation_error", "回答不包含任何引用。"
     if dimensions.evidence_support < 0.5:
         return (
             "citation_error",
-            f"Only {dimensions.evidence_support:.2f} of legal claims are tied to expected evidence.",
+            f"只有 {dimensions.evidence_support:.2f} 的法律断言与预期证据相关联。",
         )
 
     expected_tokens = _uncertainty_tokens(question.expected_uncertainty)
     if dimensions.uncertainty_handling < 1.0 and (expected_tokens or answer.status == "error"):
         return (
             "uncertainty_error",
-            f"Uncertainty handling score is {dimensions.uncertainty_handling:.2f} for expected "
-            f"uncertainty {sorted(expected_tokens) or 'none'}.",
+            f"不确定性处理评分为 {dimensions.uncertainty_handling:.2f}，预期不确定性为 "
+            f"{sorted(expected_tokens) or 'none'}。",
         )
     if answer.status == "conflict" and not ({"conflict"} & expected_tokens):
-        return "uncertainty_error", "Answer reported a conflict not expected by the question."
+        return "uncertainty_error", "回答报告了题目未预期的冲突。"
 
     if answer.status == "insufficient_evidence" and not (
         {"insufficient_evidence"} & expected_tokens
     ):
         return (
             "reasoning_error",
-            "Answer reported insufficient evidence although supporting evidence was retrieved.",
+            "尽管已检索到支持证据，回答仍报告证据不足。",
         )
     if dimensions.factual_correctness < config.factual_threshold:
         return (
             "reasoning_error",
-            f"Factual correctness score {dimensions.factual_correctness:.2f} is below "
-            f"threshold {config.factual_threshold:.2f}.",
+            f"事实正确性评分 {dimensions.factual_correctness:.2f} 低于阈值 "
+            f"{config.factual_threshold:.2f}。",
         )
     if question.category == "fictional_case":
         if dimensions.procedure_coverage is not None and dimensions.procedure_coverage < 1.0:
             return (
                 "reasoning_error",
-                f"Case analysis covered {dimensions.procedure_coverage:.2f} of required sections.",
+                f"案例分析覆盖了 {dimensions.procedure_coverage:.2f} 的必需章节。",
             )
         if dimensions.scenario_fit is not None and dimensions.scenario_fit < config.factual_threshold:
             return (
                 "reasoning_error",
-                f"Scenario fit score {dimensions.scenario_fit:.2f} is below threshold.",
+                f"场景契合度评分 {dimensions.scenario_fit:.2f} 低于阈值。",
             )
     return "none", None

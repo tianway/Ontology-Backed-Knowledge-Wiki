@@ -1,7 +1,7 @@
-"""Shared helpers and synthetic test fixtures for QA tests.
+"""QA 测试共用的辅助函数和合成测试夹具。
 
-All legal-looking text here is an invented synthetic fixture used only to test
-plumbing; it is NOT real legal source material.
+此处所有看似法律文本的内容均为虚构的合成夹具，仅用于测试
+管道逻辑，并非真实法律来源材料。
 """
 
 from __future__ import annotations
@@ -20,7 +20,7 @@ SYNTHETIC_NOTICE = "SYNTHETIC TEST FIXTURE - NOT LEGAL SOURCE MATERIAL"
 
 
 class FakeLLM:
-    """Deterministic test generation client.  Never used by production code."""
+    """确定性的测试生成客户端，生产代码不会使用。"""
 
     def __init__(
         self,
@@ -88,7 +88,7 @@ class FakeLLM:
 
 
 class HashingEmbedder:
-    """Deterministic token-hash embedder for baseline tests (not a production model)."""
+    """用于基线测试的确定性词元哈希嵌入器（非生产模型）。"""
 
     def __init__(self, dimensions: int = 128, model: str = "test-hash-embedding") -> None:
         self.dimensions = dimensions
@@ -228,7 +228,7 @@ def case_responder(messages: list[dict[str, str]]) -> dict[str, Any]:
 
 
 def make_backend(*, include_conflict_page: bool = False, include_unknown_page: bool = False) -> InMemoryKnowledgeBackend:
-    """Build an in-memory synthetic corpus for tests."""
+    """为测试构建内存中的合成语料库。"""
     new_validity = {
         "status": "effective",
         "effective_from": "2023-01-01",

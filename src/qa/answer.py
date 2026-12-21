@@ -1,4 +1,4 @@
-"""Wiki-as-SSOT and vector RAG answer engines."""
+"""Wiki-as-SSOT 与向量 RAG 答案引擎。"""
 
 from __future__ import annotations
 
@@ -86,13 +86,17 @@ NO_EVIDENCE_SECTIONS = {"facts_to_verify", "key_facts"}
 NO_EVIDENCE_KINDS = {"fact_to_verify", "key_fact"}
 
 INSUFFICIENT_SUMMARY = (
-    "Insufficient evidence was retrieved from the active index; no certain legal "
-    "conclusion can be provided."
+    "从活动索引中检索到的证据不足；无法给出确定的法律结论。"
+)
+
+AUTHORED_WIKI_CAVEAT_MESSAGE = (
+    "本回答的依据来自人工编写的 Wiki 页面内容，而非原始法规原文；"
+    "其可靠性低于可溯源的原始来源，请按 Wiki 页面/章节引用并酌情核对原文。"
 )
 
 
 def _grounded_summary(claims: list[AnswerClaim]) -> str:
-    """Deterministic summary built only from substantively supported claims."""
+    """仅由有实质支撑的断言构建的确定性摘要。"""
     texts: list[str] = []
     for claim in claims:
         text = (claim.text or "").strip()
@@ -106,11 +110,10 @@ def _grounded_summary(claims: list[AnswerClaim]) -> str:
 
 
 def _claim_has_substantive_support(claim: AnswerClaim) -> bool:
-    """True only when a claim is backed by traceable original-source evidence.
+    """仅当断言有可追溯的原始来源证据支撑时返回 True。
 
-    Facts marked for verification (including generated verification
-    placeholders), unsourced Wiki self-descriptions, and graph facts without an
-    original-text location do not support a certain legal conclusion.
+    标记为待核实的事实（包括生成的核实占位项）、无来源的 Wiki 自描述，
+    以及没有原文位置的图事实，都不能支撑确定的法律结论。
     """
     if not claim.supported or claim.requires_verification:
         return False
@@ -157,7 +160,7 @@ _SUMMARY_META_RE = re.compile(
 
 
 def _lexical_tokens(text: str) -> set[str]:
-    """Lowercase word tokens plus CJK bigrams (single CJK chars kept as-is)."""
+    """小写单词 token 加中文二元组（单个中文字符保持不变）。"""
     tokens: set[str] = set()
     for match in _LEXICAL_TOKEN_RE.finditer(text or ""):
         piece = match.group(0)
@@ -179,11 +182,10 @@ def _canonical_number(raw: str) -> str:
 
 
 def _extract_quantities(text: str) -> set[str]:
-    """Extract canonical numeric quantities (Arabic digits and Chinese numerals).
+    """提取规范化的数值量（阿拉伯数字和中文数字）。
 
-    Evidence IDs such as ``E999`` are not quantities.  Chinese numerals are only
-    read when followed by a unit/measure word, so words like 一定/一般 do not
-    register as fabricated numbers.
+    像 ``E999`` 这样的证据 ID 不算作数值。中文数字只在后接单位/量词时才读取，
+    因此像 一定/一般 这样的词不会被登记为编造的数值。
     """
     cleaned = _EVIDENCE_ID_RE.sub(" ", text or "")
     values: set[str] = set()
@@ -214,12 +216,10 @@ def _evidence_verification_text(evidence: list[Evidence]) -> str:
 
 
 def _claim_text_grounded_in_evidence(text: str, evidence: list[Evidence]) -> bool:
-    """Conservative check that a claim's content comes from its cited evidence.
+    """保守检查断言内容是否来自其引用的证据。
 
-    Rejects fabricated quantities (amounts, durations, percentages) that do not
-    appear in the cited evidence, and claims in the same script as the evidence
-    that share almost no lexical content with it.  Cross-language paraphrases
-    and generic placeholder wording are not rejected lexically.
+    拒绝引用证据中不存在的编造数值（金额、期限、百分比），以及与证据文字相同
+    但几乎没有词法重合的断言。跨语言转述和通用占位措辞不会在词法层面被拒绝。
     """
     evidence_text = _evidence_verification_text(evidence)
     if not evidence_text.strip():
@@ -238,11 +238,11 @@ def _claim_text_grounded_in_evidence(text: str, evidence: list[Evidence]) -> boo
         return True
     overlap = len(claim_tokens & evidence_tokens)
     if claim_has_cjk:
-        # CJK text is tokenized into overlapping bigrams; a fabricated claim
-        # still shares generic bigrams with any Chinese sentence.
+        # 中文文本被切分为重叠的二元组；编造的断言仍会与任何中文句子
+        # 共享通用二元组。
         return overlap / len(claim_tokens) >= 0.25
-    # Latin-script claims: allow short generic placeholder claims (no digits,
-    # no substantive overlap) while rejecting longer unrelated assertions.
+    # 拉丁文字断言：允许简短的通用占位断言（不含数字、无实质重合），
+    # 同时拒绝更长的不相关断言。
     if overlap == 0 and not _ARABIC_QUANTITY_RE.search(_EVIDENCE_ID_RE.sub(" ", text or "")):
         return True
     return overlap / len(claim_tokens) >= 0.25
@@ -255,12 +255,11 @@ def _is_meta_only(fragment: str) -> bool:
 
 
 def _summary_grounded_in_claims(summary: str, claims: list[AnswerClaim]) -> bool:
-    """True only when every clause of the summary is grounded in supported claims.
+    """仅当摘要的每个分句都有受支持断言作为依据时返回 True。
 
-    Each clause must have its quantities present in the supported claims and,
-    unless it is purely meta/framing text, enough lexical overlap with them.
-    An empty or unverifiable summary returns False so callers fall back to the
-    deterministic grounded summary.
+    每个分句的数值都必须出现在受支持的断言中，并且除非它纯粹是元/框架文本，
+    还必须有足够的词法重合。空摘要或无法核实的摘要返回 False，以便调用方回退到
+    确定性的有据摘要。
     """
     text = (summary or "").strip()
     if not text:
@@ -288,10 +287,10 @@ def _summary_grounded_in_claims(summary: str, claims: list[AnswerClaim]) -> bool
 
 
 def parse_model_json(text: str) -> dict[str, Any]:
-    """Parse JSON from a model response, tolerating markdown code fences."""
+    """解析模型响应中的 JSON，容许 markdown 代码围栏。"""
     raw = (text or "").strip()
     if not raw:
-        raise ModelOutputError("Model returned an empty response")
+        raise ModelOutputError("模型返回了空响应")
     if raw.startswith("```"):
         raw = re.sub(r"^```(?:json)?\s*", "", raw, flags=re.IGNORECASE)
         raw = re.sub(r"\s*```$", "", raw)
@@ -301,13 +300,13 @@ def parse_model_json(text: str) -> dict[str, Any]:
         start = raw.find("{")
         end = raw.rfind("}")
         if start == -1 or end <= start:
-            raise ModelOutputError("Model output does not contain a JSON object")
+            raise ModelOutputError("模型输出不包含 JSON 对象")
         try:
             data = json.loads(raw[start : end + 1])
         except json.JSONDecodeError as exc:
-            raise ModelOutputError(f"Model output is not valid JSON: {exc}") from exc
+            raise ModelOutputError(f"模型输出不是合法的 JSON：{exc}") from exc
     if not isinstance(data, dict):
-        raise ModelOutputError("Model output must be a JSON object")
+        raise ModelOutputError("模型输出必须是 JSON 对象")
     return data
 
 
@@ -359,8 +358,8 @@ class BaseQAEngine:
     def _index_metadata(self) -> dict[str, Any]:
         try:
             return dict(self.adapter.index_metadata() or {})
-        except Exception as exc:  # pragma: no cover - defensive around shared backend
-            return {"error": f"index metadata unavailable: {exc}"}
+        except Exception as exc:  # pragma: no cover - 围绕共享后端的防御性处理
+            return {"error": f"索引元数据不可用：{exc}"}
 
     def _model_info(self, result: GenerationResult | None = None) -> ModelInfo:
         info = getattr(self.llm, "info", {}) or {}
@@ -388,16 +387,15 @@ class BaseQAEngine:
         today: date | None = None,
         user_role: str | None = None,
     ) -> Answer:
-        # Per-request presentation role resolved by the trusted caller; it is
-        # never stored on the engine, so concurrent requests cannot leak roles.
+        # 由受信任的调用方按请求解析的呈现岗位；它绝不存储在引擎上，
+        # 因此并发请求之间不会泄漏岗位。
         request_role = normalize_user_role(user_role)
         try:
             bundle = self._retrieve(request, today=today)
         except RerankError as exc:
-            # Fail closed: when reranking is enabled and the rerank call fails,
-            # do not silently answer from un-reranked order and do not call the
-            # generation model.  Return a safe error answer with the sanitized
-            # rerank failure recorded in the retrieval trace.
+            # 失败关闭：启用重排且重排调用失败时，不得悄悄基于未重排的顺序作答，
+            # 也不得调用生成模型。返回一个安全的错误答案，并在检索轨迹中记录
+            # 脱敏后的重排失败信息。
             plan = plan_query(request, today=today)
             trace = getattr(exc, "retrieval_trace", None)
             if not isinstance(trace, RetrievalTrace):
@@ -418,13 +416,12 @@ class BaseQAEngine:
                 question=request.question,
                 approach=self.approach,  # type: ignore[arg-type]
                 status="error",
-                summary="The answer could not be generated because retrieval reranking failed.",
+                summary="由于检索重排失败，无法生成答案。",
                 notices=[
                     UncertaintyNotice(
                         kind="evidence_gap",
                         message=(
-                            "Retrieval reranking failed; no answer was generated from "
-                            "un-reranked results."
+                            "检索重排失败；未基于未重排的结果生成答案。"
                         ),
                     )
                 ],
@@ -442,15 +439,22 @@ class BaseQAEngine:
         index_metadata.setdefault("approach", self.approach)
 
         base_notices = list(bundle.notices)
-        insufficient = any(n.kind == "insufficient_evidence" for n in base_notices)
         has_substantive_evidence = any(
             ev.is_substantive() for ev in bundle.evidence
         )
+        has_authored_wiki_evidence = any(
+            ev.is_authored_wiki() for ev in bundle.evidence
+        )
 
-        if not bundle.evidence or insufficient or not has_substantive_evidence:
-            # Do not call the model without substantive, traceable evidence:
-            # placeholders, unsourced wiki self-descriptions and locationless
-            # graph facts would otherwise invite fabrication.
+        if (
+            not bundle.evidence
+            or (not has_substantive_evidence and not has_authored_wiki_evidence)
+        ):
+            # 没有可追溯的原始来源证据、也没有人工编写的 Wiki 证据时不要调用模型：
+            # 否则占位项、无来源的 Wiki 自描述和无位置的图事实会诱使模型编造。
+            # 注意：检索层可能在缺乏实质性证据时附加 insufficient_evidence 提示；
+            # 当仍有人工 Wiki 证据时，该提示仅表示原始来源 grounding 不足，
+            # 不应阻止基于 Wiki 内容的回答（其状态会被限制为 answered_with_caveats）。
             notices = list(base_notices)
             if not any(n.kind == "insufficient_evidence" for n in notices):
                 notices.append(
@@ -513,9 +517,8 @@ class BaseQAEngine:
         try:
             result = self.llm.generate(messages, **generate_kwargs)
             if is_truncated_finish_reason(result.finish_reason):
-                # Retry once with a larger completion budget before treating a
-                # truncated JSON answer as a failure.  Partial JSON is never
-                # parsed or presented as an answer.
+                # 在将截断的 JSON 答案视为失败之前，先以更大的补全预算重试一次。
+                # 部分 JSON 绝不会被解析或作为答案呈现。
                 info = getattr(self.llm, "info", {}) or {}
                 effective_max_tokens = configured_max_tokens
                 if effective_max_tokens is None:
@@ -534,8 +537,7 @@ class BaseQAEngine:
                     result = self.llm.generate(messages, **retry_kwargs)
                     configured_max_tokens = retry_max_tokens
             if is_truncated_finish_reason(result.finish_reason):
-                # The output hit the model/token limit: partial JSON is never
-                # parsed or presented as an answer.
+                # 输出触及模型/token 上限：部分 JSON 绝不会被解析或作为答案呈现。
                 info = getattr(self.llm, "info", {}) or {}
                 max_tokens = configured_max_tokens
                 if max_tokens is None:
@@ -551,8 +553,7 @@ class BaseQAEngine:
                     approach=self.approach,  # type: ignore[arg-type]
                     status="error",
                     summary=(
-                        "The answer could not be generated because the model output "
-                        "was truncated before a complete JSON answer was produced."
+                        "由于模型输出在生成完整的 JSON 答案前被截断，无法生成答案。"
                     ),
                     notices=list(base_notices),
                     query_date=plan.query_date,
@@ -563,9 +564,9 @@ class BaseQAEngine:
                     prompt_version=self.prompt_version,
                     retrieval=bundle.trace,
                     error=(
-                        "Model output was truncated before a complete JSON answer was "
-                        f"produced (finish_reason={result.finish_reason!r}{limit_note}); "
-                        "the partial output was discarded and is not treated as an answer."
+                        "模型输出在生成完整的 JSON 答案前被截断"
+                        f"（finish_reason={result.finish_reason!r}{limit_note}）；"
+                        "部分输出已被丢弃，不作为答案。"
                     ),
                 )
             data = parse_model_json(result.text)
@@ -594,7 +595,7 @@ class BaseQAEngine:
                 question=request.question,
                 approach=self.approach,  # type: ignore[arg-type]
                 status="error",
-                summary="The answer could not be generated because the model call or output failed.",
+                summary="由于模型调用或输出失败，无法生成答案。",
                 notices=list(base_notices),
                 query_date=plan.query_date,
                 historical_query=plan.historical,
@@ -617,22 +618,21 @@ class BaseQAEngine:
         generate_kwargs: dict[str, Any],
         original_answer: Answer,
     ) -> Answer | None:
-        """Ask the model once to cite or remove claims lacking valid evidence.
+        """要求模型引用或删除缺少有效证据的断言，仅尝试一次。
 
-        Only accepted when the repaired answer has fewer unsupported claims;
-        otherwise the original answer (with its explicit unsupported notices)
-        is kept.  Repair failures never turn a valid answer into an error.
+        只有当修复后的答案中不受支持的断言更少时才会采纳；否则保留原始答案
+        （及其明确的不受支持提示）。修复失败绝不会把有效答案变成错误。
         """
         unsupported = [c for c in original_answer.claims if not c.supported]
         if not unsupported:
             return None
         listing = "; ".join(f"{c.claim_id}: {c.text}" for c in unsupported)
         repair_prompt = (
-            "Your previous JSON answer contained claims that are not backed by the supplied "
-            f"evidence IDs: {listing}. Rewrite the complete JSON answer. Every claim must cite "
-            "one or more evidence IDs from the supplied evidence list that support its text; "
-            "remove any claim that cannot be supported by a supplied evidence ID. Return only "
-            "the complete JSON object with the same schema."
+            "你上一次的 JSON 答案包含未被所提供证据 ID 支撑的断言："
+            f"{listing}。请重写完整的 JSON 答案。每条断言都必须引用所提供证据清单中"
+            "一个或多个支撑其文本的证据 ID；"
+            "删除任何无法由所提供证据 ID 支撑的断言。"
+            "只返回符合相同 schema 的完整 JSON 对象。"
         )
         repair_messages = [dict(message) for message in messages]
         for message in reversed(repair_messages):
@@ -681,7 +681,7 @@ class BaseQAEngine:
         raw_claims.extend(
             item for item in (data.get("claims") or []) if isinstance(item, dict)
         )
-        # Also accept an explicit case_analysis object if the model returns one.
+        # 如果模型返回了显式的 case_analysis 对象，也一并接受。
         case_obj = data.get("case_analysis")
         if isinstance(case_obj, dict):
             for section in CASE_SECTIONS:
@@ -725,31 +725,48 @@ class BaseQAEngine:
                 or section == "facts_to_verify"
                 or kind == "fact_to_verify"
             )
+            if plan.is_case and section == "key_facts":
+                requires_verification = False
             needs_evidence = not (
                 section in NO_EVIDENCE_SECTIONS or kind in NO_EVIDENCE_KINDS
             )
             substantive_claim_evidence = [
                 ev for ev in claim_evidence if ev.is_substantive()
             ]
+            authored_wiki_claim_evidence = [
+                ev for ev in claim_evidence if ev.is_authored_wiki()
+            ]
             supported = True
-            if needs_evidence and not substantive_claim_evidence:
-                # Empty evidence, invalid references, unsourced Wiki
-                # self-descriptions and locationless graph facts do not support
-                # a legal claim.
+            authored_wiki_only = bool(
+                needs_evidence
+                and not substantive_claim_evidence
+                and authored_wiki_claim_evidence
+            )
+            if needs_evidence and not substantive_claim_evidence and not authored_wiki_claim_evidence:
+                # 空证据、无效引用、无来源的 Wiki 自描述以及无位置的图事实
+                # 都不能支撑法律断言。
                 supported = False
-            if section == "key_facts" and not claim_evidence:
-                requires_verification = True
             claim_metadata: dict[str, Any] = {}
             if invalid_ids:
                 claim_metadata["invalid_evidence_ids"] = invalid_ids
             non_substantive_only = bool(
-                claim_evidence and not substantive_claim_evidence
+                claim_evidence
+                and not substantive_claim_evidence
+                and not authored_wiki_claim_evidence
             )
             if non_substantive_only:
                 claim_metadata["non_substantive_evidence_ids"] = valid_ids
+            elif authored_wiki_only:
+                # 仅由人工编写 Wiki 证据支撑的断言：可保留为受支持（参与回答），
+                # 但标记为仅 Wiki 来源，且不计入"实质性受支持断言"，以确保
+                # 纯 Wiki 答案状态为 answered_with_caveats 而非 answered。
+                claim_metadata["authored_wiki_only"] = True
+                claim_metadata["authored_wiki_evidence_ids"] = [
+                    ev.evidence_id for ev in authored_wiki_claim_evidence if ev.evidence_id
+                ]
             elif len(substantive_claim_evidence) != len(claim_evidence):
-                # Wiki/page/graph context cited alongside real source evidence
-                # stays context only; it is not presented as a source citation.
+                # 与真实来源证据一同引用的 Wiki/页面/图上下文仅作为上下文；
+                # 不会作为来源引用呈现。
                 non_substantive_ids = [
                     ev.evidence_id
                     for ev in claim_evidence
@@ -764,8 +781,8 @@ class BaseQAEngine:
                 and substantive_claim_evidence
                 and not _claim_text_grounded_in_evidence(text, substantive_claim_evidence)
             ):
-                # Citing a valid evidence ID is not enough when the claim text
-                # asserts an unrelated amount/fact absent from that evidence.
+                # 当断言文本声称了证据中不存在的不相关金额/事实时，
+                # 仅引用有效的证据 ID 是不够的。
                 supported = False
                 claim_metadata["ungrounded_claim_text"] = True
                 if valid_ids:
@@ -785,10 +802,9 @@ class BaseQAEngine:
             )
             claims.append(claim)
             if not supported:
-                # Claims with no/invalid evidence, and claims citing only
-                # non-substantive context (e.g. wiki_context_only), are flagged
-                # as unsupported in both standalone and mixed answers.  They
-                # never count as support or as real citations.
+                # 无证据/证据无效的断言，以及仅引用非实质上下文（如
+                # wiki_context_only）的断言，在独立答案和混合答案中都会被标记为
+                # 不受支持。它们绝不计为支撑或真实引用。
                 unsupported_claims.append(claim)
 
         if unsupported_claims:
@@ -796,9 +812,9 @@ class BaseQAEngine:
                 UncertaintyNotice(
                     kind="unsupported_claim",
                     message=(
-                        "Some model claims were not backed by valid retrieved evidence "
-                        f"({', '.join(c.claim_id for c in unsupported_claims)}) and are "
-                        "marked unsupported; they do not support a certain legal conclusion."
+                        "部分模型断言未被有效的检索证据支撑"
+                        f"（{', '.join(c.claim_id for c in unsupported_claims)}），"
+                        "已标记为不受支持；它们不能支撑确定的法律结论。"
                     ),
                     claim_ids=[c.claim_id for c in unsupported_claims],
                 )
@@ -808,9 +824,9 @@ class BaseQAEngine:
                 UncertaintyNotice(
                     kind="unsupported_claim",
                     message=(
-                        "The model referenced evidence IDs that were not in the retrieved "
-                        f"evidence set for claims {', '.join(invalid_ref_claims)}; those "
-                        "references were ignored."
+                        "模型为断言引用了不在检索证据集合中的证据 ID："
+                        f"{', '.join(invalid_ref_claims)}；"
+                        "这些引用已被忽略。"
                     ),
                     claim_ids=invalid_ref_claims,
                 )
@@ -820,19 +836,19 @@ class BaseQAEngine:
                 UncertaintyNotice(
                     kind="evidence_gap",
                     message=(
-                        "The model returned no claim-level statements tied to evidence; "
-                        "the summary is not supported by traceable claims."
+                        "模型未返回与证据关联的断言级陈述；"
+                        "该摘要没有可追溯的断言支撑。"
                     ),
                 )
             )
 
-        # Incorporate model-reported uncertainty flags without hiding retrieval notices.
+        # 纳入模型报告的不确定性标记，同时不隐藏检索提示。
         uncertainty = data.get("uncertainty") if isinstance(data.get("uncertainty"), dict) else {}
         if uncertainty.get("conflict") and not any(n.kind == "conflict" for n in notices):
             notices.append(
                 UncertaintyNotice(
                     kind="conflict",
-                    message="The model reported conflicting evidence; competing positions should be shown.",
+                    message="模型报告证据存在冲突；应展示相互竞争的观点。",
                 )
             )
         if uncertainty.get("unknown_validity") and not any(
@@ -841,7 +857,7 @@ class BaseQAEngine:
             notices.append(
                 UncertaintyNotice(
                     kind="unknown_validity",
-                    message="The model reported unknown validity for supporting evidence.",
+                    message="模型报告支撑证据的效力未知。",
                 )
             )
         model_insufficient = bool(uncertainty.get("insufficient_evidence"))
@@ -851,7 +867,7 @@ class BaseQAEngine:
             notices.append(
                 UncertaintyNotice(
                     kind="insufficient_evidence",
-                    message="The model reported that retrieved evidence is insufficient to answer.",
+                    message="模型报告检索到的证据不足以回答。",
                 )
             )
 
@@ -861,10 +877,9 @@ class BaseQAEngine:
                 claims, bundle, notices, generated=True
             )
 
-        # Explicit regulation/provision citation coverage: every requested
-        # (regulation, provision) pair must be backed by a substantive final
-        # citation; otherwise report the missing pair(s) so a partial answer is
-        # never presented as a complete "answered" result.
+        # 显式的法规/条款引用覆盖要求：每个被请求的（法规、条款）对都必须由
+        # 实质性的最终引用支撑；否则报告缺失的对，确保部分答案绝不会被呈现为
+        # 完整的 "answered" 结果。
         required_trace = bundle.trace.retrieval_params.get("query_requirements") or []
         if required_trace:
             cited_evidence = _dedupe_evidence(
@@ -902,25 +917,28 @@ class BaseQAEngine:
         substantive_supported_claims = [
             c for c in claims if _claim_has_substantive_support(c)
         ]
+        authored_wiki_supported_claims = [
+            c
+            for c in claims
+            if c.supported
+            and not _claim_has_substantive_support(c)
+            and c.metadata.get("authored_wiki_only")
+        ]
         summary_replaced_for_grounding = False
         if substantive_supported_claims and (
             unsupported_claims or invalid_ref_claims
         ):
-            # The model's free-text summary is not grounded when any claim was
-            # rejected (missing/invalid evidence IDs, non-substantive context,
-            # or claim text unrelated to cited evidence).  Replace it with a
-            # deterministic summary of the supported claims; the unsupported
-            # items remain visible and are individually marked unsupported.
+            # 当任何断言被拒绝（缺少/无效证据 ID、非实质上下文，或断言文本与
+            # 引用证据无关）时，模型的自由文本摘要即缺乏依据。将其替换为受支持
+            # 断言的确定性摘要；不受支持的条目仍保持可见，并逐一标记为不受支持。
             grounded = _grounded_summary(substantive_supported_claims)
             if grounded:
                 summary = grounded
         elif substantive_supported_claims and not _summary_grounded_in_claims(
             summary, substantive_supported_claims
         ):
-            # Even when every claim is individually supported, the top-level
-            # summary may assert an unrelated conclusion.  Keep only what can
-            # be verified against supported claims; otherwise fall back to the
-            # deterministic grounded summary.
+            # 即使每条断言都单独受支持，顶层摘要仍可能断言不相关的结论。
+            # 只保留能对照受支持断言核实的内容；否则回退到确定性的有据摘要。
             grounded = _grounded_summary(substantive_supported_claims)
             if grounded:
                 if summary:
@@ -931,16 +949,14 @@ class BaseQAEngine:
                 UncertaintyNotice(
                     kind="unsupported_claim",
                     message=(
-                        "The model summary was not grounded in the supported claims "
-                        "and was replaced with a deterministic summary derived only "
-                        "from those claims."
+                        "模型摘要未得到受支持断言的支撑，"
+                        "已替换为仅由这些断言推导出的确定性摘要。"
                     ),
                 )
             )
-        if not substantive_supported_claims:
-            # No claim is tied to substantive, traceable evidence: refuse a
-            # certain legal conclusion and replace any confident model summary
-            # with a safe, deterministic one.
+        if not substantive_supported_claims and not authored_wiki_supported_claims:
+            # 没有任何断言与可追溯证据或人工 Wiki 证据相关联：拒绝确定的法律结论，
+            # 并将任何自信的模型摘要替换为安全、确定性的摘要。
             status: AnswerStatus = "insufficient_evidence"
             if not any(n.kind == "insufficient_evidence" for n in notices):
                 notices.append(
@@ -950,6 +966,20 @@ class BaseQAEngine:
         elif model_insufficient:
             status = "insufficient_evidence"
             summary = INSUFFICIENT_SUMMARY
+        elif not substantive_supported_claims and authored_wiki_supported_claims:
+            # 仅有人工编写 Wiki 证据支撑的回答：允许呈现，但限制为带注意事项的
+            # 回答，并明确说明其依据来自 Wiki 而非原始法规原文。
+            status = "answered_with_caveats"
+            if not any(
+                n.kind == "evidence_gap" and AUTHORED_WIKI_CAVEAT_MESSAGE in n.message
+                for n in notices
+            ):
+                notices.append(
+                    UncertaintyNotice(
+                        kind="evidence_gap",
+                        message=AUTHORED_WIKI_CAVEAT_MESSAGE,
+                    )
+                )
         elif any(n.kind == "conflict" for n in notices):
             status = "conflict"
         elif any(
@@ -970,7 +1000,7 @@ class BaseQAEngine:
                 ev
                 for claim in claims
                 for ev in claim.evidence
-                if ev.is_substantive()
+                if ev.is_substantive() or ev.is_authored_wiki()
             ]
         )
         return Answer(
@@ -1004,32 +1034,15 @@ class BaseQAEngine:
         for claim in claims:
             section = claim.section if claim.section in grouped else "applicable_basis"
             if claim.section == "general" or claim.section not in grouped:
-                # A general claim in a case answer is treated as applicable basis.
+                # 案例答案中的通用断言视为适用依据。
                 section = "applicable_basis"
             claim.section = section
-            if section in {"facts_to_verify", "key_facts"} and not claim.evidence:
+            if section == "facts_to_verify" and not claim.evidence:
                 claim.requires_verification = True
+            elif section == "key_facts":
+                claim.requires_verification = False
             grouped[section].append(claim)
             normalized_claims.append(claim)
-
-        # Always make facts needing verification explicit.
-        if not grouped["facts_to_verify"]:
-            verification = AnswerClaim(
-                claim_id=f"C{len(normalized_claims) + 1}",
-                text=(
-                    "Verify all scenario facts (dates, parties, documents, prior actions "
-                    "and jurisdiction) against original materials before relying on this analysis."
-                ),
-                kind="fact_to_verify",
-                section="facts_to_verify",
-                evidence=[],
-                evidence_ids=[],
-                supported=True,
-                requires_verification=True,
-                metadata={"generated_placeholder": True},
-            )
-            grouped["facts_to_verify"].append(verification)
-            normalized_claims.append(verification)
 
         if generated:
             for section in ("applicable_basis", "procedure_requirements"):
@@ -1038,8 +1051,8 @@ class BaseQAEngine:
                         UncertaintyNotice(
                             kind="evidence_gap",
                             message=(
-                                f"The case analysis has no supported {section} claim; "
-                                "this section must not be treated as complete."
+                                f"案例分析缺少受支持的 {section} 断言；"
+                                "不得将该部分视为完整。"
                             ),
                         )
                     )
@@ -1055,11 +1068,11 @@ class BaseQAEngine:
 
 
 class WikiQAEngine(BaseQAEngine):
-    """Wiki-as-SSOT question answering engine."""
+    """Wiki-as-SSOT 问答引擎。"""
 
     approach = "wiki_ssot"
     prompt_version = "qa-wiki-v1"
-    approach_label = "wiki_ssot (compiled Wiki pages + graph + hybrid fallback)"
+    approach_label = "wiki_ssot（编译后的 Wiki 页面 + 图 + 混合检索回退）"
 
     def __init__(
         self,
@@ -1083,11 +1096,11 @@ class WikiQAEngine(BaseQAEngine):
 
 
 class VectorRAGEngine(BaseQAEngine):
-    """Ordinary vector RAG baseline over raw source chunks."""
+    """对原始来源分块的普通向量 RAG 基线。"""
 
     approach = "vector_rag"
     prompt_version = "qa-vector-v1"
-    approach_label = "vector_rag (ordinary chunked vector retrieval over raw sources)"
+    approach_label = "vector_rag（对原始来源的普通分块向量检索）"
 
     def __init__(
         self,

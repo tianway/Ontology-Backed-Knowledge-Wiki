@@ -101,9 +101,11 @@ sync和rebuild只从合并到主分支的Git revision生成活动索引。先提
 
 不要提交.env、data/indexes、data/tmp、.imports.lock或data/sync。索引是可由合并revision重建的派生投影。数据提交64bacbb已发布91源语料、目录（data/catalog/entities.yaml）与108个Wiki页面及活动索引；其后文档与评测状态提交不改变索引内容。同步失败时应保留旧索引，并可在修复后重试。同步状态/active pointer失败回滚已有补强测试，主审目标复测9项通过；首次发布失败不留下活动指针，成功状态写入失败时恢复旧active.json。
 
+前端“场景本体”页面的“应用本体并重建索引”会执行同样的闭环。它针对当前工作区编译，不要求先提交 Git revision；编译、投影或校验失败时继续保留旧本体和旧索引。
+
 主分支默认自动识别main或master，也可通过OKW_GIT_MAIN_BRANCH指定。OKW_ALLOW_UNMERGED默认关闭，未合并revision不得发布。
 
-Wiki编辑API（PUT /api/wiki/page 与 POST /api/wiki/page/sync）强制走分支/PR流程：不会直接提交到主分支；位于主分支（或detached HEAD）时会自动创建并切换到 wiki-edit/<页面>-<时间戳> 编辑分支，修改只提交到该分支。需通过Pull Request将该分支合并到主分支后，再在主分支上调用 POST /api/wiki/page/sync 或 POST /api/sync/run 发布活动索引；未合并分支发布返回409 WIKI_EDIT_MERGE_REQUIRED。
+Wiki编辑API（PUT /api/wiki/page 与 POST /api/wiki/page/sync）按是否配置Git远端区分：配置了远端时强制走分支/PR流程，不会直接提交到主分支；位于主分支（或detached HEAD）时会自动创建并切换到 wiki-edit/<页面>-<时间戳> 编辑分支，修改只提交到该分支，需通过Pull Request将该分支合并到主分支后，再在主分支上调用 POST /api/wiki/page/sync 或 POST /api/sync/run 发布活动索引。未检测到远端且位于主分支时，修改直接提交到主分支，并在auto_sync开启时同步发布活动索引。任何情况下未合并到主分支的修订版本发布都返回409 WIKI_EDIT_MERGE_REQUIRED，发布校验仍只接受已合并的revision。
 
 ## 8. 同步故障排查
 

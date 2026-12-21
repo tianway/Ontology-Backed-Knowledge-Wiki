@@ -1,21 +1,19 @@
-"""Regressions for user-role presentation hints.
+"""岗位展示提示的回归测试。
 
-All legal-looking text here is an invented synthetic fixture used only to test
-plumbing; it is NOT real legal source material.
+此处所有看似法律文本的内容都是仅用于测试接线的虚构合成夹具，
+并非真实法律来源材料。
 
-Role priority under test:
-* a valid role on a host-injected authenticated ASGI ``request.user`` profile;
-* otherwise the optional top-level query-body field ``user_role``;
-* otherwise the optional single-user local development ``OKW_USER_ROLE``
-  fallback;
-* otherwise no role hint at all.
+被测的岗位优先级：
+* 宿主注入的已认证 ASGI ``request.user`` 档案上的有效岗位；
+* 否则，可选的顶层查询体字段 ``user_role``；
+* 否则，可选的单用户本地开发 ``OKW_USER_ROLE`` 回退值；
+* 否则，完全不带岗位提示。
 
-Invalid/unknown values are ignored safely; non-top-level body keys, query
-parameters, headers and free-text identity claims are never used as a role.
-The role only changes answer presentation emphasis in the prompt; it never
-changes retrieval, evidence, citations, the user's question, or answer
-grounding.  Only the normalized role token/hint is sent to the model - never
-names, police numbers, credentials or other profile fields.
+无效/未知值会被安全忽略；非顶层请求体键、查询参数、请求头以及自由文本中的身份声明
+永远不会被用作岗位。
+岗位只改变提示词中的答案展示侧重；它绝不改变检索、证据、引用、用户问题或答案
+证据支撑。发送给模型的只有归一化后的岗位 token/提示——绝不包含姓名、警号、凭据或
+其他档案字段。
 """
 
 from __future__ import annotations
@@ -68,7 +66,7 @@ QUESTION = "示例申请期限是多久？"
 
 
 class _SyntheticUser(SimpleUser):
-    """Synthetic signed-in user carrying extra profile fields that must not leak."""
+    """携带不得泄漏的额外档案字段的合成已登录用户。"""
 
     def __init__(self, role: str | None = "traffic_police") -> None:
         super().__init__("synthetic-user-001")
@@ -80,7 +78,7 @@ class _SyntheticUser(SimpleUser):
 
 
 class _HeaderRoleAuthBackend(AuthenticationBackend):
-    """Synthetic host authentication standing in for a real login service."""
+    """代替真实登录服务的合成宿主认证。"""
 
     def __init__(self) -> None:
         self.next_user: Any = _SyntheticUser()
@@ -114,8 +112,8 @@ def _make_client(
     auth_backend.authenticated = authenticated
     if user_role is not None or authenticated:
         auth_backend.next_user = _SyntheticUser(user_role)
-    # The host injects the authenticated user through Starlette's standard
-    # AuthenticationMiddleware; the app only reads scope["user"].
+    # 宿主通过 Starlette 标准的 AuthenticationMiddleware 注入已认证用户；
+    # 应用只读取 scope["user"]。
     app.add_middleware(AuthenticationMiddleware, backend=auth_backend)
     client = TestClient(app)
     return tmp, client, fake_llm, auth_backend
@@ -126,7 +124,7 @@ def _prompt_user_content(llm: FakeLLM, index: int = -1) -> str:
 
 
 def _role_line(content: str) -> str:
-    lines = [line for line in content.splitlines() if line.startswith("Answer presentation focus")]
+    lines = [line for line in content.splitlines() if line.startswith("答案呈现侧重")]
     return lines[0] if lines else ""
 
 
@@ -152,7 +150,7 @@ def test_supported_roles_are_exactly_the_documented_set():
         assert normalize_user_role(f"  {role.upper()} ") == role
         block = role_presentation_block(role)
         assert role in block
-        assert "applies ONLY to emphasis and wording" in block
+        assert "仅适用于侧重点和措辞" in block
     for invalid in (None, "", "   ", "admin", "superuser", "police", 123, ["traffic_police"]):
         assert normalize_user_role(invalid) is None
         assert role_presentation_block(invalid) == ""
@@ -163,11 +161,11 @@ def test_role_resolution_priority_and_invalid_values():
         def __init__(self, scope):
             self.scope = scope
 
-    # Fallback (OKW_USER_ROLE) is used only when no higher-priority role exists.
+    # 回退值（OKW_USER_ROLE）仅在没有更高优先级岗位时使用。
     assert resolve_request_user_role(_Req({}), fallback_role="traffic_police") == "traffic_police"
     assert resolve_request_user_role(_Req({"user": UnauthenticatedUser()}), fallback_role="traffic_police") == "traffic_police"
     assert resolve_request_user_role(_Req({})) is None
-    # Body requested_role sits between the authenticated profile and fallback.
+    # 请求体中的 requested_role 位于已认证档案与回退值之间。
     assert resolve_request_user_role(
         _Req({}), requested_role="police_training", fallback_role="traffic_police"
     ) == "police_training"
@@ -176,13 +174,13 @@ def test_role_resolution_priority_and_invalid_values():
         requested_role="police_training",
         fallback_role="traffic_police",
     ) == "police_training"
-    # Authenticated profile role wins over the body role and fallback.
+    # 已认证档案中的岗位优先于请求体岗位和回退值。
     assert resolve_request_user_role(
         _Req({"user": _SyntheticUser("police_training")}),
         requested_role="traffic_police",
         fallback_role="public_security_licensing",
     ) == "police_training"
-    # Authenticated profile without a valid role falls back to body, then OKW.
+    # 已认证档案没有有效岗位时，依次回退到请求体，再到 OKW。
     assert resolve_request_user_role(
         _Req({"user": _SyntheticUser(None)}),
         requested_role="traffic_police",
@@ -199,13 +197,13 @@ def test_role_resolution_priority_and_invalid_values():
     assert resolve_request_user_role(
         _Req({"user": _SyntheticUser("not_a_role")}), fallback_role="traffic_police"
     ) == "traffic_police"
-    # Invalid requested values are ignored safely.
+    # 无效的请求值会被安全忽略。
     for invalid in ("not_a_role", "", "   ", 123, ["traffic_police"], {"role": "traffic_police"}):
         assert resolve_request_user_role(
             _Req({}), requested_role=invalid, fallback_role="traffic_police"
         ) == "traffic_police"
         assert resolve_request_user_role(_Req({}), requested_role=invalid) is None
-    # A mapping user (equivalent server-side profile) works as well.
+    # 映射形式的用户（等价的服务端档案）同样可用。
     assert resolve_request_user_role(
         _Req({"user": {"is_authenticated": True, "role": "police_legal_review"}})
     ) == "police_legal_review"
@@ -239,14 +237,14 @@ def test_authenticated_request_user_role_is_sent_to_model_for_query_and_ask(path
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus (role: police_legal_review;" in content
+    assert "答案呈现侧重（岗位：police_legal_review；" in content
     assert ROLE_PRESENTATION_HINTS["police_legal_review"] in content
-    # Prompt structure and question are unchanged; only the role hint is added.
+    # 提示词结构和问题保持不变；仅新增岗位提示。
     assert llm.calls[0][0] == {"role": "system", "content": SYSTEM_PROMPT}
-    assert f"Question: {QUESTION}" in content
-    assert "Evidence (cite these IDs only)" in content
-    assert "Produce the JSON answer now." in content
-    # Profile details never leave the server.
+    assert f"问题：{QUESTION}" in content
+    assert "证据（仅引用以下 ID）" in content
+    assert "现在输出 JSON 答案。" in content
+    # 档案详情绝不会离开服务器。
     for secret in ("synthetic-user-001", "SYNTHETIC-POLICE-NO-0001", "SYNTHETIC-CREDENTIAL-DO-NOT-SEND", "合成测试姓名"):
         assert secret not in content
         assert secret not in response.text
@@ -260,10 +258,10 @@ def test_anonymous_without_config_keeps_original_prompt_and_answer():
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus" not in content
-    assert "Approach: wiki_ssot" in content
+    assert "答案呈现侧重" not in content
+    assert "方法：wiki_ssot" in content
     query_date_line = re.search(
-        r"^Query date: (\d{4}-\d{2}-\d{2}) \(current validity requested\)$",
+        r"^查询日期：(\d{4}-\d{2}-\d{2})（要求按当前日期判定效力）$",
         content,
         flags=re.MULTILINE,
     )
@@ -282,7 +280,7 @@ def test_anonymous_with_okw_user_role_uses_local_dev_fallback():
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus (role: public_security_service_window;" in content
+    assert "答案呈现侧重（岗位：public_security_service_window；" in content
 
 
 def test_authenticated_user_role_overrides_local_dev_fallback():
@@ -297,7 +295,7 @@ def test_authenticated_user_role_overrides_local_dev_fallback():
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus (role: traffic_police;" in content
+    assert "答案呈现侧重（岗位：traffic_police；" in content
     assert "public_security_service_window" not in content
 
 
@@ -312,9 +310,9 @@ def test_body_user_role_is_used_for_anonymous_requests(path):
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus (role: police_training;" in content
+    assert "答案呈现侧重（岗位：police_training；" in content
     assert ROLE_PRESENTATION_HINTS["police_training"] in content
-    assert f"Question: {QUESTION}" in content
+    assert f"问题：{QUESTION}" in content
     assert llm.calls[0][0] == {"role": "system", "content": SYSTEM_PROMPT}
 
 
@@ -329,7 +327,7 @@ def test_authenticated_profile_role_overrides_body_user_role():
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus (role: police_case_handler;" in content
+    assert "答案呈现侧重（岗位：police_case_handler；" in content
     assert "police_training" not in content
 
 
@@ -349,8 +347,8 @@ def test_authenticated_profile_without_valid_role_falls_back_to_body_role():
     assert first.status_code == second.status_code == 200
     first_content = _prompt_user_content(llm, 0)
     second_content = _prompt_user_content(llm, 1)
-    assert "Answer presentation focus (role: police_training;" in first_content
-    assert "Answer presentation focus (role: frontline_police;" in second_content
+    assert "答案呈现侧重（岗位：police_training；" in first_content
+    assert "答案呈现侧重（岗位：frontline_police；" in second_content
     for secret in (
         "synthetic-user-001",
         "SYNTHETIC-POLICE-NO-0001",
@@ -377,7 +375,7 @@ def test_invalid_body_user_role_is_safely_ignored(value):
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus" not in content
+    assert "答案呈现侧重" not in content
     assert "admin" not in content
     assert "not_a_role" not in content
     assert response.json()["question"] == QUESTION
@@ -397,7 +395,7 @@ def test_invalid_body_user_role_falls_back_to_okw_default():
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus (role: public_security_service_window;" in content
+    assert "答案呈现侧重（岗位：public_security_service_window；" in content
     assert "admin" not in content
 
 
@@ -415,7 +413,7 @@ def test_body_user_role_overrides_okw_fallback():
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus (role: traffic_police;" in content
+    assert "答案呈现侧重（岗位：traffic_police；" in content
     assert "public_security_service_window" not in content
 
 
@@ -444,7 +442,7 @@ def test_body_role_nested_options_query_and_headers_are_not_role_sources():
         tmp.cleanup()
     assert response.status_code == 200, response.text
     content = _prompt_user_content(llm)
-    assert "Answer presentation focus" not in content
+    assert "答案呈现侧重" not in content
     assert "police_training" not in content
 
 
@@ -483,15 +481,15 @@ def test_body_user_role_is_consistent_across_wiki_vector_compare_and_ask():
     finally:
         tmp.cleanup()
     assert ask.status_code == vector.status_code == compare.status_code == include.status_code == 200
-    # ask (1) + vector (1) + compare (2) + include_comparison (2)
+    # ask（1 次）+ vector（1 次）+ compare（2 次）+ include_comparison（2 次）
     assert len(llm.calls) == 6
     for call in llm.calls:
         assert call[0] == {"role": "system", "content": SYSTEM_PROMPT}
-        assert "Answer presentation focus (role: police_case_leader;" in call[-1]["content"]
+        assert "答案呈现侧重（岗位：police_case_leader；" in call[-1]["content"]
     for wiki_call, vector_call in ((llm.calls[2], llm.calls[3]), (llm.calls[4], llm.calls[5])):
         assert _role_line(wiki_call[-1]["content"]) == _role_line(vector_call[-1]["content"])
-        assert "Approach: wiki_ssot" in wiki_call[-1]["content"]
-        assert "Approach: vector_rag" in vector_call[-1]["content"]
+        assert "方法：wiki_ssot" in wiki_call[-1]["content"]
+        assert "方法：vector_rag" in vector_call[-1]["content"]
 
 
 def test_body_role_does_not_change_question_or_retrieval_and_free_text_is_not_parsed():
@@ -508,11 +506,11 @@ def test_body_role_does_not_change_question_or_retrieval_and_free_text_is_not_pa
     assert plain.status_code == with_role.status_code == 200
     plain_content = _prompt_user_content(llm, 0)
     role_content = _prompt_user_content(llm, 1)
-    # Identity stated only in the free-text question is not parsed as a role.
+    # 仅在自由文本问题中声明的身份不会被解析为岗位。
     assert _role_line(plain_content) == ""
-    assert "Answer presentation focus (role: traffic_police;" in role_content
-    assert f"Question: {self_identified}" in plain_content
-    assert f"Question: {self_identified}" in role_content
+    assert "答案呈现侧重（岗位：traffic_police；" in role_content
+    assert f"问题：{self_identified}" in plain_content
+    assert f"问题：{self_identified}" in role_content
     plain_json = plain.json()
     role_json = with_role.json()
     assert plain_json["question"] == role_json["question"] == self_identified
@@ -528,8 +526,8 @@ def test_body_role_does_not_change_question_or_retrieval_and_free_text_is_not_pa
         "prompt_version",
     ):
         assert role_json[key] == plain_json[key], key
-    plain_lines = [line for line in plain_content.splitlines() if not line.startswith("Answer presentation focus")]
-    role_lines = [line for line in role_content.splitlines() if not line.startswith("Answer presentation focus")]
+    plain_lines = [line for line in plain_content.splitlines() if not line.startswith("答案呈现侧重")]
+    role_lines = [line for line in role_content.splitlines() if not line.startswith("答案呈现侧重")]
     assert plain_lines == role_lines
 
 
@@ -547,9 +545,9 @@ def test_body_roles_do_not_leak_across_sequential_http_requests():
     finally:
         tmp.cleanup()
     assert first.status_code == second.status_code == third.status_code == fourth.status_code == 200
-    assert "role: traffic_police" in _prompt_user_content(llm, 0)
+    assert "岗位：traffic_police" in _prompt_user_content(llm, 0)
     assert _role_line(_prompt_user_content(llm, 1)) == ""
-    assert "role: police_procurement" in _prompt_user_content(llm, 2)
+    assert "岗位：police_procurement" in _prompt_user_content(llm, 2)
     assert _role_line(_prompt_user_content(llm, 3)) == ""
 
 
@@ -572,11 +570,11 @@ def test_role_only_changes_presentation_not_retrieval_evidence_or_question():
         ev.evidence_id for ev in anon.citations
     ]
     assert with_role.prompt_version == anon.prompt_version
-    # The prompt differs only by the single role-focus line.
+    # 提示词仅相差那一行岗位侧重提示。
     anon_content = _prompt_user_content(anon_llm)
     role_content = _prompt_user_content(role_llm)
-    anon_lines = [line for line in anon_content.splitlines() if not line.startswith("Answer presentation focus")]
-    role_lines = [line for line in role_content.splitlines() if not line.startswith("Answer presentation focus")]
+    anon_lines = [line for line in anon_content.splitlines() if not line.startswith("答案呈现侧重")]
+    role_lines = [line for line in role_content.splitlines() if not line.startswith("答案呈现侧重")]
     assert anon_lines == role_lines
     assert _role_line(role_content)
     assert _role_line(anon_content) == ""
@@ -599,14 +597,14 @@ def test_role_passed_identically_to_both_engines_in_compare_and_comparison_modes
     assert len(llm.calls) == 4
     for call in llm.calls:
         assert call[0] == {"role": "system", "content": SYSTEM_PROMPT}
-        assert "Answer presentation focus (role: police_case_leader;" in call[-1]["content"]
-    # Same role token for wiki and vector prompts; approaches remain distinct.
+        assert "答案呈现侧重（岗位：police_case_leader；" in call[-1]["content"]
+    # wiki 与 vector 提示词使用相同的岗位 token；方法仍保持区分。
     for wiki_call, vector_call in (llm.calls[:2], llm.calls[2:]):
         wiki_line = _role_line(wiki_call[-1]["content"])
         vector_line = _role_line(vector_call[-1]["content"])
         assert wiki_line == vector_line
-        assert "Approach: wiki_ssot" in wiki_call[-1]["content"]
-        assert "Approach: vector_rag" in vector_call[-1]["content"]
+        assert "方法：wiki_ssot" in wiki_call[-1]["content"]
+        assert "方法：vector_rag" in vector_call[-1]["content"]
         assert wiki_call[0] == vector_call[0]
 
 
@@ -622,14 +620,14 @@ def test_role_does_not_leak_across_requests_including_concurrent_requests():
     engine.answer(request, today=date(2026, 12, 18))
     engine.answer(request, today=date(2026, 12, 18), user_role="police_training")
     engine.answer(request, today=date(2026, 12, 18))
-    assert "role: traffic_police" in _prompt_user_content(llm, 0)
+    assert "岗位：traffic_police" in _prompt_user_content(llm, 0)
     assert _role_line(_prompt_user_content(llm, 1)) == ""
-    assert "role: police_training" in _prompt_user_content(llm, 2)
+    assert "岗位：police_training" in _prompt_user_content(llm, 2)
     assert _role_line(_prompt_user_content(llm, 3)) == ""
-    # Passing a role never mutates engine-level state.
+    # 传入岗位绝不会修改引擎级状态。
     assert not hasattr(engine, "user_role")
 
-    # Sequential HTTP requests: one authenticated role, one anonymous.
+    # 顺序 HTTP 请求：一个已认证岗位，一个匿名。
     tmp, client, http_llm, auth_backend = _make_client(
         authenticated=True, user_role="police_legal_supervision"
     )
@@ -643,11 +641,11 @@ def test_role_does_not_leak_across_requests_including_concurrent_requests():
     finally:
         tmp.cleanup()
     assert first.status_code == second.status_code == third.status_code == 200
-    assert "role: police_legal_supervision" in _prompt_user_content(http_llm, 0)
+    assert "岗位：police_legal_supervision" in _prompt_user_content(http_llm, 0)
     assert _role_line(_prompt_user_content(http_llm, 1)) == ""
-    assert "role: frontline_police" in _prompt_user_content(http_llm, 2)
+    assert "岗位：frontline_police" in _prompt_user_content(http_llm, 2)
 
-    # Concurrent requests on a shared engine keep their own per-request roles.
+    # 共享引擎上的并发请求各自保留按请求的岗位。
     class _BarrierLLM(FakeLLM):
         def __init__(self) -> None:
             super().__init__()
@@ -655,8 +653,8 @@ def test_role_does_not_leak_across_requests_including_concurrent_requests():
             self._lock = threading.Lock()
 
         def generate(self, messages, **kwargs):
-            if len(messages) and "Answer presentation focus" in messages[-1]["content"]:
-                # Wait so both role-bearing requests are in flight together.
+            if len(messages) and "答案呈现侧重" in messages[-1]["content"]:
+                # 等待，使两个带岗位的请求同时处于处理中。
                 try:
                     self._barrier.wait(timeout=5)
                 except threading.BrokenBarrierError:
@@ -671,7 +669,7 @@ def test_role_does_not_leak_across_requests_including_concurrent_requests():
     def worker(role: str) -> None:
         try:
             shared.answer(request, today=date(2026, 12, 18), user_role=role)
-        except BaseException as exc:  # pragma: no cover - surfaced below
+        except BaseException as exc:  # pragma: no cover - 错误将在下方暴露
             errors.append(exc)
 
     threads = [
@@ -684,8 +682,8 @@ def test_role_does_not_leak_across_requests_including_concurrent_requests():
         thread.join(timeout=10)
     assert not errors
     role_lines = [_role_line(call[-1]["content"]) for call in barrier_llm.calls]
-    assert any("role: traffic_police" in line for line in role_lines)
-    assert any("role: police_procurement" in line for line in role_lines)
+    assert any("岗位：traffic_police" in line for line in role_lines)
+    assert any("岗位：police_procurement" in line for line in role_lines)
     for line in role_lines:
         assert not ("traffic_police" in line and "police_procurement" in line)
 
@@ -697,7 +695,7 @@ def test_vector_engine_accepts_role_without_cross_request_leak():
     request = QueryRequest(question=QUESTION)
     engine.answer(request, today=date(2026, 12, 18), user_role="government_data_officer")
     engine.answer(request, today=date(2026, 12, 18))
-    assert "role: government_data_officer" in _prompt_user_content(llm, 0)
+    assert "岗位：government_data_officer" in _prompt_user_content(llm, 0)
     assert _role_line(_prompt_user_content(llm, 1)) == ""
 
 
@@ -728,7 +726,7 @@ def test_evaluation_supplies_same_simulated_role_to_both_approaches_without_refe
     assert len(llm.calls) == 2
     role_lines = [_role_line(call[-1]["content"]) for call in llm.calls]
     assert role_lines[0] == role_lines[1]
-    assert "role: public_security_licensing" in role_lines[0]
+    assert "岗位：public_security_licensing" in role_lines[0]
     for call in llm.calls:
         content = call[-1]["content"]
         assert "参考答案-不应发送给模型的期望答案文本" not in content
