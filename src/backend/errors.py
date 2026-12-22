@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
 
@@ -133,3 +134,12 @@ def format_validation_report(issues: list[Any]) -> str:
             where = f"{where} [{field}]"
         lines.append(f"{where}: {data.get('message') or data.get('msg')}")
     return "\n".join(lines) if lines else "Wiki 校验失败"
+
+
+_PATH_RE = re.compile(r'(?:[A-Za-z]:[\\/]|/)[^\s,;，。；\'"]+')
+
+
+def safe_error_message(message):
+    text = message.strip() if isinstance(message, str) else str(message)
+    text = _PATH_RE.sub('[已隐藏路径]', text)
+    return text[:500] or '候选抽取失败'

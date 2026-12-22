@@ -1,0 +1,91 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_DB: wiki
+      POSTGRES_USER: wiki
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set a long random POSTGRES_PASSWORD in .env}
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wiki -d wiki"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+  object-store:
+    image: chrislusf/seaweedfs@sha256:99e4fa17c0e5e449e75faa67957a6216b4c342f9c5ab868474c25d5f028c3aef
+    entrypoint: ["/bin/sh", "/run/object-store-entrypoint.sh"]
+    environment:
+      OBJECT_ACCESS_KEY: ${OBJECT_ACCESS_KEY:?Set OBJECT_ACCESS_KEY in .env}
+      OBJECT_SECRET_KEY: ${OBJECT_SECRET_KEY:?Set OBJECT_SECRET_KEY in .env}
+    volumes:
+      - object-data:/data
+      - ./docker/object-store-entrypoint.sh:/run/object-store-entrypoint.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:9333/cluster/status"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+  bucket-init:
+    build: {context: ., target: api}
+    depends_on:
+      object-store: {condition: service_healthy}
+    entrypoint: ["python", "/run/bucket-init.py"]
+    volumes:
+      - ./docker/bucket-init.py:/run/bucket-init.py:ro
+    environment:
+      AWS_ENDPOINT_URL_S3: http://object-store:8333
+      AWS_ACCESS_KEY_ID: ${OBJECT_ACCESS_KEY:?Set OBJECT_ACCESS_KEY in .env}
+      AWS_SECRET_ACCESS_KEY: ${OBJECT_SECRET_KEY:?Set OBJECT_SECRET_KEY in .env}
+      AWS_DEFAULT_REGION: us-east-1
+      WIKI_BUCKET: ${WIKI_BUCKET:-knowledge}
+    restart: "no"
+  api:
+    build: {context: ., target: api}
+    environment: &app-environment
+      DATABASE_URL: postgresql://wiki:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/wiki
+      WIKI_TOKENS: ${WIKI_TOKENS:?Set WIKI_TOKENS JSON token-to-user mapping in .env}
+      WIKI_BUCKET: ${WIKI_BUCKET:-knowledge}
+      AWS_ENDPOINT_URL_S3: http://object-store:8333
+      AWS_ACCESS_KEY_ID: ${OBJECT_ACCESS_KEY:?Set OBJECT_ACCESS_KEY in .env}
+      AWS_SECRET_ACCESS_KEY: ${OBJECT_SECRET_KEY:?Set OBJECT_SECRET_KEY in .env}
+      AWS_DEFAULT_REGION: us-east-1
+      CHAT_MODEL: ${CHAT_MODEL:-}
+      CHAT_BASE_URL: ${CHAT_BASE_URL:-}
+      CHAT_API_KEY: ${CHAT_API_KEY:-}
+      CHAT_TIMEOUT_SECONDS: ${CHAT_TIMEOUT_SECONDS:-30}
+      EMBED_MODEL: ${EMBED_MODEL:-}
+      EMBED_BASE_URL: ${EMBED_BASE_URL:-}
+      EMBED_API_KEY: ${EMBED_API_KEY:-}
+      EMBED_TIMEOUT_SECONDS: ${EMBED_TIMEOUT_SECONDS:-30}
+      RERANK_MODEL: ${RERANK_MODEL:-}
+      RERANK_BASE_URL: ${RERANK_BASE_URL:-}
+      RERANK_API_KEY: ${RERANK_API_KEY:-}
+      RERANK_TIMEOUT_SECONDS: ${RERANK_TIMEOUT_SECONDS:-30}
+    depends_on:
+      postgres: {condition: service_healthy}
+      bucket-init: {condition: service_completed_successfully}
+    ports: ["${API_PORT:-8000}:8000"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+  worker:
+    build: {context: ., target: api}
+    command: ["python", "-m", "backend.worker"]
+    environment: *app-environment
+    depends_on:
+      api: {condition: service_healthy}
+    restart: unless-stopped
+  frontend:
+    build: {context: ., target: frontend}
+    depends_on:
+      api: {condition: service_healthy}
+    ports: ["${FRONTEND_PORT:-8080}:80"]
+    restart: unless-stopped
+volumes:
+  postgres-data:
+  object-data:

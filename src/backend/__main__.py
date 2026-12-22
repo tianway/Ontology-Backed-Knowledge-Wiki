@@ -1,6 +1,20 @@
-"""允许使用 ``python -m backend`` 调用本地后端 CLI。"""
+"""API process entry point: ``python -m backend``."""
 
-from .cli import main
+from __future__ import annotations
 
-if __name__ == "__main__":  # pragma: no cover
-    raise SystemExit(main())
+import os
+
+import uvicorn
+
+from .api import create_app
+
+
+def main() -> None:
+    app = create_app()
+    host = os.getenv('API_HOST') or os.getenv('HOST') or '0.0.0.0'
+    port = int(os.getenv('API_PORT') or os.getenv('PORT') or '8000')
+    uvicorn.run(app, host=host, port=port)
+
+
+if __name__ == '__main__':
+    main()

@@ -1,0 +1,7 @@
+-r requirements.txt
+pytest==9.2.0
+pytest-timeout==2.4.0
+httpx==0.29.0
+pgserver==0.1.4
+moto[s3]==5.2.7
+playwright==1.66.1

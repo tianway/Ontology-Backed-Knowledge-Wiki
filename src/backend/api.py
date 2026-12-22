@@ -1,1105 +1,850 @@
-"""暴露本地后端契约的 FastAPI 应用。
-
-端点与 ``docs/API_CONTRACT.md`` 及 ``frontend/src/api.ts`` 保持一致：
-
-* ``GET  /api/status``（别名 ``/api/health``）与 ``GET /api/sync/status``
-* ``POST /api/query``（别名 ``/api/ask``）
-* ``POST /api/import/upload``、``GET /api/imports``、
-  ``POST /api/imports/{job_id}/retry``
-* ``POST /api/sync/run``、``POST /api/sync/retry``、``POST /api/rebuild``
-
-业务错误会映射为文档规定的 JSON 错误信封。API 测试会注入显式的确定性生成
-客户端；生产路径从配置构建真实的 OpenAI 兼容客户端，绝不编造回答内容。
-"""
-
-from __future__ import annotations
-
+import json
 import os
-import re
-from contextlib import contextmanager, nullcontext
-from datetime import date
-from pathlib import Path
-from typing import Any, Iterator
-
-from fastapi import Body, FastAPI, File, Form, Query, Request, UploadFile
-from fastapi.exceptions import RequestValidationError
-from fastapi.middleware.cors import CORSMiddleware
+from typing import Annotated, Literal
+from fastapi import FastAPI, Depends, Header, HTTPException, File, Form, UploadFile
 from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
-from pydantic import ValidationError
-from starlette.exceptions import HTTPException as StarletteHTTPException
-
-from .backend import (
-    WIKI_PAGE_LIST_DEFAULT_LIMIT,
-    WIKI_PAGE_LIST_MAX_LIMIT,
-    LocalBackend,
-    normalize_wiki_page_type_filter,
-    wiki_page_detail_from_record,
+from pydantic import BaseModel, StringConstraints, Field
+from psycopg.types.json import Jsonb
+from . import ingest, knowledge, models
+from .errors import BackendError, NotFoundError, ValidationFailure, safe_error_message
+from .store import (
+    Store, library, uid, save, release, digest, conflict,
+    job_view, claim_job, heartbeat_job, fail_job, retry_job, process_job,
+    complete_job, cancel_job,
 )
-from .config import Settings
-from .errors import BackendError, ImportFailure, NotFoundError, ValidationFailure
-from .llm_client import OpenAICompatibleChatClient
-from .ontology_generation import (
-    OntologyStore,
-    active_ontology_payload,
-    approve_candidate,
-    create_update_candidate,
-    generate_candidate,
-    get_candidate_payload,
-    list_candidates_payload,
-    update_candidate,
-)
-from .pipeline import pending_owned_dirty_paths, process_import_job
-from .sources import ImportJob, SourceService, SourceStore
-from .sync import SyncManager, dirty_paths, is_git_repo
-from .wiki_edit import (
-    edit_wiki_page,
-    publish_saved_wiki_page,
-    redact_secrets,
-)
+from .document_jobs import enqueue, queue_extraction
 
-try:  # QA 包与 backend 位于 src/ 下的同级目录。
-    from qa.answer import VectorRAGEngine, WikiQAEngine
-    from qa.api_adapter import answer_to_api_payload
-    from qa.config import ConfigurationError as QAConfigurationError
-    from qa.config import ModelConfig
-    from qa.config import QAConfig
-    from qa.config import RerankConfig
-    from qa.llm import build_generation_client
-    from qa.models import QueryOptions, QueryRequest
-    from qa.user_role import normalize_user_role, resolve_request_user_role
-except Exception as exc:  # pragma: no cover - 导入错误会在运行时明确暴露
-    WikiQAEngine = None  # type: ignore[assignment]
-    VectorRAGEngine = None  # type: ignore[assignment]
-    answer_to_api_payload = None  # type: ignore[assignment]
-    QAConfigurationError = RuntimeError  # type: ignore[assignment,misc]
-    ModelConfig = None  # type: ignore[assignment]
-    QAConfig = None  # type: ignore[assignment]
-    RerankConfig = None  # type: ignore[assignment]
-    build_generation_client = None  # type: ignore[assignment]
-    QueryOptions = None  # type: ignore[assignment]
-    QueryRequest = None  # type: ignore[assignment]
-    normalize_user_role = None  # type: ignore[assignment]
-    resolve_request_user_role = None  # type: ignore[assignment]
-    _QA_IMPORT_ERROR: Exception | None = exc
-else:
-    _QA_IMPORT_ERROR = None
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
+EDIT = ('owner', 'editor')
+REVIEW = ('owner', 'reviewer')
+STAFF = (*EDIT, 'reviewer')
 
 
-ALLOWED_UPLOAD_EXTENSIONS = {".pdf", ".docx", ".md", ".markdown", ".txt"}
+class Library(BaseModel):
+    name: Name
 
 
-class FileTooLargeError(BackendError):
-    code = "FILE_TOO_LARGE"
-    http_status = 413
+class Member(BaseModel):
+    actor: Name
+    role: Literal['editor', 'reviewer', 'reader', 'remove']
 
 
-def _parse_bool(value: Any, *, default: bool, field: str) -> bool:
-    if value is None:
-        return default
-    if isinstance(value, bool):
-        return value
-    text = str(value).strip().lower()
-    if text == "":
-        return default
-    if text in {"1", "true", "yes", "on"}:
-        return True
-    if text in {"0", "false", "no", "off"}:
-        return False
-    raise ValidationFailure(
-        f"字段 {field!r} 必须为布尔值（true/false），实际为 {value!r}",
-        stage="validation",
-        field=field,
-    )
+class Query(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
+    limit: int = Field(default=5, ge=1, le=20)
 
 
-def _parse_date(value: Any, *, field: str) -> date | None:
-    if value is None or value == "":
+def require_revision(body):
+    revision = body.get('revision') if isinstance(body, dict) else None
+    if not isinstance(revision, int) or isinstance(revision, bool):
+        raise HTTPException(422, '需要提供基准修订')
+    return revision
+
+
+def schema_affected(old, new, draft):
+    old = old if isinstance(old, dict) else {}
+    new = new if isinstance(new, dict) else {}
+    old_types = {t.get('id'): t for t in old.get('types', []) if isinstance(t, dict) and isinstance(t.get('id'), str)}
+    new_types = {t.get('id'): t for t in new.get('types', []) if isinstance(t, dict) and isinstance(t.get('id'), str)}
+    removed_types = set(old_types) - set(new_types)
+    changed_types = {tid for tid in set(old_types) & set(new_types) if old_types[tid] != new_types[tid]}
+    old_rels = {r.get('id') for r in old.get('relations', []) if isinstance(r, dict) and isinstance(r.get('id'), str)}
+    new_rels = {r.get('id') for r in new.get('relations', []) if isinstance(r, dict) and isinstance(r.get('id'), str)}
+    removed_rels = old_rels - new_rels
+    changed_rels = {rid for rid in old_rels & new_rels
+                    if next((r for r in old.get('relations', []) if isinstance(r, dict) and r.get('id') == rid), None)
+                    != next((r for r in new.get('relations', []) if isinstance(r, dict) and r.get('id') == rid), None)}
+    graph = draft.get('graph') if isinstance(draft, dict) else {}
+    graph = graph if isinstance(graph, dict) else {}
+    affected_entities = []
+    entity_ids = set()
+    for entity in graph.get('entities', []):
+        if not isinstance(entity, dict):
+            continue
+        tid = entity.get('type') or entity.get('type_id') or entity.get('kind')
+        if tid in removed_types or tid in changed_types:
+            eid = entity.get('id')
+            affected_entities.append(eid)
+            if isinstance(eid, str):
+                entity_ids.add(eid)
+    affected_relations = []
+    for rel in graph.get('relations', []):
+        if not isinstance(rel, dict):
+            continue
+        kind = rel.get('kind') or rel.get('relation') or rel.get('type') or rel.get('id')
+        if kind in removed_rels or kind in changed_rels or rel.get('source') in entity_ids or rel.get('target') in entity_ids:
+            affected_relations.append(rel.get('id') or f"{rel.get('source')}->{rel.get('target')}")
+    affected_pages = []
+    changed_tokens = {x for x in [*removed_types, *changed_types, *removed_rels, *changed_rels, *entity_ids] if x}
+    pages = draft.get('pages') if isinstance(draft, dict) else {}
+    if isinstance(pages, dict):
+        for page_id, page in pages.items():
+            text = json.dumps(page, ensure_ascii=False, default=str)
+            if any(str(token) in text for token in changed_tokens):
+                affected_pages.append(page_id)
+    return {'entities': affected_entities, 'relations': affected_relations, 'pages': affected_pages}
+
+
+def resolve_page_evidence(documents, evidence):
+    if evidence is None:
         return None
-    if isinstance(value, date):
-        return value
-    try:
-        return date.fromisoformat(str(value).strip()[:10])
-    except ValueError as exc:
-        raise ValidationFailure(
-            f"字段 {field!r} 必须为 YYYY-MM-DD 格式，实际为 {value!r}",
-            stage="validation",
-            field=field,
-        ) from exc
+    items = [evidence] if isinstance(evidence, dict) else evidence
+    if not isinstance(items, list):
+        return evidence
+    resolved = []
+    for item in items:
+        if not isinstance(item, dict):
+            resolved.append(item)
+            continue
+        entry = dict(item)
+        if entry.get('char_start') is None or entry.get('char_end') is None:
+            source_id = entry.get('source_id') or entry.get('document_id')
+            doc = documents.get(source_id) if isinstance(documents, dict) else None
+            quote = entry.get('quote')
+            if isinstance(doc, dict) and isinstance(quote, str) and quote:
+                text = doc.get('text') or ''
+                start = text.find(quote)
+                if start >= 0:
+                    end = start + len(quote)
+                    entry['source_id'] = source_id
+                    entry['char_start'] = start
+                    entry['char_end'] = end
+                    if doc.get('sha256') and not entry.get('document_sha256'):
+                        entry['document_sha256'] = doc['sha256']
+                    for chunk in doc.get('chunks') or []:
+                        loc = chunk.get('location') or {}
+                        cs = loc.get('char_start')
+                        ce = loc.get('char_end')
+                        if isinstance(cs, int) and isinstance(ce, int) and cs <= start and end <= ce:
+                            entry['chunk_id'] = chunk.get('chunk_id')
+                            break
+        resolved.append(entry)
+    return resolved
 
 
-def _job_payload(job: ImportJob | dict[str, Any], *, extra_metadata: dict[str, Any] | None = None, warnings: list[str] | None = None) -> dict[str, Any]:
-    model = job if isinstance(job, ImportJob) else ImportJob.model_validate(job)
-    if extra_metadata:
-        model = model.model_copy(deep=True)
-        meta = dict(model.metadata or {})
-        meta.update(extra_metadata)
-        model.metadata = meta
-    data = model.model_dump(mode="json")
-    data["can_retry"] = model.status == "failed"
-    if warnings:
-        data["warnings"] = list(warnings)
-    return data
+def create_app(store=None, tokens=None):
+    app = FastAPI(title='ontology-backed-knowledge-wiki')
+    if tokens is None:
+        tokens = json.loads(os.environ['WIKI_TOKENS'])
+    if not isinstance(tokens, dict) or not tokens or not all(
+        isinstance(x, str) and x.strip() for x in [*tokens, *tokens.values()]
+    ):
+        raise ValueError('请配置 WIKI_TOKENS')
+    store = store or Store(os.environ['DATABASE_URL'])
+    app.state.store = store
+    identities = set(tokens.values())
 
-
-def _capture_dirty(settings: Settings) -> set[str]:
-    try:
-        if is_git_repo(settings):
-            return dirty_paths(settings)
-    except BackendError:
-        return set()
-    return set()
-
-
-_WINDOWS_ABS_RE = re.compile(r"^[A-Za-z]:")
-
-
-def _validate_wiki_page_key(value: Any) -> str:
-    """校验客户端提供的 Wiki 页面标识符（绝不接受原始路径）。"""
-    if not isinstance(value, str):
-        raise ValidationFailure(
-            "字段 'page_id' 必须为非空字符串。",
-            stage="validation",
-            field="page_id",
-        )
-    key = value.strip()
-    if not key:
-        raise ValidationFailure(
-            "字段 'page_id' 必须为非空字符串。",
-            stage="validation",
-            field="page_id",
-        )
-    if "\x00" in key:
-        raise ValidationFailure(
-            "字段 'page_id' 不得包含 NUL 字节。",
-            stage="validation",
-            field="page_id",
-        )
-    normalized = key.replace("\\", "/")
-    if normalized.startswith("/") or _WINDOWS_ABS_RE.match(normalized):
-        raise ValidationFailure(
-            "字段 'page_id' 必须为 Wiki 页面标识符，不能是绝对"
-            "文件系统路径。",
-            stage="validation",
-            field="page_id",
-        )
-    parts = [part for part in normalized.split("/") if part not in {"", "."}]
-    if any(part == ".." for part in parts):
-        raise ValidationFailure(
-            "字段 'page_id' 不得包含路径穿越片段（'..'）。",
-            stage="validation",
-            field="page_id",
-        )
-    return key
-
-
-def _redact_structure(value: Any, settings: Settings) -> Any:
-    if isinstance(value, str):
-        return redact_secrets(value, settings)
-    if isinstance(value, dict):
-        return {
-            key: _redact_structure(item, settings) for key, item in value.items()
-        }
-    if isinstance(value, list):
-        return [_redact_structure(item, settings) for item in value]
-    return value
-
-
-def _raise_redacted(exc: BackendError, settings: Settings) -> None:
-    exc.message = redact_secrets(exc.message, settings)
-    if exc.details:
-        exc.details = _redact_structure(exc.details, settings)
-    raise exc
-
-
-def _qa_config_from_settings(settings: Settings, override: QAConfig | None) -> QAConfig:
-    if _QA_IMPORT_ERROR is not None:
-        raise QAConfigurationError(f"无法导入 QA 包：{_QA_IMPORT_ERROR}")
-    if override is not None:
-        return override
-    config = QAConfig.from_env(dict(os.environ))
-    config.llm = ModelConfig(
-        provider=settings.llm_provider,
-        base_url=settings.llm_base_url,
-        api_key=settings.llm_api_key_value,
-        model=settings.llm_model,
-        model_version=None,
-        temperature=settings.llm_temperature,
-        max_tokens=settings.llm_max_tokens,
-        reasoning_effort=settings.llm_reasoning_effort,
-        timeout_seconds=settings.llm_timeout,
-    )
-    if RerankConfig is not None:
-        # Settings 会解析 .env 及 OKW_*/QA_*/RERANK_* 别名；除非显式启用，
-        # 否则重排保持禁用。
-        config.rerank = RerankConfig.from_settings(settings)
-    return config
-
-
-def create_app(
-    settings: Settings | None = None,
-    *,
-    backend: Any | None = None,
-    sync_manager: SyncManager | None = None,
-    source_service: SourceService | None = None,
-    qa_config: QAConfig | None = None,
-    llm_client: Any | None = None,
-    ontology_llm_client: Any | None = None,
-) -> FastAPI:
-    resolved_settings = settings or Settings()
-    app = FastAPI(
-        title="Ontology-Backed Knowledge Wiki 后端",
-        version="0.1.0",
-    )
-    app.state.settings = resolved_settings
-    app.state.backend = backend if backend is not None else LocalBackend(resolved_settings)
-    app.state.sync_manager = sync_manager or SyncManager(resolved_settings)
-    app.state.source_service = source_service or SourceService(resolved_settings)
-    app.state.qa_config = qa_config
-    app.state.llm_client = llm_client
-    app.state.ontology_llm_client = ontology_llm_client
-
-    cors_origins = resolved_settings.cors_origin_list
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=cors_origins or ["*"],
-        allow_credentials=False,
-        allow_methods=["*"],
-        allow_headers=["*"],
-    )
-
-    # --- 错误处理器 -------------------------------------------------------
     @app.exception_handler(BackendError)
-    async def _backend_error_handler(_request: Request, exc: BackendError) -> JSONResponse:
-        return JSONResponse(status_code=exc.http_status, content=exc.to_dict())
+    def backend_error(_request, exc: BackendError):
+        payload = exc.to_dict()
+        payload['detail'] = safe_error_message(exc.message)
+        if payload.get('file'):
+            payload['file'] = safe_error_message(payload['file'])
+        details = payload.get('details')
+        if isinstance(details, dict) and 'issues' in details and 'issues' not in payload:
+            payload['issues'] = details['issues']
+        return JSONResponse(status_code=exc.http_status, content=payload)
 
-    @app.exception_handler(FileTooLargeError)
-    async def _large_error_handler(_request: Request, exc: FileTooLargeError) -> JSONResponse:
-        return JSONResponse(status_code=exc.http_status, content=exc.to_dict())
+    def identify(authorization: str = Header('')):
+        if not authorization.startswith('Bearer ') or authorization[7:] not in tokens:
+            raise HTTPException(401, '请提供访问令牌')
+        return tokens[authorization[7:]]
 
-    @app.exception_handler(QAConfigurationError)
-    async def _qa_config_error_handler(_request: Request, exc: Exception) -> JSONResponse:
-        return JSONResponse(
-            status_code=503,
-            content={
-                "detail": str(exc),
-                "error_code": "CONFIGURATION_ERROR",
-                "stage": "config",
-            },
+    def job_payload(job, role='owner'):
+        return job_view(job, detail=(role != 'reader'))
+
+    @app.get('/health')
+    def health():
+        with store.connect() as db:
+            db.execute('select 1')
+        return {'ok': True}
+
+    @app.get('/api/status')
+    def status(actor=Depends(identify)):
+        with store.connect() as db:
+            rows = db.execute('''select id,name,state,active,role from libraries join members on id=kb
+                where actor=%s order by name,id''', (actor,)).fetchall()
+        state = next(
+            (s for s in ['building', 'failed', 'published'] if any(r['state'] == s for r in rows)),
+            'uninitialized',
         )
+        return {'state': state, 'libraries': rows}
 
-    @app.exception_handler(RequestValidationError)
-    async def _request_validation_handler(_request: Request, exc: RequestValidationError) -> JSONResponse:
-        errors = exc.errors()
-        first = errors[0] if errors else {}
-        loc = ".".join(str(part) for part in (first.get("loc") or []))
-        message = first.get("msg") or "请求校验失败"
-        return JSONResponse(
-            status_code=422,
-            content={
-                "detail": f"{loc}: {message}" if loc else message,
-                "error_code": "VALIDATION_FAILED",
-                "stage": "validation",
-                "field": loc or None,
-                "details": {"errors": [str(e.get("msg")) for e in errors]},
-            },
+    @app.post('/api/kb')
+    def create(body: Library, actor=Depends(identify)):
+        kb = uid()
+        draft = dict(
+            ontology=None, ontology_version=None, documents={}, pages={},
+            graph=dict(entities=[], relations=[], claims=[]), candidate=None,
         )
+        with store.connect() as db:
+            db.execute('insert into libraries(id,name,draft) values(%s,%s,%s)', (kb, body.name, Jsonb(draft)))
+            db.execute("insert into members values(%s,%s,'owner')", (kb, actor))
+        return {'id': kb}
 
-    @app.exception_handler(StarletteHTTPException)
-    async def _http_error_handler(_request: Request, exc: StarletteHTTPException) -> JSONResponse:
-        detail = exc.detail if isinstance(exc.detail, str) else str(exc.detail)
-        return JSONResponse(
-            status_code=exc.status_code,
-            content={
-                "detail": detail,
-                "error_code": f"HTTP_{exc.status_code}",
-                "stage": "http",
-            },
-        )
-
-    # --- 状态 -------------------------------------------------------------
-    def _status_payload() -> dict[str, Any]:
-        manager: SyncManager = app.state.sync_manager
-        st = manager.status()
-        active = st.get("active_index") or {}
-        sync = st.get("sync") or {}
-        return {
-            "service_status": "ok",
-            "active_index": active,
-            "sync": sync,
-            "history": st.get("history") or [],
-            "config_warnings": resolved_settings.config_warnings(),
-        }
-
-    @app.get("/api/status")
-    @app.get("/api/health")
-    @app.get("/health")
-    def get_status() -> dict[str, Any]:
-        return _status_payload()
-
-    @app.get("/api/sync/status")
-    def get_sync_status() -> dict[str, Any]:
-        manager: SyncManager = app.state.sync_manager
-        st = manager.status()
-        return {
-            "sync": st.get("sync") or {},
-            "active_index": st.get("active_index") or {},
-            "history": st.get("history") or [],
-        }
-
-    @app.post("/api/sync/run")
-    def post_sync_run(payload: dict[str, Any] | None = Body(default=None)) -> dict[str, Any]:
-        manager: SyncManager = app.state.sync_manager
-        body = payload or {}
-        if not isinstance(body, dict):
-            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
-        revision = body.get("revision")
-        if revision is not None and not isinstance(revision, str):
-            raise ValidationFailure("字段 'revision' 必须为字符串。", stage="validation", field="revision")
-        if isinstance(revision, str) and not revision.strip():
-            revision = None
-        rebuild = _parse_bool(body.get("rebuild"), default=False, field="rebuild")
-        main_branch = body.get("main_branch")
-        if main_branch is not None and not isinstance(main_branch, str):
-            raise ValidationFailure("字段 'main_branch' 必须为字符串。", stage="validation", field="main_branch")
-        result = manager.sync(revision=revision, rebuild=rebuild, main_branch=main_branch or None)
-        return {
-            "sync": result.sync,
-            "active_index": result.active_index,
-            "history": result.history,
-        }
-
-    @app.post("/api/sync/retry")
-    def post_sync_retry() -> dict[str, Any]:
-        manager: SyncManager = app.state.sync_manager
-        result = manager.retry()
-        return {
-            "sync": result.sync,
-            "active_index": result.active_index,
-            "history": result.history,
-        }
-
-    @app.post("/api/rebuild")
-    def post_rebuild(payload: dict[str, Any] | None = Body(default=None)) -> dict[str, Any]:
-        manager: SyncManager = app.state.sync_manager
-        body = payload or {}
-        revision = body.get("revision") if isinstance(body, dict) else None
-        if revision is not None and not isinstance(revision, str):
-            raise ValidationFailure("字段 'revision' 必须为字符串。", stage="validation", field="revision")
-        result = manager.rebuild(revision=revision or None)
-        return {
-            "sync": result.sync,
-            "active_index": result.active_index,
-            "history": result.history,
-        }
-
-    # --- 场景驱动的候选本体生成 / 审核 / 激活 -----------------------------
-    # 候选本体独立存储在 data/ontologies/candidates/，生成与编辑不会修改
-    # data/ontologies/active.json；只有显式批准且结构校验通过的候选才会生效。
-    def _resolve_ontology_llm() -> Any:
-        if app.state.ontology_llm_client is not None:
-            return app.state.ontology_llm_client
-        return OpenAICompatibleChatClient(resolved_settings)
-
-    @app.get("/api/ontology/active")
-    def get_active_ontology() -> dict[str, Any]:
-        store = OntologyStore(resolved_settings)
-        return active_ontology_payload(store)
-
-    @app.get("/api/ontology/candidates")
-    def get_ontology_candidates() -> dict[str, Any]:
-        store = OntologyStore(resolved_settings)
-        return list_candidates_payload(store)
-
-    @app.post("/api/ontology/active/draft")
-    def post_active_ontology_draft() -> dict[str, Any]:
-        try:
-            return create_update_candidate(resolved_settings)
-        except BackendError as exc:
-            _raise_redacted(exc, resolved_settings)
-
-    @app.post("/api/ontology/candidates/{ontology_id}/revise")
-    def post_ontology_candidate_revision(ontology_id: str) -> dict[str, Any]:
-        try:
-            return create_update_candidate(resolved_settings, ontology_id)
-        except BackendError as exc:
-            _raise_redacted(exc, resolved_settings)
-
-    @app.post("/api/ontology/generate")
-    def post_ontology_generate(payload: Any = Body(...)) -> dict[str, Any]:
-        if not isinstance(payload, dict):
-            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
-        scenario = payload.get("scenario")
-        if not isinstance(scenario, str) or not scenario.strip():
-            raise ValidationFailure(
-                "字段 'scenario' 必须为非空字符串。", stage="validation", field="scenario"
-            )
-        name = payload.get("name")
-        if name is not None and not isinstance(name, str):
-            raise ValidationFailure(
-                "字段 'name' 如果提供，必须为字符串。", stage="validation", field="name"
-            )
-        source_ids = payload.get("source_ids")
-        if source_ids is None:
-            source_ids = [
-                source.get("source_id")
-                for source in app.state.source_service.list_sources()
-                if isinstance(source, dict) and isinstance(source.get("source_id"), str)
-            ]
-        if not isinstance(source_ids, list) or not all(isinstance(value, str) for value in source_ids):
-            raise ValidationFailure(
-                "字段 'source_ids' 必须为字符串数组。",
-                stage="validation",
-                field="source_ids",
-            )
-        try:
-            return generate_candidate(
-                resolved_settings,
-                scenario=scenario,
-                source_ids=source_ids,
-                name=name,
-                llm_client=_resolve_ontology_llm(),
-            )
-        except BackendError as exc:
-            _raise_redacted(exc, resolved_settings)
-
-    @app.get("/api/ontology/candidates/{ontology_id}")
-    def get_ontology_candidate(ontology_id: str) -> dict[str, Any]:
-        store = OntologyStore(resolved_settings)
-        return get_candidate_payload(store, ontology_id)
-
-    @app.put("/api/ontology/candidates/{ontology_id}")
-    def put_ontology_candidate(
-        ontology_id: str, payload: Any = Body(...)
-    ) -> dict[str, Any]:
-        if not isinstance(payload, dict):
-            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
-        try:
-            return update_candidate(resolved_settings, ontology_id, payload)
-        except BackendError as exc:
-            _raise_redacted(exc, resolved_settings)
-
-    @app.post("/api/ontology/candidates/{ontology_id}/approve")
-    def post_ontology_approve(
-        ontology_id: str, payload: dict[str, Any] | None = Body(default=None)
-    ) -> dict[str, Any]:
-        body = payload or {}
-        if not isinstance(body, dict):
-            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
-        approved_by = body.get("approved_by")
-        if approved_by is not None and not isinstance(approved_by, str):
-            raise ValidationFailure(
-                "字段 'approved_by' 如果提供，必须为字符串。",
-                stage="validation",
-                field="approved_by",
-            )
-        apply = body.get("apply", True)
-        if not isinstance(apply, bool):
-            raise ValidationFailure(
-                "字段 'apply' 必须为布尔值。", stage="validation", field="apply"
-            )
-        try:
-            return approve_candidate(
-                resolved_settings,
-                ontology_id,
-                approved_by=approved_by.strip()
-                if isinstance(approved_by, str) and approved_by.strip()
-                else None,
-                apply=apply,
-            )
-        except BackendError as exc:
-            _raise_redacted(exc, resolved_settings)
-
-    # --- 查询 -------------------------------------------------------------
-    @contextmanager
-    def _query_backend(app_obj: FastAPI) -> Iterator[Any]:
-        backend_obj = app_obj.state.backend
-        if isinstance(backend_obj, LocalBackend):
-            with backend_obj.pin() as pinned:
-                yield pinned
-        elif hasattr(backend_obj, "pin") and callable(getattr(backend_obj, "pin")):
-            with backend_obj.pin() as pinned:  # type: ignore[attr-defined]
-                yield pinned
-        else:
-            with nullcontext(backend_obj):
-                yield backend_obj
-
-    def _resolve_llm() -> Any:
-        if app.state.llm_client is not None:
-            return app.state.llm_client
-        config = _qa_config_from_settings(resolved_settings, app.state.qa_config)
-        if build_generation_client is None:
-            raise QAConfigurationError("QA 生成客户端不可用。")
-        return build_generation_client(config.llm)
-
-    def _answer_query(payload: Any, *, request: Request | None = None) -> dict[str, Any]:
-        # 有意将请求体解析为普通 dict：仅读取可选的顶层 `user_role` 字段用于
-        # 展示侧重；嵌套的 options、其他请求体键、查询字符串与请求头均被忽略。
-        if not isinstance(payload, dict):
-            raise ValidationFailure("请求体必须是一个 JSON 对象。", stage="validation")
-        question_raw = payload.get("question")
-        if not isinstance(question_raw, str) or not question_raw.strip():
-            raise ValidationFailure("字段 'question' 必须为非空字符串。", stage="validation", field="question")
-        question = question_raw.strip()
-
-        raw_mode = payload.get("mode")
-        if raw_mode is None or str(raw_mode).strip() == "":
-            raw_approach = payload.get("approach")
-            if raw_approach:
-                approach_l = str(raw_approach).strip().lower()
-                raw_mode = (
-                    "vector_baseline"
-                    if approach_l in {"vector_rag", "vector", "vector_baseline", "rag_baseline"}
-                    else "wiki"
-                )
+    @app.put('/api/kb/{kb}/members')
+    def membership(kb: str, body: Member, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, ['owner'])
+            if body.actor == actor or body.actor not in identities:
+                raise HTTPException(422, '请选择其他有效用户')
+            if body.role == 'remove':
+                db.execute('delete from members where kb=%s and actor=%s', (kb, body.actor))
             else:
-                raw_mode = "wiki"
-        mode_l = str(raw_mode).strip().lower()
-        if mode_l in {"wiki", "wiki_ssot", "ssot", "hybrid"}:
-            mode = "wiki"
-        elif mode_l in {"vector_baseline", "vector_rag", "vector", "baseline", "rag_baseline"}:
-            mode = "vector_baseline"
-        elif mode_l == "compare":
-            mode = "compare"
-        else:
-            raise ValidationFailure(
-                f"不支持的模式 {raw_mode!r}；应为 'wiki'、'vector_baseline' 或 'compare'。",
-                stage="validation",
-                field="mode",
-            )
-
-        options_raw = payload.get("options") if isinstance(payload.get("options"), dict) else {}
-        date_value = payload.get("as_of_date")
-        if date_value is None:
-            date_value = options_raw.get("query_date")
-        query_date = _parse_date(date_value, field="as_of_date")
-
-        is_case_raw = payload.get("is_fictional_case")
-        if is_case_raw is None:
-            is_case_raw = options_raw.get("is_fictional_case")
-        is_case = (
-            None
-            if is_case_raw is None
-            else _parse_bool(is_case_raw, default=False, field="is_fictional_case")
-        )
-
-        include_comparison = _parse_bool(
-            payload.get("include_comparison"), default=False, field="include_comparison"
-        )
-
-        config = _qa_config_from_settings(resolved_settings, app.state.qa_config)
-        if _QA_IMPORT_ERROR is not None:
-            raise QAConfigurationError(f"无法导入 QA 包：{_QA_IMPORT_ERROR}")
-
-        top_k_raw = options_raw.get("top_k", payload.get("top_k"))
-        top_k = config.retrieval.top_k
-        if top_k_raw is not None:
-            try:
-                top_k = max(1, int(top_k_raw))
-            except (TypeError, ValueError) as exc:
-                raise ValidationFailure(
-                    f"字段 'top_k' 必须为整数，实际为 {top_k_raw!r}",
-                    stage="validation",
-                    field="top_k",
-                ) from exc
-        graph_hops_raw = options_raw.get("graph_hops")
-        graph_hops = config.retrieval.graph_hops
-        if graph_hops_raw is not None:
-            try:
-                graph_hops = max(0, int(graph_hops_raw))
-            except (TypeError, ValueError) as exc:
-                raise ValidationFailure(
-                    f"字段 'graph_hops' 必须为整数，实际为 {graph_hops_raw!r}",
-                    stage="validation",
-                    field="graph_hops",
-                ) from exc
-
-        query_request = QueryRequest(
-            question=question,
-            options=QueryOptions(
-                query_date=query_date,
-                is_fictional_case=is_case,
-                top_k=top_k,
-                graph_hops=graph_hops,
-            ),
-        )
-
-        # 展示岗位优先级：已认证 request.user 的 profile 岗位，
-        # 其次是可选的顶层请求体 `user_role`，最后是本地开发的
-        # OKW_USER_ROLE 回退值。无效/未知值会被安全忽略。
-        # 它按调用传递，绝不存储到应用或引擎上。
-        user_role = None
-        if resolve_request_user_role is not None:
-            requested_role = payload.get("user_role")
-            fallback_role = resolved_settings.user_role
-            if normalize_user_role is not None:
-                fallback_role = normalize_user_role(fallback_role)
-            user_role = resolve_request_user_role(
-                request,
-                requested_role=requested_role,
-                fallback_role=fallback_role,
-            )
-
-        with _query_backend(app) as qa_backend:
-            llm = _resolve_llm()
-
-            def _run_engine(engine: Any) -> Any:
-                if user_role is None:
-                    return engine.answer(query_request)
-                return engine.answer(query_request, user_role=user_role)
-
-            if mode == "wiki":
-                wiki_answer = _run_engine(WikiQAEngine(qa_backend, llm, config))
-                baseline_comparison = None
-                if include_comparison:
-                    baseline_answer = _run_engine(
-                        VectorRAGEngine(qa_backend, llm, config)
-                    )
-                    baseline_comparison = answer_to_api_payload(
-                        baseline_answer, mode="vector_baseline"
-                    )
-                result = answer_to_api_payload(
-                    wiki_answer,
-                    mode="wiki",
-                    baseline_comparison=baseline_comparison,
+                db.execute(
+                    'insert into members values(%s,%s,%s) on conflict(kb,actor) do update set role=excluded.role',
+                    (kb, body.actor, body.role),
                 )
-                result["index_metadata"] = {
-                    **(result.get("index_metadata") or {}),
-                    "approach": "wiki_ssot",
-                }
-                return result
-            if mode == "vector_baseline":
-                answer = _run_engine(VectorRAGEngine(qa_backend, llm, config))
-                result = answer_to_api_payload(answer, mode="vector_baseline")
-                result["index_metadata"] = {
-                    **(result.get("index_metadata") or {}),
-                    "approach": "vector_rag",
-                }
-                return result
-            # compare：两个引擎读取同一个已固定的快照。
-            wiki_answer = _run_engine(WikiQAEngine(qa_backend, llm, config))
-            baseline_answer = _run_engine(VectorRAGEngine(qa_backend, llm, config))
-            baseline_payload = answer_to_api_payload(baseline_answer, mode="vector_baseline")
-            result = answer_to_api_payload(
-                wiki_answer,
-                mode="compare",
-                baseline_comparison=baseline_payload,
+        return body
+
+    @app.get('/api/kb/{kb}')
+    def detail(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            row = library(db, kb, actor)
+            if row['role'] == 'reader':
+                row['published'] = row.pop('draft')
+            else:
+                row['jobs'] = [
+                    job_payload(job, 'reader') for job in db.execute(
+                        'select * from jobs where kb=%s order by created desc,id', (kb,),
+                    ).fetchall()
+                ]
+                row['revisions'] = db.execute(
+                    'select revision,actor,action,created from revisions where kb=%s order by revision desc',
+                    (kb,),
+                ).fetchall()
+                row['ontology_versions'] = db.execute(
+                    'select version,revision,actor,created from ontology_versions where kb=%s order by created desc',
+                    (kb,),
+                ).fetchall()
+            row['versions'] = db.execute(
+                'select version,digest,created from releases where kb=%s order by created desc',
+                (kb,),
+            ).fetchall()
+            return row
+
+    @app.post('/api/kb/{kb}/query')
+    def ask(kb: str, body: Query, actor=Depends(identify)):
+        with store.connect() as db:
+            version = library(db, kb, actor)['active']
+            if not version:
+                return {'version': None, 'answer': '请先导入资料，审核并发布知识版本。', 'evidence': [], 'status': 'uninitialized'}
+            frozen = release(db, kb, version)
+            try:
+                from qa.search import answer
+            except ImportError:
+                return {'version': version, 'answer': '已绑定发布版本，暂无检索适配器。', 'evidence': [], 'status': 'ok'}
+            return answer(db, kb, frozen, body.question, body.limit, actor=actor, store=store)
+
+    @app.get('/api/kb/{kb}/releases/{version}/documents/{source_id}')
+    def source_at_version(kb: str, version: str, source_id: str, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor)
+            manifest = release(db, kb, version)['manifest']
+            doc = manifest['documents'].get(source_id)
+            if not doc:
+                raise NotFoundError('该版本没有此资料', stage='retrieval')
+            return {'version': version, 'source_id': source_id, 'sha256': doc['sha256'],
+                    'title': doc['title'], 'text': doc['text']}
+
+    @app.get('/api/kb/{kb}/graph')
+    def published_graph(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            version = library(db, kb, actor)['active']
+            graph = release(db, kb, version)['manifest']['graph'] if version else {}
+            return {'version': version, **{key: graph.get(key, []) for key in ('entities', 'relations', 'claims')}}
+
+    @app.post('/api/kb/{kb}/ontology/validate')
+    def validate(kb: str, schema: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            row = library(db, kb, actor, STAFF)
+            draft = row['draft']
+        issues = knowledge.validate_schema(schema)
+        if issues:
+            raise HTTPException(422, detail={'valid': False, 'issues': issues})
+        return {'valid': True, 'issues': [], 'affected': schema_affected(draft.get('ontology'), schema, draft)}
+
+    @app.put('/api/kb/{kb}/ontology')
+    def edit_ontology(kb: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, EDIT)
+            revision = require_revision(body)
+            schema = body.get('ontology')
+            if not isinstance(schema, dict):
+                raise HTTPException(422, '本体必须为对象')
+            issues = knowledge.validate_schema(schema)
+            if issues:
+                raise HTTPException(422, detail={'issues': issues})
+            row = library(db, kb, actor, EDIT, revision)
+            old_schema = (row['draft'] or {}).get('ontology')
+            affected = schema_affected(old_schema, schema, row['draft'] or {})
+            row['draft']['ontology_version'] = None
+            row['draft']['ontology'] = schema
+            result = save(db, row, actor, 'ontology_draft')
+        return {**result, 'ontology': schema, 'affected': affected}
+
+    @app.post('/api/kb/{kb}/ontology/approve')
+    def approve_ontology(kb: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, REVIEW)
+            revision = require_revision(body)
+            row = library(db, kb, actor, REVIEW, revision)
+            schema = (row['draft'] or {}).get('ontology')
+            if not schema:
+                raise HTTPException(422, '请先保存本体草稿')
+            issues = knowledge.validate_schema(schema)
+            if issues:
+                raise HTTPException(422, detail={'issues': issues})
+            version = uid()
+            db.execute(
+                'insert into ontology_versions(kb,version,schema,revision,actor) values(%s,%s,%s,%s,%s)',
+                (kb, version, Jsonb(schema), row['revision'], actor),
             )
-            result["baseline"] = baseline_payload
-            result["wiki"] = {
-                k: v for k, v in result.items() if k not in {"baseline_comparison", "baseline", "wiki"}
-            }
-            result["index_metadata"] = {
-                **(result.get("index_metadata") or {}),
-                "approach": "wiki_ssot",
-            }
+            row['draft']['ontology_version'] = version
+            result = save(db, row, actor, 'ontology_approved')
+        return {**result, 'ontology_version': version}
+
+    @app.get('/api/kb/{kb}/ontology/versions')
+    def ontology_versions(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            row = library(db, kb, actor)
+            if row['role'] == 'reader':
+                raise HTTPException(403, '需要对应的成员权限')
+            return db.execute(
+                'select version,revision,actor,created,schema from ontology_versions where kb=%s order by created desc',
+                (kb,),
+            ).fetchall()
+
+    @app.post('/api/kb/{kb}/ontology/candidates/generate')
+    def generate_ontology_candidate(kb: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, EDIT)
+        if not models.model_name('CHAT'):
+            raise HTTPException(503, detail={
+                'error_code': 'MODEL_NOT_CONFIGURED',
+                'detail': '请先配置 CHAT_MODEL、CHAT_BASE_URL 和模型访问凭据，再生成本体候选。',
+            })
+        source_ids = body.get('source_ids')
+        if not isinstance(source_ids, list) or not source_ids or any(not isinstance(x, str) for x in source_ids):
+            raise HTTPException(422, '请指定至少一份资料')
+        with store.connect() as db:
+            row = library(db, kb, actor, EDIT)
+            documents = (row['draft'] or {}).get('documents') or {}
+            selected = []
+            for source_id in dict.fromkeys(source_ids):
+                document = documents.get(source_id)
+                if not isinstance(document, dict):
+                    raise NotFoundError(f'资料不存在: {source_id}', stage='ontology_generation')
+                selected.append({
+                    'id': source_id,
+                    'title': document.get('title') or source_id,
+                    'text': (document.get('text') or '')[:12000],
+                })
+        messages = [
+            {
+                'role': 'system',
+                'content': (
+                    '根据输入资料设计通用、可复用的知识本体 JSON。只返回 JSON 对象，字段为 name、types、relations。'
+                    '每个 type 包含稳定 id、name 和 properties 列表。属性 kind 只可为 string、number、boolean、date、datetime、enum、text、array、object。'
+                    '关系使用 id、name、source、target、cardinality，可选 inverse。只描述材料中能支持的概念，不要输出实体实例或推断事实。'
+                ),
+            },
+            {'role': 'user', 'content': json.dumps({'documents': selected}, ensure_ascii=False)},
+        ]
+        raw = models.chat(messages)
+        try:
+            text = (raw or '').strip()
+            if text.startswith("```"):
+                text = text.removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+            proposed = json.loads(text)
+        except (json.JSONDecodeError, TypeError) as exc:
+            raise HTTPException(502, '模型未返回有效 JSON 本体') from exc
+        issues = knowledge.validate_schema(proposed)
+        if issues:
+            raise HTTPException(422, detail={'error_code': 'INVALID_ONTOLOGY_CANDIDATE', 'issues': issues})
+        candidate_id = uid()
+        with store.connect() as db:
+            library(db, kb, actor, EDIT)
+            db.execute(
+                'insert into ontology_candidates(kb,id,schema,source_ids,actor) values(%s,%s,%s,%s,%s)',
+                (kb, candidate_id, Jsonb(proposed), Jsonb(list(dict.fromkeys(source_ids))), actor),
+            )
+        return {'id': candidate_id, 'schema': proposed, 'source_ids': list(dict.fromkeys(source_ids)), 'status': 'pending'}
+
+    @app.get('/api/kb/{kb}/ontology/candidates')
+    def list_ontology_candidates(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, STAFF)
+            return db.execute(
+                'select id,schema,source_ids,status,actor,created,decided_by,decided_at from ontology_candidates where kb=%s order by created desc',
+                (kb,),
+            ).fetchall()
+
+    @app.post('/api/kb/{kb}/ontology/candidates/{candidate_id}/apply')
+    def apply_ontology_candidate(kb: str, candidate_id: str, body: dict, actor=Depends(identify)):
+        revision = require_revision(body)
+        with store.connect() as db:
+            row = library(db, kb, actor, REVIEW, revision)
+            candidate = db.execute(
+                'select * from ontology_candidates where kb=%s and id=%s for update', (kb, candidate_id),
+            ).fetchone()
+            if not candidate:
+                raise NotFoundError(f'本体候选不存在: {candidate_id}', stage='ontology')
+            if candidate['status'] != 'pending':
+                raise HTTPException(409, '本体候选已处理')
+            proposed = candidate['schema']
+            issues = knowledge.validate_schema(proposed)
+            if issues:
+                raise HTTPException(422, detail={'issues': issues})
+            old_schema = (row['draft'] or {}).get('ontology')
+            affected = schema_affected(old_schema, proposed, row['draft'] or {})
+            row['draft']['ontology_version'] = None
+            row['draft']['ontology'] = proposed
+            result = save(db, row, actor, 'ontology_candidate_applied')
+            db.execute(
+                "update ontology_candidates set status='accepted',decided_by=%s,decided_at=now() where kb=%s and id=%s",
+                (actor, kb, candidate_id),
+            )
+        return {**result, 'ontology': proposed, 'affected': affected}
+
+    @app.post('/api/kb/{kb}/ontology/candidates/{candidate_id}/reject')
+    def reject_ontology_candidate(kb: str, candidate_id: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, REVIEW)
+            result = db.execute(
+                "update ontology_candidates set status='rejected',decided_by=%s,decided_at=now() where kb=%s and id=%s and status='pending' returning id,status",
+                (actor, kb, candidate_id),
+            ).fetchone()
+            if not result:
+                raise NotFoundError(f'待审核本体候选不存在: {candidate_id}', stage='ontology')
             return result
 
-    @app.post("/api/query")
-    @app.post("/api/ask")
-    def post_query(request: Request, payload: Any = Body(...)) -> dict[str, Any]:
-        return _answer_query(payload, request=request)
-
-    # --- Wiki 页面 --------------------------------------------------------
-    # 两个路由都经过 ``_query_backend``，以复用注入的后端（或对 ``LocalBackend``
-    # 使用已固定的快照）：不会为每个请求创建后端实例，列表/详情元数据始终
-    # 与返回的页面记录来自同一个活动快照。
-    @app.get("/api/wiki/pages")
-    def get_wiki_pages(
-        query: str = Query(default=""),
-        page_type: str = Query(default=""),
-        limit: int = Query(
-            default=WIKI_PAGE_LIST_DEFAULT_LIMIT, ge=1, le=WIKI_PAGE_LIST_MAX_LIMIT
-        ),
-        offset: int = Query(default=0, ge=0),
-    ) -> dict[str, Any]:
-        normalized_type = normalize_wiki_page_type_filter(page_type)
-        text_query = query.strip() if isinstance(query, str) else ""
-        with _query_backend(app) as wiki_backend:
-            lister = getattr(wiki_backend, "list_wiki_pages", None)
-            if not callable(lister):
-                raise BackendError(
-                    "活动后端不支持列出 Wiki 页面。",
-                    stage="wiki",
-                )
-            return lister(
-                query=text_query,
-                page_type=normalized_type,
-                limit=limit,
-                offset=offset,
-            )
-
-    @app.get("/api/wiki/page")
-    def get_wiki_page(page_id: str = Query(default="")) -> dict[str, Any]:
-        key = page_id.strip() if isinstance(page_id, str) else ""
-        if not key:
-            raise ValidationFailure(
-                "字段 'page_id' 必须为非空字符串。",
-                stage="validation",
-                field="page_id",
-            )
-        detail: Any = None
-        with _query_backend(app) as wiki_backend:
-            detail_getter = getattr(wiki_backend, "get_wiki_page_detail", None)
-            if callable(detail_getter):
-                detail = detail_getter(key)
-            else:
-                page_getter = getattr(wiki_backend, "get_wiki_page", None)
-                if not callable(page_getter):
-                    raise BackendError(
-                        "活动后端不支持读取 Wiki 页面。",
-                        stage="wiki",
-                    )
-                raw = page_getter(key)
-                if raw is not None:
-                    if hasattr(raw, "model_dump"):
-                        try:
-                            raw = raw.model_dump(mode="json")
-                        except Exception:
-                            raw = raw.model_dump()
-                    if isinstance(raw, dict):
-                        meta_getter = getattr(wiki_backend, "index_metadata", None)
-                        meta = meta_getter() if callable(meta_getter) else {}
-                        detail = wiki_page_detail_from_record(
-                            raw,
-                            meta if isinstance(meta, dict) else {},
-                            fallback_page_id=key,
-                        )
-        if not isinstance(detail, dict):
-            raise NotFoundError(
-                f"在活动索引中未找到 Wiki 页面 {key!r}。",
-                stage="wiki",
-                field="page_id",
-            )
-        return detail
-
-    def _active_wiki_page_detail(key: str) -> dict[str, Any]:
-        detail: Any = None
-        with _query_backend(app) as wiki_backend:
-            detail_getter = getattr(wiki_backend, "get_wiki_page_detail", None)
-            if callable(detail_getter):
-                detail = detail_getter(key)
-            else:
-                page_getter = getattr(wiki_backend, "get_wiki_page", None)
-                if not callable(page_getter):
-                    raise BackendError(
-                        "活动后端不支持读取 Wiki 页面。",
-                        stage="wiki",
-                    )
-                raw = page_getter(key)
-                if raw is not None:
-                    if hasattr(raw, "model_dump"):
-                        try:
-                            raw = raw.model_dump(mode="json")
-                        except Exception:
-                            raw = raw.model_dump()
-                    if isinstance(raw, dict):
-                        meta_getter = getattr(wiki_backend, "index_metadata", None)
-                        meta = meta_getter() if callable(meta_getter) else {}
-                        detail = wiki_page_detail_from_record(
-                            raw,
-                            meta if isinstance(meta, dict) else {},
-                            fallback_page_id=key,
-                        )
-        if not isinstance(detail, dict):
-            raise NotFoundError(
-                f"在活动索引中未找到 Wiki 页面 {key!r}。",
-                stage="wiki",
-                field="page_id",
-            )
-        return detail
-
-    def _redacted_page_result(result: dict[str, Any]) -> dict[str, Any]:
-        return _redact_structure(result, resolved_settings)
-
-    @app.put("/api/wiki/page")
-    def put_wiki_page(payload: Any = Body(...)) -> dict[str, Any]:
-        if not isinstance(payload, dict):
-            raise ValidationFailure(
-                "请求体必须是一个 JSON 对象。", stage="validation"
-            )
-        key = _validate_wiki_page_key(payload.get("page_id"))
-        if "body" not in payload:
-            raise ValidationFailure(
-                "字段 'body' 为必填项。", stage="validation", field="body"
-            )
-        body = payload.get("body")
-        commit_message = payload.get("commit_message")
-        if commit_message is not None and not isinstance(commit_message, str):
-            raise ValidationFailure(
-                "字段 'commit_message' 必须为字符串。",
-                stage="validation",
-                field="commit_message",
-            )
-        sync_requested = _parse_bool(
-            payload.get("sync"), default=False, field="sync"
-        )
-        if "publish" in payload and payload.get("publish") is not None:
-            publish_requested = _parse_bool(
-                payload.get("publish"), default=False, field="publish"
-            )
-            if (
-                "sync" in payload
-                and payload.get("sync") is not None
-                and publish_requested != sync_requested
-            ):
-                raise ValidationFailure(
-                    "同时提供 'sync' 与 'publish' 字段时，二者必须一致。",
-                    stage="validation",
-                    field="publish",
-                )
-            sync_requested = publish_requested
-        frontmatter_input = (
-            payload.get("frontmatter") if "frontmatter" in payload else None
-        )
-        expected_sha256 = payload.get("expected_sha256")
-        if expected_sha256 is not None and not isinstance(expected_sha256, str):
-            raise ValidationFailure(
-                "字段 'expected_sha256' 必须为字符串。",
-                stage="validation",
-                field="expected_sha256",
-            )
-        detail = _active_wiki_page_detail(key)
-        canonical_id = str(detail.get("page_id") or "").strip()
-        rel_path = str(detail.get("path") or "").strip()
-        if not canonical_id or not rel_path:
-            raise BackendError(
-                "活动索引的页面记录缺少页面 id 或路径。",
-                stage="wiki",
-            )
-        try:
-            result = edit_wiki_page(
-                resolved_settings,
-                app.state.sync_manager,
-                page_id=key,
-                canonical_page_id=canonical_id,
-                rel_path=rel_path,
-                body=body,
-                commit_message=commit_message,
-                sync_requested=sync_requested,
-                frontmatter_input=frontmatter_input,
-                expected_sha256=expected_sha256,
-            )
-        except BackendError as exc:
-            _raise_redacted(exc, resolved_settings)
-        return _redacted_page_result(result)
-
-    def _publish_wiki_page_from_payload(
-        key: str, payload: dict[str, Any]
-    ) -> dict[str, Any]:
-        commit_message = payload.get("commit_message")
-        if commit_message is not None and not isinstance(commit_message, str):
-            raise ValidationFailure(
-                "字段 'commit_message' 必须为字符串。",
-                stage="validation",
-                field="commit_message",
-            )
-        detail = _active_wiki_page_detail(key)
-        canonical_id = str(detail.get("page_id") or "").strip()
-        rel_path = str(detail.get("path") or "").strip()
-        if not canonical_id or not rel_path:
-            raise BackendError(
-                "活动索引的页面记录缺少页面 id 或路径。",
-                stage="wiki",
-            )
-        try:
-            result = publish_saved_wiki_page(
-                resolved_settings,
-                app.state.sync_manager,
-                page_id=key,
-                canonical_page_id=canonical_id,
-                rel_path=rel_path,
-                commit_message=commit_message,
-            )
-        except BackendError as exc:
-            _raise_redacted(exc, resolved_settings)
-        return _redacted_page_result(result)
-
-    @app.post("/api/wiki/page/sync")
-    def post_wiki_page_sync(
-        payload: dict[str, Any] | None = Body(default=None),
-    ) -> dict[str, Any]:
-        body = payload or {}
-        if not isinstance(body, dict):
-            raise ValidationFailure(
-                "请求体必须是一个 JSON 对象。", stage="validation"
-            )
-        key = _validate_wiki_page_key(body.get("page_id"))
-        return _publish_wiki_page_from_payload(key, body)
-
-    @app.post("/api/wiki/page/{page_id:path}/sync")
-    def post_wiki_page_sync_path(
-        page_id: str, payload: dict[str, Any] | None = Body(default=None)
-    ) -> dict[str, Any]:
-        body = payload or {}
-        if not isinstance(body, dict):
-            raise ValidationFailure(
-                "请求体必须是一个 JSON 对象。", stage="validation"
-            )
-        key = _validate_wiki_page_key(page_id)
-        return _publish_wiki_page_from_payload(key, body)
-
-    # --- 导入 -------------------------------------------------------------
-    @app.post("/api/import/upload")
-    async def post_import_upload(
+    @app.post('/api/kb/{kb}/documents')
+    async def upload_document(
+        kb: str,
         file: UploadFile = File(...),
-        title: str | None = Form(default=None),
-        issuing_authority: str | None = Form(default=None),
-        official_url: str | None = Form(default=None),
-        publication_date: str | None = Form(default=None),
-        validity_status: str | None = Form(default=None),
-        jurisdiction: str | None = Form(default=None),
-        auto_compile: str | None = Form(default="true"),
-        effective_from: str | None = Form(default=None),
-        effective_to: str | None = Form(default=None),
-        document_type: str | None = Form(default=None),
-    ) -> dict[str, Any]:
-        filename = Path(file.filename or "").name
-        if not filename:
-            raise ValidationFailure("上传的文件必须有文件名。", stage="validation", file=filename or None, field="file")
-        suffix = Path(filename).suffix.lower()
-        if suffix not in ALLOWED_UPLOAD_EXTENSIONS:
-            raise ValidationFailure(
-                f"不支持的文件扩展名 {suffix or '<none>'}；支持："
-                + ", ".join(sorted(ALLOWED_UPLOAD_EXTENSIONS)),
-                stage="validation",
-                file=filename,
-                field="file",
-            )
-        try:
-            data = await file.read()
-        except Exception as exc:
-            raise ImportFailure(f"无法读取上传的文件：{exc}", stage="upload", file=filename, field="file") from exc
-        finally:
+        title: str | None = Form(None),
+        metadata: str | None = Form(None),
+        actor=Depends(identify),
+    ):
+        data = await file.read()
+        filename = file.filename or 'upload.txt'
+        meta = None
+        if metadata is not None and metadata.strip():
             try:
-                await file.close()
-            except Exception:
-                pass
-        if not data:
-            raise ValidationFailure("上传的文件为空。", stage="validation", file=filename, field="file")
-        if len(data) > resolved_settings.max_upload_bytes:
-            raise FileTooLargeError(
-                f"上传的文件大小为 {len(data)} 字节，超过 {resolved_settings.max_upload_bytes} 字节的限制。",
-                stage="validation",
-                file=filename,
-                field="file",
-                details={"max_upload_bytes": resolved_settings.max_upload_bytes},
-            )
-        compile_flag = _parse_bool(auto_compile, default=True, field="auto_compile")
-        metadata: dict[str, Any] = {}
-        for key, value in {
-            "title": title,
-            "issuing_authority": issuing_authority,
-            "official_url": official_url,
-            "publication_date": publication_date,
-            "validity_status": validity_status,
-            "jurisdiction": jurisdiction,
-            "effective_from": effective_from,
-            "effective_to": effective_to,
-            "document_type": document_type,
-        }.items():
-            if value is not None and str(value).strip() != "":
-                metadata[key] = value.strip() if isinstance(value, str) else value
-
-        dirty_before = _capture_dirty(resolved_settings)
-        service: SourceService = app.state.source_service
-        job = service.import_upload(filename, data, metadata or None)
-        processed, outcome = process_import_job(
-            resolved_settings,
-            job,
-            auto_compile=compile_flag,
-            preexisting_dirty=dirty_before,
-            sync_manager=app.state.sync_manager,
-        )
-        extra_meta: dict[str, Any] = {}
-        if outcome.sync and isinstance(outcome.sync.get("active_index"), dict):
-            extra_meta["index_version"] = outcome.sync["active_index"].get("index_version")
-            extra_meta["wiki_revision"] = outcome.sync["active_index"].get("wiki_revision")
-        if outcome.commit and outcome.commit.get("revision"):
-            extra_meta.setdefault("commit_revision", outcome.commit.get("revision"))
-        return _job_payload(processed, extra_metadata=extra_meta or None, warnings=outcome.warnings or None)
-
-    @app.get("/api/imports")
-    def get_imports(limit: int = Query(default=50, ge=1, le=500)) -> dict[str, Any]:
-        service: SourceService = app.state.source_service
-        jobs = service.list_jobs(limit=limit)
-        return {"items": [_job_payload(job) for job in jobs]}
-
-    @app.get("/api/imports/sources")
-    def get_imported_sources() -> dict[str, Any]:
-        service: SourceService = app.state.source_service
+                meta = json.loads(metadata)
+            except json.JSONDecodeError:
+                raise HTTPException(422, '资料元数据必须为 JSON 对象')
+            if not isinstance(meta, dict):
+                raise HTTPException(422, '资料元数据必须为对象')
+        with store.connect() as db:
+            row = library(db, kb, actor, EDIT, lock=True)
+            document = ingest.stage_document(store, kb, actor, filename, data, file.content_type, title, meta)
+            existing = (row['draft'] or {}).get('documents', {}).get(document['source_id'])
+            job = None
+            if not existing:
+                job = enqueue(db, row, actor, 'parse', {
+                    **document, 'object_key': document['object_key'],
+                })
         return {
-            "items": [
-                {
-                    "source_id": source.get("source_id"),
-                    "title": source.get("title"),
-                    "imported_at": source.get("imported_at"),
-                    "parse_status": source.get("parse_status"),
-                    "chunk_count": source.get("chunk_count", 0),
-                }
-                for source in service.list_sources()
-                if isinstance(source, dict)
-            ]
+            'revision': row['revision'],
+            'document': existing or {
+                'id': document['id'], 'source_id': document['source_id'], 'kb': kb,
+                'title': document['title'], 'filename': document['filename'],
+                'format': document['format'], 'content_type': document['content_type'],
+                'sha256': document['sha256'], 'object_key': document['object_key'],
+                'size': document['size'], 'metadata': document['metadata'],
+                'uploaded_by': actor, 'parse_status': 'queued', 'ocr_status': 'pending',
+                'chunks': [], 'sections': [],
+            },
+            'existing': bool(existing), 'extraction_status': 'queued' if job and (row['draft'] or {}).get('ontology') else 'skipped',
+            'job': job_payload(job) if job else None,
         }
 
-    @app.post("/api/imports/{job_id}/retry")
-    def post_import_retry(job_id: str) -> dict[str, Any]:
-        service: SourceService = app.state.source_service
-        store = SourceStore(resolved_settings)
-        raw = store.get_job(job_id)
-        if raw is None:
-            raise NotFoundError(f"未找到导入任务 {job_id!r}。", stage="retry", field="job_id")
-        existing = ImportJob.model_validate(raw)
-        if existing.status != "failed":
-            return _job_payload(existing)
+    @app.get('/api/kb/{kb}/documents')
+    def list_documents(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            return ingest.list_documents(db, kb, actor)
 
-        dirty_before = _capture_dirty(resolved_settings)
-        owned, changed_elsewhere = pending_owned_dirty_paths(resolved_settings, existing, dirty_before)
-        effective_dirty = set(dirty_before) - set(owned)
-        if changed_elsewhere:
-            # 我们先前生成的文件现在与存储的哈希不一致：
-            # 将其视为用户编辑，不自动提交覆盖它们。
-            effective_dirty.update(changed_elsewhere)
+    @app.get('/api/kb/{kb}/documents/{document_id}')
+    def get_document(kb: str, document_id: str, actor=Depends(identify)):
+        with store.connect() as db:
+            return ingest.get_document(db, kb, document_id, actor)
 
-        retried = service.retry_job(job_id)
-        processed, outcome = process_import_job(
-            resolved_settings,
-            retried,
-            auto_compile=True,
-            preexisting_dirty=effective_dirty,
-            sync_manager=app.state.sync_manager,
-        )
-        extra_meta: dict[str, Any] = {}
-        if outcome.sync and isinstance(outcome.sync.get("active_index"), dict):
-            extra_meta["index_version"] = outcome.sync["active_index"].get("index_version")
-            extra_meta["wiki_revision"] = outcome.sync["active_index"].get("wiki_revision")
-        if outcome.commit and outcome.commit.get("revision"):
-            extra_meta.setdefault("commit_revision", outcome.commit.get("revision"))
-        warnings = list(outcome.warnings or [])
-        if changed_elsewhere:
-            warnings.append(
-                "自上次失败尝试以来，先前生成的文件已被修改；已跳过自动提交："
-                + ", ".join(changed_elsewhere)
+    @app.get('/api/kb/{kb}/candidates')
+    def list_candidates(kb: str, status: str | None = None, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, STAFF)
+            return ingest.list_candidates(db, kb, actor, status)
+
+    @app.post('/api/kb/{kb}/candidates/extract')
+    def extract_candidates(kb: str, body: dict | None = None, actor=Depends(identify)):
+        body = body or {}
+        revision = body.get('revision')
+        if revision is not None and (not isinstance(revision, int) or isinstance(revision, bool)):
+            raise HTTPException(422, '基准修订必须为整数')
+        with store.connect() as db:
+            row = library(db, kb, actor, EDIT, lock=True)
+            draft = row['draft'] or {}
+            if not isinstance(draft.get('ontology'), dict):
+                raise ValidationFailure('请先定义并保存本体', stage='ingest', field='ontology')
+            selected = ingest.extraction_inputs(draft, body.get('source_id') or body.get('document_id'))
+            jobs = [queue_extraction(db, row, actor, doc) for doc in selected]
+            return {'jobs': [job_payload(job) for job in jobs], 'count': len(jobs), 'state': 'queued'}
+
+    @app.post('/api/kb/{kb}/candidates/{candidate_id}/confirm')
+    def confirm_candidate(
+        kb: str,
+        candidate_id: str,
+        body: dict | None = None,
+        actor=Depends(identify),
+    ):
+        body = body or {}
+        revision = body.get('revision')
+        if revision is not None and (not isinstance(revision, int) or isinstance(revision, bool)):
+            raise HTTPException(422, '基准修订必须为整数')
+        overrides = body.get('overrides')
+        if overrides is not None and not isinstance(overrides, dict):
+            raise HTTPException(422, '候选修改必须为对象')
+        with store.connect() as db:
+            row = library(db, kb, actor, EDIT)
+            candidates = (row['draft'] or {}).get('candidates') or []
+            if not any(isinstance(c, dict) and c.get('id') == candidate_id for c in candidates):
+                raise NotFoundError(f'候选不存在: {candidate_id}', stage='ingest')
+            return ingest.confirm_candidate(
+                store,
+                db,
+                kb,
+                actor=actor,
+                candidate_id=candidate_id,
+                overrides=overrides,
+                revision=revision,
             )
-        return _job_payload(processed, extra_metadata=extra_meta or None, warnings=warnings or None)
 
-    # --- 静态前端（若已构建） --------------------------------------------
-    dist_dir = Path(resolved_settings.repo_root) / "frontend" / "dist"
-    if dist_dir.is_dir():
-        app.mount("/", StaticFiles(directory=str(dist_dir), html=True), name="frontend")
+    @app.post('/api/kb/{kb}/candidates/{candidate_id}/reject')
+    def reject_candidate(kb: str, candidate_id: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            return ingest.reject_candidate(store, db, kb, actor=actor, candidate_id=candidate_id,
+                                           revision=require_revision(body), reason=body.get('reason'))
 
-    # 关闭缓存的图句柄。
-    @app.on_event("shutdown")
-    def _shutdown_backend() -> None:
-        backend_obj = app.state.backend
-        close = getattr(backend_obj, "close", None)
-        if callable(close):
-            try:
-                close()
-            except Exception:
-                pass
+    @app.get('/api/kb/{kb}/pages')
+    def list_pages(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            row = library(db, kb, actor)
+            return {'revision': row['revision'], 'pages': knowledge.list_pages(db, kb, actor)}
+
+    @app.get('/api/kb/{kb}/pages/{page_id}')
+    def get_page(kb: str, page_id: str, actor=Depends(identify)):
+        with store.connect() as db:
+            return knowledge.get_page(db, kb, page_id, actor)
+
+    @app.put('/api/kb/{kb}/pages')
+    def save_pages(kb: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, EDIT)
+            revision = require_revision(body)
+            pages_map = body.get('pages')
+            if not isinstance(pages_map, dict):
+                raise HTTPException(422, '页面必须为对象映射')
+            row = library(db, kb, actor, EDIT, revision)
+            current = (row['draft'] or {}).get('pages') or {}
+            if not isinstance(current, dict):
+                raise HTTPException(422, '页面草稿结构无效')
+            documents = (row['draft'] or {}).get('documents') or {}
+            rev = revision
+            for page_id, page in pages_map.items():
+                if not isinstance(page_id, str) or not page_id.strip():
+                    raise HTTPException(422, '页面标识不能为空')
+                if not isinstance(page, dict):
+                    raise HTTPException(422, '页面必须为对象')
+                title = page.get('title')
+                body_text = page.get('body')
+                evidence = resolve_page_evidence(documents, page.get('evidence'))
+                links = page.get('links')
+                if page_id in current:
+                    expected = page.get('revision')
+                    old_page = current[page_id]
+                    def evidence_signature(items):
+                        return [
+                            (item.get('source_id') or item.get('document_id'),
+                             item.get('document_sha256'), item.get('chunk_id'),
+                             item.get('char_start'), item.get('char_end'), item.get('quote'))
+                            for item in items or [] if isinstance(item, dict)
+                        ]
+                    if (title == old_page.get('title') and body_text == old_page.get('body')
+                            and evidence_signature(evidence) == evidence_signature(old_page.get('evidence'))
+                            and (links is None or links == old_page.get('links', []))):
+                        continue
+                    if expected is not None and (not isinstance(expected, int) or isinstance(expected, bool)):
+                        raise HTTPException(422, '页面修订必须为整数')
+                    result = knowledge.update_page(
+                        store,
+                        db,
+                        kb,
+                        actor=actor,
+                        page_id=page_id,
+                        title=title,
+                        body=body_text,
+                        evidence=evidence,
+                        links=links,
+                        expected_revision=expected,
+                        revision=rev,
+                    )
+                else:
+                    result = knowledge.create_page(
+                        store,
+                        db,
+                        kb,
+                        actor=actor,
+                        page_id=page_id,
+                        title=title,
+                        body=body_text,
+                        evidence=evidence,
+                        links=links,
+                        revision=rev,
+                    )
+                rev = result['revision']
+            for page_id in list(current):
+                if page_id not in pages_map:
+                    result = knowledge.delete_page(
+                        store, db, kb, actor=actor, page_id=page_id, revision=rev
+                    )
+                    rev = result['revision']
+            return {'revision': rev, 'pages': knowledge.list_pages(db, kb, actor)}
+
+    @app.post('/api/kb/{kb}/publish')
+    def publish(kb: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, REVIEW)
+            revision = require_revision(body)
+            key = body.get('idempotency_key') or body.get('request_key') or body.get('key')
+            if not isinstance(key, str) or not key.strip():
+                raise HTTPException(422, '需要提供幂等键')
+            key = key.strip()
+            existing = db.execute('select * from jobs where kb=%s and request_key=%s', (kb, key)).fetchone()
+            if existing:
+                frozen_revision = (existing['manifest'] or {}).get('revision')
+                if frozen_revision is not None and frozen_revision != revision:
+                    raise HTTPException(
+                        409,
+                        detail={
+                            'message': '幂等键已用于其他修订',
+                            'revision': frozen_revision,
+                            'current_revision': library(db, kb, actor, REVIEW)['revision'],
+                        },
+                    )
+                data = job_payload(existing, 'owner')
+                data.update({
+                    'revision': frozen_revision,
+                    'ontology_version': (existing['manifest'] or {}).get('ontology_version'),
+                })
+                return data
+            row = library(db, kb, actor, REVIEW, revision)
+            draft = row['draft'] or {}
+            schema = draft.get('ontology')
+            if not isinstance(schema, dict):
+                raise HTTPException(422, '请先定义并审核本体')
+            issues = knowledge.validate_schema(schema)
+            if issues:
+                raise HTTPException(422, detail={'issues': issues})
+            ontology_version = draft.get('ontology_version')
+            if not ontology_version:
+                raise HTTPException(422, '请先审核本体草稿')
+            approved = db.execute(
+                'select schema from ontology_versions where kb=%s and version=%s',
+                (kb, ontology_version),
+            ).fetchone()
+            if not approved:
+                raise HTTPException(422, '本体版本不存在，请重新审核')
+            if approved['schema'] != schema:
+                raise HTTPException(422, '本体草稿已变更，请先重新审核')
+            epoch = row['epoch'] + 1
+            manifest = {
+                'kb': kb,
+                'revision': row['revision'],
+                'epoch': epoch,
+                'ontology_version': ontology_version,
+                'ontology': approved['schema'],
+                'documents': draft.get('documents') or {},
+                'pages': draft.get('pages') or {},
+                'graph': draft.get('graph') or {'entities': [], 'relations': [], 'claims': []},
+                'retrieval': {
+                    'chat_base_url': os.getenv('CHAT_BASE_URL'),
+                    'embed_base_url': os.getenv('EMBED_BASE_URL'),
+                    'rerank_base_url': os.getenv('RERANK_BASE_URL'),
+                    'prompt_version': 'evidence-v1',
+                    'strategy': 'hybrid-v1',
+                    'chat_model': models.model_name('CHAT'),
+                    'embed_model': models.model_name('EMBED'),
+                    'rerank_model': models.model_name('RERANK'),
+                },
+            }
+            job_id = uid()
+            db.execute(
+                '''insert into jobs(kb,id,actor,manifest,epoch,request_key,state,attempts)
+                   values(%s,%s,%s,%s,%s,%s,'queued',0)''',
+                (kb, job_id, actor, Jsonb(manifest), epoch, key),
+            )
+            db.execute("update libraries set epoch=%s, state='building' where id=%s", (epoch, kb))
+            job = db.execute('select * from jobs where kb=%s and id=%s', (kb, job_id)).fetchone()
+            data = job_payload(job, 'owner')
+            data.update({'revision': row['revision'], 'ontology_version': ontology_version})
+            return data
+
+    @app.get('/api/kb/{kb}/jobs')
+    def list_jobs(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            row = library(db, kb, actor)
+            jobs = db.execute(
+                'select * from jobs where kb=%s order by created desc,id', (kb,),
+            ).fetchall()
+            return [job_payload(job, row['role']) for job in jobs]
+
+    @app.get('/api/kb/{kb}/jobs/{job_id}')
+    @app.get('/api/kb/{kb}/job/{job_id}')
+    @app.get('/api/kb/{kb}/status/job/{job_id}')
+    @app.get('/api/kb/{kb}/publish/{job_id}')
+    def get_job(kb: str, job_id: str, actor=Depends(identify)):
+        with store.connect() as db:
+            row = library(db, kb, actor)
+            job = db.execute('select * from jobs where kb=%s and id=%s', (kb, job_id)).fetchone()
+            if not job:
+                raise HTTPException(404, '未找到发布任务')
+            return job_payload(job, row['role'])
+
+    @app.get('/api/status/job/{job_id}')
+    def get_job_global(job_id: str, actor=Depends(identify)):
+        with store.connect() as db:
+            row = db.execute(
+                '''select j.*,m.role from jobs j join members m on m.kb=j.kb
+                   where j.id=%s and m.actor=%s''',
+                (job_id, actor),
+            ).fetchone()
+            if not row:
+                raise HTTPException(404, '未找到发布任务')
+            return job_payload(row, row['role'])
+
+    @app.post('/api/kb/{kb}/jobs/{job_id}/retry')
+    @app.post('/api/kb/{kb}/job/{job_id}/retry')
+    @app.post('/api/kb/{kb}/publish/{job_id}/retry')
+    def retry(kb: str, job_id: str, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, REVIEW)
+            job = retry_job(db, kb, job_id, actor)
+            return job_payload(job, 'owner')
+
+    @app.post('/api/kb/{kb}/jobs/{job_id}/cancel')
+    def cancel(kb: str, job_id: str, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, EDIT)
+            job = db.execute('select actor,kind from jobs where kb=%s and id=%s', (kb, job_id)).fetchone()
+            if not job or job['kind'] == 'publish':
+                raise HTTPException(404, '资料任务不存在')
+            if job['actor'] != actor:
+                library(db, kb, actor, ['owner'])
+            return job_payload(cancel_job(db, kb, job_id))
+
+    @app.post('/api/kb/{kb}/jobs/{job_id}/claim')
+    def claim(kb: str, job_id: str, body: dict | None = None, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, STAFF)
+            lease_seconds = (body or {}).get('lease_seconds', 30)
+            if not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool) or not 1 <= lease_seconds <= 3600:
+                raise HTTPException(422, '租约时长无效')
+            job, lease = claim_job(db, kb, job_id, lease_seconds)
+            return {**job_payload(job, 'owner'), 'lease': lease}
+
+    @app.post('/api/kb/{kb}/jobs/{job_id}/heartbeat')
+    def heartbeat(kb: str, job_id: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, STAFF)
+            lease = body.get('lease')
+            if not isinstance(lease, str) or not lease:
+                raise HTTPException(422, '需要提供租约')
+            lease_seconds = body.get('lease_seconds', 30)
+            if not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool) or not 1 <= lease_seconds <= 3600:
+                raise HTTPException(422, '租约时长无效')
+            job = heartbeat_job(db, kb, job_id, lease, lease_seconds)
+            return job_payload(job, 'owner')
+
+    @app.post('/api/kb/{kb}/jobs/{job_id}/complete')
+    def complete(kb: str, job_id: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, STAFF)
+            lease = body.get('lease')
+            if not isinstance(lease, str) or not lease:
+                raise HTTPException(422, '需要提供租约')
+        job, switched = complete_job(store, kb, job_id, lease)
+        return {**job_payload(job, 'owner'), 'switched': switched}
+
+    @app.post('/api/kb/{kb}/jobs/{job_id}/process')
+    @app.post('/api/kb/{kb}/jobs/{job_id}/run')
+    @app.post('/api/kb/{kb}/jobs/{job_id}/build')
+    def process(kb: str, job_id: str, body: dict | None = None, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, STAFF)
+            lease_seconds = (body or {}).get('lease_seconds', 30)
+            if not isinstance(lease_seconds, int) or isinstance(lease_seconds, bool) or not 1 <= lease_seconds <= 3600:
+                raise HTTPException(422, '租约时长无效')
+        job, switched = process_job(store, kb, job_id, lease_seconds)
+        return {**job_payload(job, 'owner'), 'switched': switched}
+
+    @app.post('/api/kb/{kb}/jobs/{job_id}/fail')
+    def fail(kb: str, job_id: str, body: dict, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor, STAFF)
+            lease = body.get('lease')
+            if not isinstance(lease, str) or not lease:
+                raise HTTPException(422, '需要提供租约')
+            error = body.get('error') or '构建失败'
+            job = fail_job(db, kb, job_id, lease, str(error))
+            return job_payload(job, 'owner')
+
+    @app.get('/api/kb/{kb}/releases')
+    def releases(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            row = library(db, kb, actor)
+            rows = db.execute(
+                '''select version,r.digest,manifest,created,a.digest as artifact_digest from releases r
+                   left join artifacts a using(kb,version) where kb=%s order by created desc,version''',
+                (kb,),
+            ).fetchall()
+            result = []
+            for item in rows:
+                manifest = item['manifest'] or {}
+                active = item['version'] == row['active']
+                result.append({
+                    'id': item['version'],
+                    'version': item['version'],
+                    'digest': item['digest'],
+                    'manifest_digest': item['digest'],
+                    'artifact_digest': item['artifact_digest'],
+                    'created': item['created'],
+                    'active': active,
+                    'is_active': active,
+                    'status': 'active' if active else 'inactive',
+                    'ontology_version': manifest.get('ontology_version'),
+                    'revision': manifest.get('revision'),
+                    'retrieval': manifest.get('retrieval'),
+                })
+            return result
+
+    @app.post('/api/kb/{kb}/rollback')
+    def rollback(kb: str, body: dict, actor=Depends(identify)):
+        version = body.get('version') or body.get('release') or body.get('release_id') or body.get('id')
+        if not isinstance(version, str) or not version.strip():
+            raise HTTPException(422, '需要提供发布版本')
+        with store.connect() as db:
+            library(db, kb, actor, REVIEW)
+            found = db.execute(
+                'select version from releases where kb=%s and version=%s', (kb, version),
+            ).fetchone()
+            if not found:
+                raise HTTPException(404, '未找到发布版本')
+            row = db.execute(
+                "update libraries set active=%s, state='published', epoch=epoch+1 where id=%s returning *",
+                (version, kb),
+            ).fetchone()
+        return {'active': row['active'], 'version': row['active'], 'state': row['state'], 'epoch': row['epoch']}
 
     return app
-
-
-app = create_app()

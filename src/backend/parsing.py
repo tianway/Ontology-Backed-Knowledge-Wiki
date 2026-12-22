@@ -3,9 +3,9 @@
 支持的输入格式：PDF、DOCX、Markdown 和 TXT。每个解析器都会产出：
 
 * 规范化文本（保留原始措辞；规范化空白/换行符），
-* 带来源位置的文本块（页码、标题、段落、条款编号、字符偏移、OCR 标记），
+* 带来源位置的文本块（页码、标题、段落、行号、字符偏移、OCR 标记），
 * 带稳定 ID 和位置元数据的检索分块，
-* 由文本块分组得到的有结构条款（``第X条`` / ``Article N``）。
+* 由文本块分组得到的通用章节/标题结构（标题、正文、字符区间与分块引用）。
 
 此处绝不修改原始文件；调用方会单独存储它们。
 """
@@ -35,20 +35,17 @@ EXTENSION_FORMATS = {
 }
 
 _CJK_RE = re.compile(r"[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff]")
-_CN_NUMERAL_CHARS = "零〇一二三四五六七八九十百千万两0-9０-９"
-_CN_NUMERAL_RE = rf"[{_CN_NUMERAL_CHARS}](?:\s*[{_CN_NUMERAL_CHARS}])*"
-_CN_PROVISION_RE = re.compile(
-    rf"^\s*第\s*({_CN_NUMERAL_RE})\s*条(?:\s*之\s*({_CN_NUMERAL_RE}))?\s*[、.．:：]?\s*(.*)$",
-    re.DOTALL,
+# 通用标题行：数字编号、中文序号、括号编号或全大写短行。
+_HEADING_PATTERNS = (
+    re.compile(r"^\d+(?:\.\d+)*[.、．)）]\s*\S"),
+    re.compile(r"^\d+(?:\.\d+)+\s+\S"),
+    re.compile(r"^\d+\s+\S"),
+    re.compile(r"^[一二三四五六七八九十百千万零〇两]+[、.．]\s*\S"),
+    re.compile(r"^[（(][一二三四五六七八九十百千万零〇两0-9]+[)）]\s*\S"),
+    re.compile(r"^[A-Z][A-Z0-9 &/_-]{2,}$"),
 )
-_EN_PROVISION_RE = re.compile(
-    r"^\s*(?:Article|ARTICLE|Art\.?)\s*([0-9]+[A-Za-z]?)\s*[.:：、\-]?\s*(.*)$",
-    re.DOTALL,
-)
-_CN_CHAPTER_RE = re.compile(
-    rf"^\s*(?:第\s*{_CN_NUMERAL_RE}\s*[编章节分]|附\s*则(?=\s|$))\s*(.*)$"
-)
-_EN_CHAPTER_RE = re.compile(r"^\s*(?:Chapter|Section|Part)\s+[0-9IVXLC]+\b.*$", re.IGNORECASE)
+_HEADING_TERMINAL_PUNCT = "。！？!?；;，,"
+_HEADING_INNER_PUNCT = "。！？!?；;"
 _DOCX_LINE_BREAK_RE = re.compile(r"\r\n|\r|\n|\v|\f|\x85|\u2028|\u2029")
 _SENTENCE_SPLIT_RE = re.compile(r"(?<=[。！？；.!?;])\s*|\n+")
 _OCR_ENGINE_NAME = "rapidocr-onnxruntime"
@@ -214,6 +211,7 @@ class TextBlock:
     level: int | None = None
     line_start: int | None = None
     line_end: int | None = None
+    is_heading: bool = False
 
 
 @dataclass
@@ -223,7 +221,8 @@ class ChunkRecord:
     ordinal: int
     text: str
     location: dict[str, Any]
-    provision_number: str | None = None
+    section_id: str | None = None
+    section_title: str | None = None
     heading: str | None = None
     ocr: bool = False
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -235,7 +234,8 @@ class ChunkRecord:
             "ordinal": self.ordinal,
             "text": self.text,
             "location": self.location,
-            "provision_number": self.provision_number,
+            "section_id": self.section_id,
+            "section_title": self.section_title,
             "heading": self.heading,
             "ocr": self.ocr,
             "metadata": self.metadata,
@@ -243,8 +243,9 @@ class ChunkRecord:
 
 
 @dataclass
-class ProvisionRecord:
-    number: str
+class SectionRecord:
+    id: str
+    title: str | None
     text: str
     order: int
     location: dict[str, Any]
@@ -253,11 +254,12 @@ class ProvisionRecord:
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "number": self.number,
+            "id": self.id,
+            "title": self.title,
+            "heading": self.heading,
             "text": self.text,
             "order": self.order,
             "location": self.location,
-            "heading": self.heading,
             "chunk_ids": self.chunk_ids,
         }
 
@@ -268,7 +270,7 @@ class ParsedDocument:
     format: str
     text: str
     chunks: list[ChunkRecord]
-    provisions: list[ProvisionRecord]
+    sections: list[SectionRecord]
     parse_status: str = "ok"
     ocr_status: str = "not_needed"
     errors: list[dict[str, Any]] = field(default_factory=list)
@@ -285,40 +287,42 @@ class ParsedDocument:
             "page_count": self.page_count,
             "ocr_pages": self.ocr_pages,
             "chunk_count": len(self.chunks),
-            "provision_count": len(self.provisions),
+            "section_count": len(self.sections),
             "metadata": self.metadata,
         }
 
 
 # ---------------------------------------------------------------------------
-# 条款检测辅助函数
+# 通用标题与段落辅助函数
 # ---------------------------------------------------------------------------
 
 
-def detect_provision_number(text: str) -> tuple[str | None, str]:
-    """若文本以条款开头，返回 ``(规范化编号, 剩余文本)``。"""
+def is_heading_line(text: str) -> bool:
+    """判断文本行是否符合常见文档标题的通用排版特征。"""
+    if not text:
+        return False
+    stripped = text.strip()
+    if not stripped or "\n" in stripped or "\r" in stripped:
+        return False
+    if len(stripped) > 80:
+        return False
+    if stripped[-1] in _HEADING_TERMINAL_PUNCT:
+        return False
+    if any(char in stripped for char in _HEADING_INNER_PUNCT):
+        return False
+    if re.match(r"^\d+\s+\S", stripped) and len(stripped) > 60:
+        return False
+    return any(pattern.match(stripped) for pattern in _HEADING_PATTERNS)
+
+
+def detect_heading(text: str) -> tuple[str | None, str]:
+    """若文本行为通用标题，返回 ``(标题, 剩余文本)``。"""
     if not text:
         return None, ""
-    stripped = text.lstrip()
-    match = _CN_PROVISION_RE.match(stripped)
-    if match:
-        base = re.sub(r"\s+", "", match.group(1))
-        suffix = match.group(2)
-        suffix_clean = re.sub(r"\s+", "", suffix) if suffix else ""
-        number = f"第{base}条" + (f"之{suffix_clean}" if suffix_clean else "")
-        rest = (match.group(3) or "").strip()
-        return number, rest
-    match = _EN_PROVISION_RE.match(stripped)
-    if match:
-        number = f"Article {match.group(1).upper() if match.group(1)[-1:].isalpha() else match.group(1)}"
-        rest = (match.group(2) or "").strip()
-        return number, rest
+    stripped = text.strip()
+    if is_heading_line(stripped):
+        return stripped, ""
     return None, stripped
-
-
-def is_chapter_heading(text: str) -> bool:
-    stripped = (text or "").strip()
-    return bool(_CN_CHAPTER_RE.match(stripped) or _EN_CHAPTER_RE.match(stripped))
 
 
 def _join_lines(lines: list[str]) -> str:
@@ -373,18 +377,6 @@ def _decode_text_file(path: Path) -> tuple[str, str]:
     )
 
 
-def _txt_chapter_heading(text: str) -> bool:
-    stripped = (text or "").strip()
-    if not stripped:
-        return False
-    if is_chapter_heading(stripped):
-        return True
-    return len(stripped) <= 40 and (
-        stripped.startswith("Chapter")
-        or (stripped.startswith("第") and stripped.endswith(("章", "编", "节")))
-    )
-
-
 def _parse_txt(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
     try:
         text, encoding = _decode_text_file(path)
@@ -398,11 +390,10 @@ def _parse_txt(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
     heading: str | None = None
     paragraph_no = 0
 
-    # 将非空行组合为段落。空行会结束段落；而条款起点
-    # （``Article N`` / ``第N条``）也总会结束上一段落，即便相邻条款
-    # 在文件中仅以单个换行分隔，而该文件其他位置使用了空行。
+    # 将非空行组合为段落。空行会结束段落；通用标题行也会单独成块并结束上一段落，
+    # 使标题、段落、行号与字符区间都能稳定对应原文。
     def flush(lines: list[str], start_line: int) -> None:
-        nonlocal paragraph_no, heading
+        nonlocal paragraph_no
         if not lines:
             return
         joined = _join_lines(lines)
@@ -410,8 +401,6 @@ def _parse_txt(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
             return
         end_line = start_line + len(lines) - 1
         paragraph_no += 1
-        if _txt_chapter_heading(joined):
-            heading = joined
         blocks.append(
             TextBlock(
                 text=joined,
@@ -430,17 +419,27 @@ def _parse_txt(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
             flush(current_lines, start_line)
             current_lines = []
             continue
-        number, _rest = detect_provision_number(line)
-        is_heading = _txt_chapter_heading(line)
-        if current_lines and (number or is_heading):
+        is_heading = is_heading_line(line)
+        if current_lines and is_heading:
             flush(current_lines, start_line)
             current_lines = []
+        if is_heading:
+            heading = line
+            paragraph_no += 1
+            blocks.append(
+                TextBlock(
+                    text=line,
+                    heading=heading,
+                    paragraph=paragraph_no,
+                    line_start=idx,
+                    line_end=idx,
+                    level=1,
+                    is_heading=True,
+                )
+            )
+            continue
         if not current_lines:
             start_line = idx
-        if is_heading:
-            # 章/节标题单独成块；它们会为后续文本块设置标题。
-            flush([line], idx)
-            continue
         current_lines.append(line)
     flush(current_lines, start_line)
     return blocks, {"encoding": encoding}
@@ -508,6 +507,7 @@ def _parse_markdown(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
                     level=level,
                     line_start=idx + 1,
                     line_end=idx + 1,
+                    is_heading=True,
                 )
             )
             idx += 1
@@ -585,17 +585,17 @@ def _parse_docx(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
     blocks: list[TextBlock] = []
     heading_stack: list[tuple[int, str]] = []
     paragraph_no = 0
-    chapter_heading: str | None = None
+    inline_heading: str | None = None
 
     def current_heading() -> str | None:
         parts = [title for _, title in heading_stack]
-        if chapter_heading and (not parts or parts[-1] != chapter_heading):
-            parts.append(chapter_heading)
+        if inline_heading and (not parts or parts[-1] != inline_heading):
+            parts.append(inline_heading)
         return " > ".join(parts) or None
 
     def add_heading(level: int, title: str) -> None:
-        nonlocal paragraph_no, chapter_heading
-        chapter_heading = None
+        nonlocal paragraph_no, inline_heading
+        inline_heading = None
         while heading_stack and heading_stack[-1][0] >= level:
             heading_stack.pop()
         heading_stack.append((level, title))
@@ -606,6 +606,7 @@ def _parse_docx(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
                 heading=" > ".join(h for _, h in heading_stack),
                 paragraph=paragraph_no,
                 level=level,
+                is_heading=True,
             )
         )
 
@@ -641,13 +642,16 @@ def _parse_docx(path: Path) -> tuple[list[TextBlock], dict[str, Any]]:
                 paragraph_no += 1
                 para_no = paragraph_no
                 for segment in segments:
-                    if is_chapter_heading(segment):
-                        chapter_heading = segment
+                    is_heading = is_heading_line(segment)
+                    if is_heading:
+                        inline_heading = segment
                     blocks.append(
                         TextBlock(
                             text=segment,
                             heading=current_heading(),
                             paragraph=para_no,
+                            is_heading=is_heading,
+                            level=1 if is_heading else None,
                         )
                     )
             elif tag.endswith("}tbl"):
@@ -713,6 +717,7 @@ def _parse_pdf(
     ocr_needed_pages: list[int] = []
     ocr_failed_pages: list[int] = []
     paragraph_no = 0
+    current_heading: str | None = None
     page_count = 0
     try:
         page_count = int(doc.page_count)
@@ -781,12 +786,18 @@ def _parse_pdf(
                     if not line_text:
                         continue
                     paragraph_no += 1
+                    is_heading = is_heading_line(line_text)
+                    if is_heading:
+                        current_heading = line_text
                     blocks.append(
                         TextBlock(
                             text=line_text,
+                            heading=current_heading,
                             page=page_no,
                             paragraph=paragraph_no,
                             ocr=True,
+                            is_heading=is_heading,
+                            level=1 if is_heading else None,
                             location={"description": f"OCR 行 {line_no}", "ocr_confidence": round(sum(scores) / max(len(scores), 1), 4)},
                         )
                     )
@@ -812,11 +823,17 @@ def _parse_pdf(
                 page_blocks = _split_paragraphs_from_text(text_dict)
             for block_text in page_blocks:
                 paragraph_no += 1
+                is_heading = is_heading_line(block_text)
+                if is_heading:
+                    current_heading = block_text
                 blocks.append(
                     TextBlock(
                         text=block_text,
+                        heading=current_heading,
                         page=page_no,
                         paragraph=paragraph_no,
+                        is_heading=is_heading,
+                        level=1 if is_heading else None,
                     )
                 )
     except ParseFailure:
@@ -849,7 +866,7 @@ def _parse_pdf(
 
 
 # ---------------------------------------------------------------------------
-# 文本块组装、分块与条款分组
+# 文本块组装、分块与通用章节/标题分组
 # ---------------------------------------------------------------------------
 
 
@@ -914,14 +931,6 @@ def _split_long_text(text: str, max_chars: int, overlap: int) -> list[tuple[int,
     return ranges
 
 
-def _provision_for_block(block: TextBlock) -> tuple[str | None, str | None]:
-    """返回文本块的 (provision_number, heading_remainder)。"""
-    number, rest = detect_provision_number(block.text)
-    if number:
-        return number, rest
-    return None, None
-
-
 def _assign_blocks_to_chunks(
     source_id: str,
     blocks: list[TextBlock],
@@ -929,86 +938,94 @@ def _assign_blocks_to_chunks(
     *,
     chunk_size: int,
     chunk_overlap: int,
-) -> tuple[list[ChunkRecord], list[ProvisionRecord]]:
+) -> tuple[list[ChunkRecord], list[SectionRecord]]:
     chunks: list[ChunkRecord] = []
-    provision_blocks: dict[str, dict[str, Any]] = {}
-    provision_order: list[str] = []
-    current_provision: str | None = None
-    current_provision_heading: str | None = None
+    section_meta: dict[str, dict[str, Any]] = {}
+    section_order: list[str] = []
+    current_section_id: str | None = None
 
-    # 将共享同一条款编号的文本块分组为“单元”（用于分块）。
+    def start_section(block: TextBlock, start: int, end: int, title: str | None) -> str:
+        section_id = f"sec_{len(section_order) + 1:04d}"
+        loc: dict[str, Any] = {
+            "section_id": section_id,
+            "char_start": start,
+            "char_end": end,
+        }
+        if title:
+            loc["section_title"] = title
+            loc["heading"] = block.heading or title
+        elif block.heading:
+            loc["heading"] = block.heading
+        if block.paragraph is not None:
+            loc["paragraph"] = block.paragraph
+        if block.page is not None:
+            loc["page"] = block.page
+        if block.line_start is not None:
+            loc["line_start"] = block.line_start
+            loc["line_end"] = block.line_end or block.line_start
+        if block.ocr:
+            loc["ocr"] = True
+        section_order.append(section_id)
+        section_meta[section_id] = {
+            "id": section_id,
+            "title": title,
+            "heading": block.heading or title,
+            "text_parts": [],
+            "location": loc,
+            "chunk_ids": [],
+        }
+        return section_id
+
+    # 将文本块按通用标题/章节边界分组为“单元”（用于分块）。
     units: list[dict[str, Any]] = []
     for block, (start, end) in zip(blocks, ranges):
         text = block.text
         if not text:
             continue
-        number, remainder = _provision_for_block(block)
-        if number:
-            current_provision = number
-            current_provision_heading = remainder or None
-        elif is_chapter_heading(text):
-            # 章/节标题属于结构信息：将它们保留为独立的
-            # 非条款单元，避免混入前一条款的文本、位置范围或分块。
-            units.append(
-                {
-                    "text": text,
-                    "block": block,
-                    "start": start,
-                    "end": end,
-                    "provision": None,
-                    "heading": block.heading,
-                }
-            )
-            continue
-        # 记录条款文本块（包括条款自身的文本块）。
-        if current_provision:
-            if current_provision not in provision_blocks:
-                provision_order.append(current_provision)
-                loc = {
-                    "provision_number": current_provision,
-                    "heading": block.heading,
-                    "paragraph": block.paragraph,
-                    "char_start": start,
-                    "char_end": end,
-                }
-                if block.page is not None:
-                    loc["page"] = block.page
-                if block.line_start is not None:
-                    loc["line_start"] = block.line_start
-                    loc["line_end"] = block.line_end or block.line_start
-                if block.ocr:
-                    loc["ocr"] = True
-                provision_blocks[current_provision] = {
-                    "number": current_provision,
-                    "heading": current_provision_heading,
-                    "text_parts": [],
-                    "location": {k: v for k, v in loc.items() if v is not None},
-                    "chunk_ids": [],
-                }
-            provision_blocks[current_provision]["text_parts"].append(text)
-            if provision_blocks[current_provision]["heading"] is None and current_provision_heading:
-                provision_blocks[current_provision]["heading"] = current_provision_heading
-            ploc = provision_blocks[current_provision]["location"]
-            if end > int(ploc.get("char_end", end)):
-                ploc["char_end"] = end
-            if start < int(ploc.get("char_start", start)):
-                ploc["char_start"] = start
-            if block.line_start is not None:
-                ploc["line_start"] = min(int(ploc.get("line_start", block.line_start)), block.line_start)
-                block_line_end = block.line_end or block.line_start
-                ploc["line_end"] = max(int(ploc.get("line_end", block_line_end)), block_line_end)
+        is_heading = block.is_heading or block.level is not None or is_heading_line(text)
+        if is_heading or current_section_id is None:
+            current_section_id = start_section(block, start, end, text.strip() if is_heading else None)
+        meta = section_meta[current_section_id]
+        meta["text_parts"].append(text)
+        loc = meta["location"]
+        if end > int(loc.get("char_end", end)):
+            loc["char_end"] = end
+        if start < int(loc.get("char_start", start)):
+            loc["char_start"] = start
+        if block.page is not None:
+            if loc.get("page") is None:
+                loc["page"] = block.page
+            elif block.page != loc.get("page"):
+                loc["page_end"] = block.page
+        if block.paragraph is not None:
+            if loc.get("paragraph") is None:
+                loc["paragraph"] = block.paragraph
+            elif block.paragraph != loc.get("paragraph"):
+                loc["paragraph_end"] = block.paragraph
+        if block.line_start is not None:
+            loc["line_start"] = min(int(loc.get("line_start", block.line_start)), block.line_start)
+            block_line_end = block.line_end or block.line_start
+            loc["line_end"] = max(int(loc.get("line_end", block_line_end)), block_line_end)
+        if block.ocr:
+            loc["ocr"] = True
+        if meta.get("title") is None and block.heading:
+            meta["title"] = block.heading
+            meta["heading"] = block.heading
+            loc["section_title"] = block.heading
+            loc.setdefault("heading", block.heading)
         units.append(
             {
                 "text": text,
                 "block": block,
                 "start": start,
                 "end": end,
-                "provision": current_provision,
+                "section_id": current_section_id,
+                "section_title": meta.get("title"),
                 "heading": block.heading,
             }
         )
 
-    # 按连续条款分组构建分块；拆分过长的单元。
+    # 按连续章节分组构建分块；拆分过长的单元。
     def flush(group: list[dict[str, Any]]) -> None:
         if not group:
             return
@@ -1017,14 +1034,18 @@ def _assign_blocks_to_chunks(
             return
         first_block: TextBlock = group[0]["block"]
         last_block: TextBlock = group[-1]["block"]
-        provision = group[0]["provision"]
-        loc: dict[str, Any] = {}
+        section_id = group[0]["section_id"]
+        section_title = group[0]["section_title"]
+        loc: dict[str, Any] = {"section_id": section_id}
+        if section_title:
+            loc["section_title"] = section_title
         if first_block.page is not None:
             loc["page"] = first_block.page
             if last_block.page is not None and last_block.page != first_block.page:
                 loc["page_end"] = last_block.page
-        if first_block.heading:
-            loc["heading"] = first_block.heading
+        heading = first_block.heading or section_title
+        if heading:
+            loc["heading"] = heading
         if first_block.paragraph is not None:
             loc["paragraph"] = first_block.paragraph
             if last_block.paragraph is not None and last_block.paragraph != first_block.paragraph:
@@ -1032,8 +1053,6 @@ def _assign_blocks_to_chunks(
         if first_block.line_start is not None:
             loc["line_start"] = first_block.line_start
             loc["line_end"] = last_block.line_end or last_block.line_start or first_block.line_start
-        if provision:
-            loc["provision_number"] = provision
         loc["char_start"] = group[0]["start"]
         loc["char_end"] = group[-1]["end"]
         if any(item["block"].ocr for item in group):
@@ -1050,7 +1069,7 @@ def _assign_blocks_to_chunks(
             loc["description"] = "; ".join(descriptions)
         location_key = (
             f"{loc.get('page', '')}:{loc.get('heading', '')}:{loc.get('paragraph', '')}:"
-            f"{loc.get('char_start', '')}:{loc.get('char_end', '')}:{provision or ''}"
+            f"{loc.get('char_start', '')}:{loc.get('char_end', '')}:{section_id or ''}"
         )
         chunk_id = stable_chunk_id(source_id, location_key, text)
         chunk = ChunkRecord(
@@ -1059,20 +1078,22 @@ def _assign_blocks_to_chunks(
             ordinal=len(chunks),
             text=text,
             location=loc,
-            provision_number=provision,
-            heading=first_block.heading,
+            section_id=section_id,
+            section_title=section_title,
+            heading=heading,
             ocr=bool(loc.get("ocr")),
             metadata={"ocr": bool(loc.get("ocr"))},
         )
         chunks.append(chunk)
-        if provision and provision in provision_blocks:
-            provision_blocks[provision]["chunk_ids"].append(chunk_id)
+        if section_id in section_meta:
+            section_meta[section_id]["chunk_ids"].append(chunk_id)
 
     group: list[dict[str, Any]] = []
     group_chars = 0
     for unit in units:
         unit_text: str = unit["text"]
-        unit_provision = unit["provision"]
+        unit_section_id = unit["section_id"]
+        unit_section_title = unit["section_title"]
         # 将超长的单个单元拆分为有重叠的子单元。
         if len(unit_text) > chunk_size:
             if group:
@@ -1084,19 +1105,20 @@ def _assign_blocks_to_chunks(
                 sub_text = unit_text[sub_start:sub_end].strip()
                 if not sub_text:
                     continue
-                loc: dict[str, Any] = {}
+                loc: dict[str, Any] = {"section_id": unit_section_id}
+                if unit_section_title:
+                    loc["section_title"] = unit_section_title
                 if block.page is not None:
                     loc["page"] = block.page
-                if block.heading:
-                    loc["heading"] = block.heading
+                heading = block.heading or unit_section_title
+                if heading:
+                    loc["heading"] = heading
                 if block.paragraph is not None:
                     loc["paragraph"] = block.paragraph
                 if block.line_start is not None:
                     loc["line_start"] = block.line_start
                     if block.line_end is not None:
                         loc["line_end"] = block.line_end
-                if unit_provision:
-                    loc["provision_number"] = unit_provision
                 loc["char_start"] = unit["start"] + sub_start
                 loc["char_end"] = unit["start"] + sub_end
                 if block.ocr:
@@ -1106,7 +1128,7 @@ def _assign_blocks_to_chunks(
                         loc[extra_key] = extra_value
                 location_key = (
                     f"{loc.get('page', '')}:{loc.get('heading', '')}:{loc.get('paragraph', '')}:"
-                    f"{loc.get('char_start', '')}:{loc.get('char_end', '')}:{unit_provision or ''}"
+                    f"{loc.get('char_start', '')}:{loc.get('char_end', '')}:{unit_section_id or ''}"
                 )
                 chunk = ChunkRecord(
                     chunk_id=stable_chunk_id(source_id, location_key, sub_text),
@@ -1114,31 +1136,33 @@ def _assign_blocks_to_chunks(
                     ordinal=len(chunks),
                     text=sub_text,
                     location=loc,
-                    provision_number=unit_provision,
-                    heading=block.heading,
+                    section_id=unit_section_id,
+                    section_title=unit_section_title,
+                    heading=heading,
                     ocr=bool(block.ocr),
                     metadata={"ocr": bool(block.ocr), "split": True},
                 )
                 chunks.append(chunk)
-                if unit_provision and unit_provision in provision_blocks:
-                    provision_blocks[unit_provision]["chunk_ids"].append(chunk.chunk_id)
+                if unit_section_id in section_meta:
+                    section_meta[unit_section_id]["chunk_ids"].append(chunk.chunk_id)
             continue
-        if group and (group[0]["provision"] != unit_provision or group_chars + len(unit_text) > chunk_size):
+        if group and (group[0]["section_id"] != unit_section_id or group_chars + len(unit_text) > chunk_size):
             flush(group)
             group, group_chars = [], 0
         group.append(unit)
         group_chars += len(unit_text) + 1
     flush(group)
 
-    provisions: list[ProvisionRecord] = []
-    for order, number in enumerate(provision_order, start=1):
-        data = provision_blocks[number]
+    sections: list[SectionRecord] = []
+    for order, section_id in enumerate(section_order, start=1):
+        data = section_meta[section_id]
         text = "\n".join(data["text_parts"]).strip()
         if not text:
             continue
-        provisions.append(
-            ProvisionRecord(
-                number=number,
+        sections.append(
+            SectionRecord(
+                id=section_id,
+                title=data["title"],
                 text=text,
                 order=order,
                 location=data["location"],
@@ -1146,7 +1170,7 @@ def _assign_blocks_to_chunks(
                 chunk_ids=list(data["chunk_ids"]),
             )
         )
-    return chunks, provisions
+    return chunks, sections
 
 
 # ---------------------------------------------------------------------------
@@ -1163,7 +1187,7 @@ def parse_document(
     settings: Any | None = None,
     ocr_engine: OcrEngine | None = None,
 ) -> ParsedDocument:
-    """将受支持的文档解析为规范化文本、分块和条款。"""
+    """将受支持的文档解析为规范化文本、分块和通用章节结构。"""
     file_path = Path(path)
     if not file_path.exists() or not file_path.is_file():
         raise ParseFailure(f"文档不存在：{file_path}", stage="parse", file=str(file_path))
@@ -1202,7 +1226,7 @@ def parse_document(
     # 移除空文本块，并组装带偏移量的规范化文本。
     blocks = [block for block in blocks if block.text and block.text.strip()]
     text, ranges = _assemble_text(blocks)
-    chunks, provisions = _assign_blocks_to_chunks(
+    chunks, sections = _assign_blocks_to_chunks(
         source_id,
         blocks,
         ranges,
@@ -1235,7 +1259,7 @@ def parse_document(
         format=fmt,
         text=text,
         chunks=chunks,
-        provisions=provisions,
+        sections=sections,
         parse_status=parse_status,
         ocr_status=ocr_status,
         errors=errors,
