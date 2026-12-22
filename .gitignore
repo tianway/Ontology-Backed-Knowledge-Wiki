@@ -12,3 +12,8 @@ frontend/.vite/
 .runtime/
 *.log
 *.tsbuildinfo
+
+# Local-only development material
+docs/
+.codegraph/
+.vscode/

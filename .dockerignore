@@ -15,3 +15,8 @@ tests
 .env
 .env.*
 !.env.example
+
+# Local-only material
+docs
+.codegraph
+.vscode
