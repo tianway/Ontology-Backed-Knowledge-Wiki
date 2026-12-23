@@ -58,6 +58,8 @@ class FakeApi implements KnowledgeApi {
   candidates: CandidateRecord[] = [];
 
   createCalls: string[] = [];
+  deleteKbCalls: Array<{ kb: string; revision?: number }> = [];
+  deleteDocumentCalls: Array<{ kb: string; sourceId: string; revision?: number }> = [];
   loginCalls: Array<{ account: string; password: string }> = [];
   confirmCalls: string[] = [];
   publishCalls: Array<{ revision: number; key: string }> = [];
@@ -115,6 +117,20 @@ class FakeApi implements KnowledgeApi {
   async getKb(kb: string): Promise<KbDetail> {
     if (!this.detail || this.detail.id !== kb) throw new Error("知识库不存在");
     return clone(this.detail);
+  }
+
+  async deleteKb(kb: string, revision?: number): Promise<{ id: string }> {
+    this.deleteKbCalls.push({ kb, revision });
+    if (this.detail?.id === kb) this.detail = null;
+    return { id: kb };
+  }
+
+  async deleteDocument(kb: string, sourceId: string, revision?: number): Promise<{ revision: number; source_id: string }> {
+    this.deleteDocumentCalls.push({ kb, sourceId, revision });
+    if (!this.detail || this.detail.id !== kb) throw new Error("知识库不存在");
+    this.detail.draft.documents = this.detail.draft.documents.filter((document) => document.id !== sourceId);
+    this.detail.revision += 1;
+    return { revision: this.detail.revision, source_id: sourceId };
   }
 
   async validateOntology(_kb: string, schema: OntologySchema): Promise<OntologyValidationResult> {
@@ -374,6 +390,23 @@ class FakeApi implements KnowledgeApi {
 }
 
 describe("App 空库与主流程", () => {
+  it("删除知识库前要求确认并刷新到空库界面", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "待删除知识库");
+    api.detail.revision = 4;
+    render(<App apiClient={api} />);
+
+    expect(await screen.findByRole("heading", { name: "待删除知识库" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "删除知识库" }));
+    expect(screen.getByText(/无法恢复/)).toBeInTheDocument();
+    expect(api.deleteKbCalls).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "永久删除知识库" }));
+
+    expect(await screen.findByRole("heading", { name: "还没有知识库" })).toBeInTheDocument();
+    expect(api.deleteKbCalls).toEqual([{ kb: "kb-1", revision: 4 }]);
+  });
+
   it("使用账户和密码登录工作台", async () => {
     const user = userEvent.setup();
     const api = new FakeApi();

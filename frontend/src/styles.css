@@ -853,6 +853,220 @@ input[type="file"] {
 }
 
 /* Ontology */
+.ontology-structure {
+  display: flex;
+  flex-direction: column;
+  gap: 1.15rem;
+  padding: 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, #f8faff 0%, #ffffff 100%);
+}
+
+.ontology-structure-heading,
+.ontology-section-title,
+.ontology-entity-card > header,
+.ontology-property-heading,
+.ontology-relation-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+}
+
+.ontology-structure-heading h3,
+.ontology-section-title h4,
+.ontology-entity-card h5 {
+  margin: 0;
+}
+
+.ontology-structure-heading p {
+  margin: 0.35rem 0 0;
+}
+
+.ontology-structure-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.ontology-section-title > span,
+.ontology-entity-card > header > span {
+  color: var(--muted);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.ontology-entity-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr));
+  gap: 0.75rem;
+}
+
+.ontology-entity-card {
+  min-width: 0;
+  border: 1px solid #dfe6f1;
+  border-radius: 12px;
+  background: #fff;
+  overflow: hidden;
+}
+
+.ontology-entity-card > header {
+  align-items: flex-start;
+  padding: 0.85rem 0.9rem;
+  border-bottom: 1px solid #e8edf5;
+  background: #f7f9fd;
+}
+
+.ontology-entity-card > header div,
+.ontology-property-heading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.22rem;
+  min-width: 0;
+}
+
+.ontology-entity-card code,
+.ontology-relation-row code {
+  color: var(--muted);
+  font-size: 0.76rem;
+  overflow-wrap: anywhere;
+}
+
+.ontology-property-list {
+  margin: 0;
+  padding: 0 0.9rem;
+  list-style: none;
+}
+
+.ontology-property-list li {
+  padding: 0.68rem 0;
+  border-bottom: 1px solid #edf0f5;
+}
+
+.ontology-property-list li:last-child {
+  border-bottom: 0;
+}
+
+.ontology-property-details {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem 0.55rem;
+  margin-top: 0.45rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.ontology-type-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.5rem;
+  border: 1px solid #dce5f5;
+  border-radius: 999px;
+  color: #3557b7;
+  background: #f2f5ff;
+  font-size: 0.76rem;
+  white-space: nowrap;
+}
+
+.ontology-entity-empty,
+.ontology-structure-empty {
+  margin: 0;
+  padding: 0.8rem 0.9rem;
+  color: var(--muted);
+  font-size: 0.86rem;
+}
+
+.ontology-relation-map {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ontology-relation-row {
+  justify-content: flex-start;
+  min-width: 0;
+  padding: 0.7rem 0.8rem;
+  border: 1px solid #e1e7f1;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.ontology-type-node {
+  min-width: 5rem;
+  padding: 0.38rem 0.65rem;
+  border: 1px solid #d8e2f4;
+  border-radius: 8px;
+  color: #263f83;
+  background: #f2f5fc;
+  text-align: center;
+  font-size: 0.84rem;
+  font-weight: 600;
+}
+
+.ontology-relation-edge {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  color: #4564bd;
+  font-size: 0.83rem;
+  font-weight: 600;
+}
+
+.kb-delete-confirm {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 1rem 1.1rem;
+  border: 1px solid #edc9c5;
+  border-radius: 12px;
+  background: #fff9f8;
+}
+
+.kb-delete-confirm h3,
+.kb-delete-confirm p {
+  margin: 0;
+}
+
+.kb-delete-confirm p {
+  margin-top: 0.3rem;
+  color: #76504c;
+  font-size: 0.86rem;
+}
+
+.danger-link {
+  min-height: 30px;
+  padding: 0.3rem 0.55rem;
+  border: 1px solid #f0cbc7;
+  border-radius: 7px;
+  color: #a63d36;
+  background: #fff;
+  font-size: 0.78rem;
+}
+
+.danger-link:hover:not(:disabled) {
+  color: #8b2924;
+  background: #fff3f1;
+}
+
+.danger-action {
+  border-color: #b63d36;
+  color: #fff;
+  background: #b63d36;
+}
+
+.danger-action:hover:not(:disabled) {
+  border-color: #982d27;
+  color: #fff;
+  background: #982d27;
+}
+
 .editor-layout {
   display: grid;
   grid-template-columns: minmax(0, 1.7fr) minmax(240px, 1fr);

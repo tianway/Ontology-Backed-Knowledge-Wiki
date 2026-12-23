@@ -8,6 +8,7 @@ import type {
   OntologyValidationResult,
   OntologyVersionRecord,
 } from "../types";
+import { OntologyStructureView } from "./OntologyStructureView";
 
 interface OntologyPanelProps {
   apiClient: KnowledgeApi;
@@ -240,6 +241,8 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
           {dirty ? <span className="badge badge-warn">草稿已修改</span> : null}
         </div>
       </div>
+
+      <OntologyStructureView schema={detail.draft.ontology} />
 
       <div className="editor-layout">
         <div className="editor-main">

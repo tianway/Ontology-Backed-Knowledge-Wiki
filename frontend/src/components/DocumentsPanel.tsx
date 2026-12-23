@@ -5,6 +5,8 @@ import type { DocumentRecord, JobRecord } from "../types";
 interface DocumentsPanelProps {
   apiClient: KnowledgeApi;
   kbId: string;
+  revision: number;
+  role?: string;
   documents: DocumentRecord[];
   jobs: JobRecord[];
   onChanged: () => Promise<void> | void;
@@ -34,7 +36,8 @@ function isFailedStatus(status?: string): boolean {
   return lowered === "failed" || lowered === "error";
 }
 
-export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: DocumentsPanelProps) {
+export function DocumentsPanel({ apiClient, kbId, revision, role, documents, jobs, onChanged }: DocumentsPanelProps) {
+  const canRemoveDocuments = role === "owner" || role === "editor";
   const tasks = jobs.filter((job) => job.kind === "parse" && job.state !== "completed");
   const hasPendingTask = tasks.some((job) => job.state === "queued" || job.state === "building");
   const [file, setFile] = useState<File | null>(null);
@@ -43,6 +46,8 @@ export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: 
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [actingOnTask, setActingOnTask] = useState(false);
+  const [documentPendingRemoval, setDocumentPendingRemoval] = useState<DocumentRecord | null>(null);
+  const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -83,6 +88,22 @@ export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: 
       setError(errorMessage(err));
     } finally {
       setActingOnTask(false);
+    }
+  }
+
+  async function handleDeleteDocument(document: DocumentRecord) {
+    setDeletingDocumentId(document.id);
+    setError(null);
+    setNotice(null);
+    try {
+      await apiClient.deleteDocument(kbId, document.id, revision);
+      setDocumentPendingRemoval(null);
+      setNotice(`已移除资料：${document.title || document.filename || document.id}`);
+      await onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setDeletingDocumentId(null);
     }
   }
 
@@ -187,6 +208,41 @@ export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: 
                   {doc.chunks !== undefined ? <div><dt>片段数</dt><dd>{String(doc.chunks)}</dd></div> : null}
                   {doc.created ? <div><dt>导入时间</dt><dd>{String(doc.created)}</dd></div> : null}
                 </dl>
+                {canRemoveDocuments ? (documentPendingRemoval?.id === doc.id ? (
+                  <div className="subsection" aria-label={`确认移除${doc.title || doc.filename || "资料"}`}>
+                    <p>此操作仅从当前草稿移除资料及其解析结果，已发布版本会保留。</p>
+                    <div className="button-row">
+                      <button
+                        type="button"
+                        disabled={deletingDocumentId !== null}
+                        onClick={() => void handleDeleteDocument(doc)}
+                      >
+                        {deletingDocumentId === doc.id ? "正在移除…" : "确认移除"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deletingDocumentId !== null}
+                        onClick={() => setDocumentPendingRemoval(null)}
+                      >
+                        取消
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      disabled={deletingDocumentId !== null}
+                      onClick={() => {
+                        setError(null);
+                        setNotice(null);
+                        setDocumentPendingRemoval(doc);
+                      }}
+                    >
+                      移除资料
+                    </button>
+                  </div>
+                )) : null}
               </li>
             ))}
           </ul>

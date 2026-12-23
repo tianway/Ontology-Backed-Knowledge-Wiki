@@ -162,6 +162,9 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
   const [creatingKb, setCreatingKb] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [deletingKb, setDeletingKb] = useState(false);
+  const [deletingKbId, setDeletingKbId] = useState<string | null>(null);
+  const [deleteKbError, setDeleteKbError] = useState<string | null>(null);
 
   const handleUnauthorized = useCallback(() => {
     apiClient.setToken("");
@@ -250,6 +253,23 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
       setCreateError(errorMessage(err));
     } finally {
       setCreatingKb(false);
+    }
+  }
+
+  async function handleDeleteKb(kbId: string) {
+    setDeleteKbError(null);
+    setDeletingKb(true);
+    try {
+      const revision = detail?.id === kbId ? detail.revision : undefined;
+      await apiClient.deleteKb(kbId, revision);
+      setDeletingKbId(null);
+      setDetail(null);
+      setSelectedKbId(null);
+      await refreshStatus();
+    } catch (err) {
+      setDeleteKbError(errorMessage(err));
+    } finally {
+      setDeletingKb(false);
     }
   }
 
@@ -410,8 +430,34 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                       {detail.active ? `活动版本：${detail.active}` : "未发布"}
                     </span>
                     <span className="badge">{detail.role === "reader" ? "发布修订" : "草稿修订"}：{detail.revision}</span>
+                    {detail.role === "owner" ? (
+                      <button
+                        type="button"
+                        className="danger-link"
+                        onClick={() => {
+                          setDeletingKbId(detail.id);
+                          setDeleteKbError(null);
+                        }}
+                      >删除知识库</button>
+                    ) : null}
                   </div>
                 </div>
+
+                {deletingKbId === detail.id ? (
+                  <section className="kb-delete-confirm" aria-label="确认删除知识库">
+                    <div>
+                      <h3>永久删除“{detail.name}”</h3>
+                      <p>该操作会删除资料、草稿、知识图谱和所有已发布版本，无法恢复。</p>
+                      {deleteKbError ? <p className="error-text" role="alert">{deleteKbError}</p> : null}
+                    </div>
+                    <div className="button-row">
+                      <button type="button" className="ghost small" disabled={deletingKb} onClick={() => setDeletingKbId(null)}>取消</button>
+                      <button type="button" className="danger-action" disabled={deletingKb} onClick={() => void handleDeleteKb(detail.id)}>
+                        {deletingKb ? "删除中…" : "永久删除知识库"}
+                      </button>
+                    </div>
+                  </section>
+                ) : null}
 
                 <nav className="tab-bar" aria-label="工作台导航">
                   {TABS.filter((item) => detail.role !== "reader" || ["overview", "wiki", "query"].includes(item.id)).map((item) => (
@@ -432,6 +478,8 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                   <DocumentsPanel
                     apiClient={apiClient}
                     kbId={detail.id}
+                    role={detail.role ?? "reader"}
+                    revision={detail.revision}
                     documents={detail.draft.documents}
                     jobs={detail.jobs}
                     onChanged={handleChanged}

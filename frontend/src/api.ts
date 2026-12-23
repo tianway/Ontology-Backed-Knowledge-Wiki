@@ -631,6 +631,8 @@ export interface KnowledgeApi {
   applyOntologyCandidate(kb: string, candidateId: string, revision: number): Promise<OntologySaveResult>;
   rejectOntologyCandidate(kb: string, candidateId: string): Promise<unknown>;
   uploadDocument(kb: string, file: File, title?: string): Promise<unknown>;
+  deleteDocument(kb: string, sourceId: string, revision?: number): Promise<{ revision: number; source_id: string }>;
+  deleteKb(kb: string, revision?: number): Promise<{ id: string }>;
   listCandidates(kb: string): Promise<CandidateRecord[]>;
   extractCandidates(kb: string, options?: ExtractCandidatesOptions): Promise<ExtractCandidatesResult>;
   confirmCandidate(kb: string, candidateId: string, revision?: number): Promise<unknown>;
@@ -851,6 +853,18 @@ export class WikiApiClient implements KnowledgeApi {
       method: "POST",
       body: form,
     });
+  }
+
+  deleteDocument(kb: string, sourceId: string, revision?: number): Promise<{ revision: number; source_id: string }> {
+    const query = typeof revision === "number" ? "?revision=" + revision : "";
+    return this.request("/kb/" + encodeURIComponent(kb) + "/documents/" + encodeURIComponent(sourceId) + query, {
+      method: "DELETE",
+    });
+  }
+
+  deleteKb(kb: string, revision?: number): Promise<{ id: string }> {
+    const query = typeof revision === "number" ? "?revision=" + revision : "";
+    return this.request("/kb/" + encodeURIComponent(kb) + query, { method: "DELETE" });
   }
 
   async listCandidates(kb: string): Promise<CandidateRecord[]> {

@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import shutil
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from uuid import uuid4
@@ -77,6 +78,27 @@ class Store:
         if hashlib.sha256(data).hexdigest() != key:
             raise ValueError('对象摘要不一致')
         return data
+
+    def delete_object(self, kb, key):
+        if self.bucket:
+            self.s3.delete_object(Bucket=self.bucket, Key=f'{kb}/{key}')
+        else:
+            (self.root / kb / key).unlink(missing_ok=True)
+
+    def delete_library_objects(self, kb):
+        if self.bucket:
+            paginator = self.s3.get_paginator('list_objects_v2')
+            for page in paginator.paginate(Bucket=self.bucket, Prefix=f'{kb}/'):
+                objects = [{'Key': item['Key']} for item in page.get('Contents', [])]
+                for offset in range(0, len(objects), 1000):
+                    result = self.s3.delete_objects(
+                        Bucket=self.bucket,
+                        Delete={'Objects': objects[offset:offset + 1000]},
+                    )
+                    if result.get('Errors'):
+                        raise RuntimeError('对象存储未能完整清理知识库文件')
+        else:
+            shutil.rmtree(self.root / kb, ignore_errors=True)
 
 
 def library(db, kb, actor, roles=None, revision=None, *, lock=False):

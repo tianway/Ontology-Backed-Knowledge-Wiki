@@ -9,6 +9,19 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("WikiApiClient", () => {
+  it("通过 DELETE 请求移除草稿资料和知识库", async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () => jsonResponse({ id: "kb-1", revision: 2, source_id: "src-1" }));
+    const client = new WikiApiClient({ token: "tok", fetchImpl: fetchMock as unknown as typeof fetch });
+
+    await client.deleteDocument("kb-1", "src-1", 4);
+    await client.deleteKb("kb-1", 4);
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, init?.method])).toEqual([
+      ["/api/kb/kb-1/documents/src-1?revision=4", "DELETE"],
+      ["/api/kb/kb-1?revision=4", "DELETE"],
+    ]);
+  });
+
   it("通过账户密码登录并返回 Bearer token", async () => {
     const fetchMock = vi.fn(async () => jsonResponse({ token: "session-token" }));
     const client = new WikiApiClient({

@@ -679,3 +679,42 @@ def test_model_extraction_rejects_forged_quote(store, monkeypatch):
     ])):
         with store.connect() as db, pytest.raises(ValidationFailure):
             ingest.extract_candidates(store, db, kb, actor='one', source_id=document['source_id'])
+
+
+def test_model_extraction_recovers_from_incomplete_deepseek_batches(monkeypatch):
+    from backend import ingest, models
+
+    monkeypatch.setenv('CHAT_MODEL', 'deepseek-flash')
+    monkeypatch.setenv('CHAT_BASE_URL', 'https://api.deepseek.com/v1')
+    lines = [f'Record {i}.' for i in range(5)]
+    doc = {'source_id': 'source', 'sha256': 'digest', 'text': '\n'.join(lines), 'chunks': []}
+    offset = 0
+    for i, line in enumerate(lines):
+        doc['chunks'].append({'chunk_id': str(i), 'location': {'char_start': offset, 'char_end': offset + len(line)}})
+        offset += len(line) + 1
+    draft = {'ontology': {'types': [], 'relations': []}, 'documents': {'source': doc}}
+    batches = []
+
+    def complete(request, *, timeout):
+        payload = json.loads(request.data)
+        if payload.get('thinking') != {'type': 'disabled'}:
+            raise TimeoutError
+        chunks = json.loads(payload['messages'][1]['content'])['chunks']
+        batches.append(len(chunks))
+        if [chunk['chunk_id'] for chunk in chunks] == ['0', '1']:
+            raise TimeoutError
+        if len(chunks) == 4:
+            response = {'finish_reason': 'length', 'message': {'content': '['}}
+        else:
+            items = [
+                {'id': chunk['chunk_id'], 'kind': 'claim', 'text': chunk['text'],
+                 'provenance': [{'chunk_id': chunk['chunk_id'], 'quote': chunk['text']}]}
+                for chunk in chunks
+            ]
+            response = {'finish_reason': 'stop', 'message': {'content': json.dumps(items)}}
+        return io.BytesIO(json.dumps({'choices': [response]}).encode())
+
+    monkeypatch.setattr(models.urllib.request, 'urlopen', complete)
+    proposals = ingest.propose_candidates('kb', draft, [doc])
+    assert batches == [4, 2, 1, 1, 2, 1]
+    assert [p['provenance'][0]['quote'] for p in proposals] == lines

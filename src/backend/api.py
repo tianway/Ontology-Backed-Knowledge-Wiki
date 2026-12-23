@@ -47,6 +47,21 @@ def require_revision(body):
     return revision
 
 
+def draft_references_source(draft, source_id):
+    def contains_reference(value):
+        if isinstance(value, dict):
+            if (value.get('source_id') or value.get('document_id')) == source_id:
+                return True
+            return any(contains_reference(child) for child in value.values())
+        if isinstance(value, list):
+            return any(contains_reference(child) for child in value)
+        return False
+
+    graph = (draft or {}).get('graph') or {}
+    pages = (draft or {}).get('pages') or {}
+    return contains_reference(pages) or contains_reference(graph)
+
+
 def schema_affected(old, new, draft):
     old = old if isinstance(old, dict) else {}
     new = new if isinstance(new, dict) else {}
@@ -221,6 +236,32 @@ def create_app(store=None, tokens=None, accounts=None, query_suggestions=None):
         with store.connect() as db:
             db.execute('insert into libraries(id,name,draft) values(%s,%s,%s)', (kb, body.name, Jsonb(draft)))
             db.execute("insert into members values(%s,%s,'owner')", (kb, actor))
+        return {'id': kb}
+
+    @app.delete('/api/kb/{kb}')
+    def delete_library(kb: str, revision: int | None = None, actor=Depends(identify)):
+        with store.connect() as db:
+            row = library(db, kb, actor, ['owner'], lock=True)
+            if revision is not None and row['revision'] != revision:
+                conflict(row['revision'])
+            db.execute(
+                "update jobs set state='cancelled',lease=null,expires=null "
+                "where kb=%s and state in ('queued','building')",
+                (kb,),
+            )
+            db.execute("select set_config('okw.deleting_kb', %s, true)", (kb,))
+            db.execute('delete from relations where kb=%s', (kb,))
+            db.execute('delete from entities where kb=%s', (kb,))
+            db.execute('delete from chunks where kb=%s', (kb,))
+            db.execute('delete from artifacts where kb=%s', (kb,))
+            db.execute('delete from releases where kb=%s', (kb,))
+            db.execute('delete from ontology_candidates where kb=%s', (kb,))
+            db.execute('delete from ontology_versions where kb=%s', (kb,))
+            db.execute('delete from revisions where kb=%s', (kb,))
+            db.execute('delete from jobs where kb=%s', (kb,))
+            db.execute('delete from members where kb=%s', (kb,))
+            db.execute('delete from libraries where id=%s', (kb,))
+        store.delete_library_objects(kb)
         return {'id': kb}
 
     @app.put('/api/kb/{kb}/members')
@@ -517,6 +558,53 @@ def create_app(store=None, tokens=None, accounts=None, query_suggestions=None):
     def get_document(kb: str, document_id: str, actor=Depends(identify)):
         with store.connect() as db:
             return ingest.get_document(db, kb, document_id, actor)
+
+    @app.delete('/api/kb/{kb}/documents/{document_id}')
+    def delete_document(kb: str, document_id: str, revision: int | None = None, actor=Depends(identify)):
+        object_key = None
+        with store.connect() as db:
+            row = library(db, kb, actor, EDIT, lock=True)
+            if revision is not None and row['revision'] != revision:
+                conflict(row['revision'])
+            draft = row['draft'] or {}
+            documents = draft.get('documents') or {}
+            document = documents.get(document_id)
+            if not isinstance(document, dict):
+                raise NotFoundError(f'资料不存在: {document_id}', stage='ingest')
+            if draft_references_source(draft, document_id):
+                raise HTTPException(409, '该资料仍被草稿图谱或 Wiki 引用，请先移除引用后再删除')
+
+            db.execute(
+                "update jobs set state='cancelled',lease=null,expires=null "
+                "where kb=%s and kind in ('parse','extract') and state in ('queued','building') "
+                "and (manifest->>'source_id'=%s or manifest->>'object_key'=%s)",
+                (kb, document_id, document.get('object_key')),
+            )
+            documents.pop(document_id)
+            draft['documents'] = documents
+            result = save(db, row, actor, 'document_deleted')
+            db.execute(
+                'delete from ontology_candidates where kb=%s and source_ids @> %s::jsonb',
+                (kb, Jsonb([document_id])),
+            )
+            object_key = document.get('object_key')
+            shared_in_draft = any(
+                item.get('object_key') == object_key for item in documents.values() if isinstance(item, dict)
+            )
+            published_documents = db.execute(
+                "select manifest->'documents' as documents from releases where kb=%s", (kb,)
+            ).fetchall()
+            shared_in_release = any(
+                item.get('object_key') == object_key
+                for version in published_documents
+                for item in (version['documents'] or {}).values()
+                if isinstance(item, dict)
+            )
+            if shared_in_draft or shared_in_release:
+                object_key = None
+        if object_key:
+            store.delete_object(kb, object_key)
+        return result
 
     @app.get('/api/kb/{kb}/candidates')
     def list_candidates(kb: str, status: str | None = None, actor=Depends(identify)):

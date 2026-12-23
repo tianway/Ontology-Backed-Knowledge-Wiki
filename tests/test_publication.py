@@ -411,3 +411,95 @@ def test_concurrent_publish_reuses_the_same_idempotency_key(app):
             second = pool.submit(submit)
             assert first.result(timeout=5)['id'] == second.result(timeout=5)['id']
         assert len(owner.get(f'/api/kb/{kb}/jobs').json()) == 1
+
+
+def test_document_delete_checks_draft_references_and_preserves_published_object(app):
+    with as_user(app, TOKEN_OWNER) as owner, as_user(app, TOKEN_REVIEWER) as reviewer:
+        kb, _, _, revision = setup_approved(app, owner, 'document-delete')
+        assert owner.put(f'/api/kb/{kb}/members', json={'actor': 'four', 'role': 'reviewer'}).status_code == 200
+        uploaded = owner.post(f'/api/kb/{kb}/documents', files={'file': ('proof.txt', b'One', 'text/plain')})
+        assert uploaded.status_code == 200, uploaded.text
+        from backend import worker
+        worker.run_once(app.state.store)
+        document = uploaded.json()['document']
+        path = app.state.store.root / kb / document['object_key']
+        assert path.exists()
+
+        denied = reviewer.delete(f'/api/kb/{kb}/documents/{document["id"]}')
+        assert denied.status_code == 403
+        draft_patch(
+            app,
+            kb,
+            lambda draft: draft.setdefault('pages', {}).update({
+                'cited': {'title': 'Cited', 'body': 'text', 'evidence': [{'source_id': document['id']}]}
+            }),
+            bump=True,
+        )
+        blocked = owner.delete(f'/api/kb/{kb}/documents/{document["id"]}')
+        assert blocked.status_code == 409
+        assert 'Wiki' in blocked.json()['detail']
+
+        draft_patch(app, kb, lambda draft: draft['pages'].clear(), bump=True)
+        revision = owner.get(f'/api/kb/{kb}').json()['revision']
+        job = publish(owner, kb, revision, 'keep-published-document')
+        assert process(owner, kb, job['id'])['state'] == 'published'
+        current_revision = owner.get(f'/api/kb/{kb}').json()['revision']
+        deleted = owner.delete(
+            f'/api/kb/{kb}/documents/{document["id"]}?revision={current_revision}'
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert owner.get(f'/api/kb/{kb}/documents').json() == []
+        assert path.exists()
+        with app.state.store.connect() as db:
+            published = db.execute(
+                "select manifest->'documents' ? %s as retained from releases where kb=%s and version=%s",
+                (document['id'], kb, job['id']),
+            ).fetchone()
+        assert published['retained'] is True
+
+        draft_upload = owner.post(
+            f'/api/kb/{kb}/documents', files={'file': ('draft-only.txt', b'Draft source', 'text/plain')}
+        )
+        assert draft_upload.status_code == 200, draft_upload.text
+        worker.run_once(app.state.store)
+        draft_document = draft_upload.json()['document']
+        draft_path = app.state.store.root / kb / draft_document['object_key']
+        assert draft_path.exists()
+        removed = owner.delete(f'/api/kb/{kb}/documents/{draft_document["id"]}')
+        assert removed.status_code == 200, removed.text
+        assert not draft_path.exists()
+
+
+def test_library_delete_is_owner_only_and_cleans_rows_and_objects(app):
+    with as_user(app, TOKEN_OWNER) as owner, as_user(app, TOKEN_EDITOR) as editor:
+        kb = create_kb(owner, 'delete-library')
+        assert owner.put(f'/api/kb/{kb}/members', json={'actor': 'two', 'role': 'editor'}).status_code == 200
+        uploaded = owner.post(f'/api/kb/{kb}/documents', files={'file': ('proof.txt', b'One', 'text/plain')})
+        assert uploaded.status_code == 200, uploaded.text
+        path = app.state.store.root / kb / uploaded.json()['document']['object_key']
+        assert path.exists()
+        denied = editor.delete(f'/api/kb/{kb}')
+        assert denied.status_code == 403
+        deleted = owner.delete(f'/api/kb/{kb}?revision=0')
+        assert deleted.status_code == 200, deleted.text
+        assert not path.parent.exists()
+        assert owner.get(f'/api/kb/{kb}').status_code == 404
+        with app.state.store.connect() as db:
+            for table in ('members', 'revisions', 'ontology_versions', 'ontology_candidates', 'jobs', 'releases', 'artifacts', 'entities', 'relations', 'chunks'):
+                assert db.execute(f'select count(*) as n from {table} where kb=%s', (kb,)).fetchone()['n'] == 0
+            assert db.execute('select count(*) as n from libraries where id=%s', (kb,)).fetchone()['n'] == 0
+
+
+def test_library_delete_scope_does_not_disable_release_immutability(app):
+    with as_user(app, TOKEN_OWNER) as owner:
+        retained_kb, _, _, revision = setup_approved(app, owner, 'retained-release')
+        published = publish(owner, retained_kb, revision, 'retained-release-key')
+        assert process(owner, retained_kb, published['id'])['state'] == 'published'
+        disposable_kb = create_kb(owner, 'disposable')
+        assert owner.delete(f'/api/kb/{disposable_kb}').status_code == 200
+        with pytest.raises(Exception, match='published versions are immutable'):
+            with app.state.store.connect() as db:
+                db.execute(
+                    'delete from releases where kb=%s and version=%s',
+                    (retained_kb, published['id']),
+                )

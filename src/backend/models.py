@@ -5,10 +5,20 @@ from __future__ import annotations
 import json
 import math
 import os
+import urllib.error
 import urllib.request
 from typing import Any
+from urllib.parse import urlsplit
 
 from .errors import ConfigurationError, ValidationFailure
+
+
+class ModelRequestTimeout(ConfigurationError):
+    pass
+
+
+class ChatOutputTruncated(ValidationFailure):
+    pass
 
 
 def _request_json(url: str, payload: dict[str, Any], key: str, timeout: float) -> dict[str, Any]:
@@ -23,6 +33,9 @@ def _request_json(url: str, payload: dict[str, Any], key: str, timeout: float) -
         with urllib.request.urlopen(request, timeout=timeout) as response:
             value = json.loads(response.read().decode('utf-8'))
     except Exception as exc:
+        cause = exc.reason if isinstance(exc, urllib.error.URLError) else exc
+        if isinstance(cause, TimeoutError):
+            raise ModelRequestTimeout('模型服务响应超时，请重试', stage='model') from exc
         raise ConfigurationError(f'模型服务请求失败: {type(exc).__name__}', stage='model') from exc
     if not isinstance(value, dict):
         raise ValidationFailure('模型服务返回格式无效', stage='model')
@@ -80,23 +93,27 @@ def embedding(text: str, *, model: str | None = None, base_url: str | None = Non
     return result
 
 
-def chat(messages: list[dict[str, Any]], *, model: str | None = None, base_url: str | None = None) -> str | None:
+def chat(
+    messages: list[dict[str, Any]], *, model: str | None = None, base_url: str | None = None,
+    structured: bool = False,
+) -> str | None:
     config = _config('CHAT', model, base_url)
     if config is None:
         return None
     selected_model, base_url, key, timeout = config
     if not base_url:
         raise ConfigurationError('已指定聊天模型但未配置 CHAT_BASE_URL', stage='model')
-    response = _request_json(
-        base_url + '/chat/completions',
-        {'model': selected_model, 'messages': messages, 'temperature': 0},
-        key,
-        timeout,
-    )
+    payload = {'model': selected_model, 'messages': messages, 'temperature': 0}
+    if structured and urlsplit(base_url).hostname == 'api.deepseek.com':
+        payload['thinking'] = {'type': 'disabled'}
+    response = _request_json(base_url + '/chat/completions', payload, key, timeout)
     choices = response.get('choices')
     if not isinstance(choices, list) or not choices:
         raise ValidationFailure('聊天模型未返回回答', stage='model')
-    message = choices[0].get('message') if isinstance(choices[0], dict) else None
+    choice = choices[0] if isinstance(choices[0], dict) else {}
+    if structured and choice.get('finish_reason') == 'length':
+        raise ChatOutputTruncated('抽取模型达到输出上限', stage='model')
+    message = choice.get('message')
     content = message.get('content') if isinstance(message, dict) else None
     return content if isinstance(content, str) else None
 

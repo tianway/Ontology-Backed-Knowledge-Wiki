@@ -56,6 +56,9 @@ CREATE TABLE IF NOT EXISTS chunks (
 CREATE INDEX IF NOT EXISTS fulltext ON chunks USING gin(terms);
 CREATE OR REPLACE FUNCTION releases_immutable_guard() RETURNS trigger AS $$
 BEGIN
+  IF TG_OP = 'DELETE' AND current_setting('okw.deleting_kb', true) = OLD.kb THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'published versions are immutable';
 END;
 $$ LANGUAGE plpgsql;
