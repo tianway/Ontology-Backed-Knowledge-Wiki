@@ -180,6 +180,8 @@ def test_documents_candidates_confirm_and_optimistic_revision(app):
         assert len(listed.json()) == 1
         assert listed.json()[0]['source_id'] == doc['source_id']
         assert 'text' not in listed.json()[0]
+        detail_documents = editor.get(f'/api/kb/{kb}').json()['draft']['documents']
+        assert next(iter(detail_documents.values()))['page_count'] >= 1
         assert reader.get(f'/api/kb/{kb}/documents').json() == []
         assert reader.get(f'/api/kb/{kb}/documents/{doc["source_id"]}').status_code == 404
         assert reader.get(f'/api/kb/{kb}/candidates').status_code == 403

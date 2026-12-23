@@ -14,6 +14,7 @@ from .store import (
     complete_job, cancel_job,
 )
 from .document_jobs import enqueue, queue_extraction
+from .parsing import estimate_page_count
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 EDIT = ('owner', 'editor')
@@ -283,6 +284,15 @@ def create_app(store=None, tokens=None, accounts=None, query_suggestions=None):
     def detail(kb: str, actor=Depends(identify)):
         with store.connect() as db:
             row = library(db, kb, actor)
+            draft = row.get('draft') or {}
+            documents = draft.get('documents') or {}
+            if isinstance(documents, dict):
+                for document in documents.values():
+                    if not isinstance(document, dict):
+                        continue
+                    page_count = document.get('page_count')
+                    if not isinstance(page_count, int) or page_count <= 0:
+                        document['page_count'] = estimate_page_count(str(document.get('text') or ''))
             if row['role'] == 'reader':
                 row['published'] = row.pop('draft')
             else:
