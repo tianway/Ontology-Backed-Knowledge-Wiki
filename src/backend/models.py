@@ -17,10 +17,6 @@ class ModelRequestTimeout(ConfigurationError):
     pass
 
 
-class ChatOutputTruncated(ValidationFailure):
-    pass
-
-
 def _request_json(url: str, payload: dict[str, Any], key: str, timeout: float) -> dict[str, Any]:
     headers = {'Content-Type': 'application/json'}
     if key:
@@ -112,7 +108,7 @@ def chat(
         raise ValidationFailure('聊天模型未返回回答', stage='model')
     choice = choices[0] if isinstance(choices[0], dict) else {}
     if structured and choice.get('finish_reason') == 'length':
-        raise ChatOutputTruncated('抽取模型达到输出上限', stage='model')
+        raise ValidationFailure('抽取模型达到输出上限', stage='model')
     message = choice.get('message')
     content = message.get('content') if isinstance(message, dict) else None
     return content if isinstance(content, str) else None

@@ -711,10 +711,12 @@ def test_model_extraction_recovers_from_incomplete_deepseek_batches(monkeypatch)
                  'provenance': [{'chunk_id': chunk['chunk_id'], 'quote': chunk['text']}]}
                 for chunk in chunks
             ]
+            if len(chunks) == 2:
+                items[0]['provenance'][0]['quote'] = 'invented quote'
             response = {'finish_reason': 'stop', 'message': {'content': json.dumps(items)}}
         return io.BytesIO(json.dumps({'choices': [response]}).encode())
 
     monkeypatch.setattr(models.urllib.request, 'urlopen', complete)
     proposals = ingest.propose_candidates('kb', draft, [doc])
-    assert batches == [4, 2, 1, 1, 2, 1]
+    assert batches == [4, 2, 1, 1, 2, 1, 1, 1]
     assert [p['provenance'][0]['quote'] for p in proposals] == lines
