@@ -298,10 +298,11 @@ def test_candidates_pending_edit_reject_confirm_and_provenance(store):
     assert entity['provenance'][0]['document_sha256'] == doc['sha256']
     with store.connect() as db:
         generated_pages = knowledge.list_pages(db, kb, 'two')
-    generated_item = next(page for page in generated_pages if page['title'] == 'Record A')
-    assert generated_item['generated_by'] == 'candidate_review'
-    assert '类型：Item' in generated_item['body']
-    assert generated_item['evidence'][0]['source_id'] == doc['source_id']
+    generated_document = next(page for page in generated_pages if page.get('generated_by') == 'candidate_review')
+    assert generated_document['title'] == 'inventory · 知识整理'
+    assert 'Record A' in generated_document['body']
+    assert '类型' not in generated_document['body']
+    assert generated_document['evidence'][0]['source_id'] == doc['source_id']
 
     # 端点未确认时不能确认关系。
     with store.connect() as db:
@@ -318,8 +319,10 @@ def test_candidates_pending_edit_reject_confirm_and_provenance(store):
     assert confirmed_rel['inverse']['target'] == confirmed_rel['relation']['source']
     with store.connect() as db:
         updated_pages = knowledge.list_pages(db, kb, 'two')
-    updated_item = next(page for page in updated_pages if page['title'] == 'Record A')
-    assert 'Record A' in updated_item['body'] and 'Owns' in updated_item['body']
+    updated_document = next(page for page in updated_pages if page.get('generated_by') == 'candidate_review')
+    assert 'Record A' in updated_document['body'] and 'Owns' in updated_document['body']
+    assert 'G-1' in updated_document['body']
+    assert len([page for page in updated_pages if page.get('generated_by') == 'candidate_review']) == 1
 
     # 拒绝候选不进入图。
     def rejectable(document, schema):

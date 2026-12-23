@@ -243,12 +243,24 @@ def test_documents_candidates_confirm_and_optimistic_revision(app):
 
         with app.state.store.connect() as db:
             row = library(db, kb, 'one')
-            row['draft']['pages'] = {}
+            row['draft']['pages'] = {
+                'old-entity-page-1': {
+                    'id': 'old-entity-page-1', 'title': '实体一', 'body': '旧版自动页',
+                    'evidence': [], 'generated_by': 'candidate_review',
+                },
+                'old-entity-page-2': {
+                    'id': 'old-entity-page-2', 'title': '实体二', 'body': '旧版自动页',
+                    'evidence': [], 'generated_by': 'candidate_review',
+                },
+            }
             save(db, row, 'one', 'test_clear_generated_pages')
         pages = editor.get(f'/api/kb/{kb}/pages')
         assert pages.status_code == 200
-        assert len(pages.json()['pages']) == 2
-        assert all(page.get('generated_by') == 'candidate_review' for page in pages.json()['pages'])
+        generated = [page for page in pages.json()['pages'] if page.get('generated_by') == 'candidate_review']
+        assert len(generated) == 1
+        assert len(pages.json()['pages']) == 1
+        assert generated[0]['title'] == '库存 · 知识整理'
+        assert 'W-1' in generated[0]['body'] and 'owns' not in generated[0]['body']
         missing = editor.post(f'/api/kb/{kb}/candidates/missing/confirm', json={'revision': revision})
         assert missing.status_code == 404
         assert missing.json()['error_code'] == 'NOT_FOUND'

@@ -868,27 +868,19 @@ def sync_confirmed_wiki_pages(draft: dict, actor: str) -> bool:
         for item in schema.get('relations', [])
         if isinstance(item, dict) and isinstance(item.get('id'), str)
     }
-    names = {
-        str(entity['id']): str(entity.get('name') or entity['id'])
-        for entity in entities
-    }
-    entity_page_ids = {
-        str(entity['id']): _generated_page_id('entity', entity['id'])
-        for entity in entities
-    }
+    names = {str(entity['id']): str(entity.get('name') or entity['id']) for entity in entities}
 
     def save_generated_page(
         page_id: str,
         title: str,
         body: str,
         evidence_items: list[dict],
-        links: list[str],
     ) -> None:
         nonlocal changed
         existing = pages.get(page_id)
         if isinstance(existing, dict) and existing.get('generated_by') != 'candidate_review':
             return
-        normalized_links = list(dict.fromkeys(link for link in links if link in pages or link in entity_page_ids.values()))
+        normalized_links: list[str] = []
         provenance = _merge_provenance(evidence_items)
         if (
             isinstance(existing, dict)
@@ -914,66 +906,89 @@ def sync_confirmed_wiki_pages(draft: dict, actor: str) -> bool:
         }
         changed = True
 
-    for entity in entities:
-        entity_id = str(entity['id'])
-        related = [
-            relation for relation in relations
-            if relation.get('source') == entity_id or relation.get('target') == entity_id
-        ]
-        type_definition = type_definitions.get(entity.get('type'), {})
-        property_names = {
-            prop.get('id'): prop.get('name') or prop.get('id')
-            for prop in type_definition.get('properties', [])
-            if isinstance(prop, dict) and isinstance(prop.get('id'), str)
-        }
-        lines = [
-            '## 实体概览',
-            f"- 类型：{type_definition.get('name') or entity.get('type') or '未分类'}",
-        ]
-        properties = entity.get('properties')
-        if isinstance(properties, dict) and properties:
-            lines.append('')
-            lines.append('## 属性')
-            lines.extend(
-                f'- {property_names.get(key, key)}：{_wiki_value(value)}'
-                for key, value in properties.items()
-            )
-        if related:
-            lines.append('')
-            lines.append('## 关系')
-            for relation in related:
-                source = str(relation.get('source') or '?')
-                target = str(relation.get('target') or '?')
-                relation_id = relation.get('kind') or relation.get('relation')
-                relation_name = relation_definitions.get(relation_id, {}).get('name') or relation_id or '关联'
-                direction = f"{names.get(source, source)} → {names.get(target, target)}"
-                lines.append(f'- {direction}（{relation_name}）')
-        links = [
-            entity_page_ids[target]
-            for relation in related
-            for target in (str(relation.get('target')), str(relation.get('source')))
-            if target != entity_id and target in entity_page_ids
-        ]
-        save_generated_page(
-            entity_page_ids[entity_id],
-            names[entity_id],
-            '\n'.join(lines),
-            [entity, *related],
-            links,
-        )
+    def has_source(item: dict, source_id: str) -> bool:
+        return any(evidence.get('source_id') == source_id for evidence in _item_provenance(item))
 
-    if claims:
-        claim_lines = ['## 已确认断言']
-        for claim in claims:
-            text = claim.get('text') or claim.get('statement') or claim.get('id') or '未命名断言'
-            claim_lines.append(f'- {_wiki_value(text)}')
-        save_generated_page(
-            _generated_page_id('claims', 'all'),
-            '已确认断言',
-            '\n'.join(claim_lines),
-            claims,
-            [],
-        )
+    expected_pages: set[str] = set()
+    documents = draft.get('documents') or {}
+    if isinstance(documents, dict):
+        for source_id, document in documents.items():
+            if not isinstance(document, dict):
+                continue
+            source_entities = [entity for entity in entities if has_source(entity, source_id)]
+            source_relations = [relation for relation in relations if has_source(relation, source_id)]
+            source_claims = [claim for claim in claims if has_source(claim, source_id)]
+            if not source_entities and not source_relations and not source_claims:
+                continue
+
+            page_id = _generated_page_id('document', source_id)
+            expected_pages.add(page_id)
+            title = str(document.get('title') or document.get('filename') or source_id)
+            lines = ['## 知识要点']
+            if source_entities:
+                lines.extend(['', '### 实体'])
+                grouped: dict[str, list[dict]] = {}
+                for entity in source_entities:
+                    grouped.setdefault(str(entity.get('type') or '未分类'), []).append(entity)
+                for type_id, items in grouped.items():
+                    type_definition = type_definitions.get(type_id, {})
+                    type_name = type_definition.get('name') or type_id
+                    lines.extend(['', f'#### {type_name}'])
+                    property_names = {
+                        prop.get('id'): prop.get('name') or prop.get('id')
+                        for prop in type_definition.get('properties', [])
+                        if isinstance(prop, dict) and isinstance(prop.get('id'), str)
+                    }
+                    for entity in items:
+                        lines.append(f"- **{names[str(entity['id'])]}**")
+                        properties = entity.get('properties')
+                        if isinstance(properties, dict):
+                            values = [
+                                f'{property_names.get(key, key)}：{_wiki_value(value)}'
+                                for key, value in properties.items()
+                            ]
+                            if values:
+                                lines.append(f"  - {'；'.join(values)}")
+
+            if source_relations:
+                lines.extend(['', '### 关系'])
+                seen_relations: set[tuple[str, str, str]] = set()
+                for relation in source_relations:
+                    source = str(relation.get('source') or '?')
+                    target = str(relation.get('target') or '?')
+                    relation_id = str(relation.get('kind') or relation.get('relation') or '关联')
+                    relation_definition = relation_definitions.get(relation_id, {})
+                    inverse_id = relation_definition.get('inverse')
+                    identity = (relation_id, source, target)
+                    inverse_identity = (str(inverse_id), target, source) if inverse_id else None
+                    if identity in seen_relations or inverse_identity in seen_relations:
+                        continue
+                    seen_relations.add(identity)
+                    relation_name = relation_definition.get('name') or relation_id
+                    lines.append(f'- {names.get(source, source)} —{relation_name}→ {names.get(target, target)}')
+
+            if source_claims:
+                lines.extend(['', '### 断言'])
+                lines.extend(
+                    f"- {_wiki_value(claim.get('text') or claim.get('statement') or claim.get('id') or '未命名断言')}"
+                    for claim in source_claims
+                )
+
+            save_generated_page(
+                page_id,
+                f'{title} · 知识整理',
+                '\n'.join(lines),
+                [*source_entities, *source_relations, *source_claims],
+            )
+
+    for page_id, page in list(pages.items()):
+        if (
+            isinstance(page, dict)
+            and page.get('generated_by') == 'candidate_review'
+            and page_id not in expected_pages
+        ):
+            del pages[page_id]
+            changed = True
     return changed
 
 
