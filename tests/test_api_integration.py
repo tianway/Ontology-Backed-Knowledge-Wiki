@@ -238,6 +238,17 @@ def test_documents_candidates_confirm_and_optimistic_revision(app):
         assert by_id[item_c['id']]['status'] == 'confirmed'
         assert by_id[group_c['id']]['status'] == 'confirmed'
         assert by_id[rel_c['id']]['status'] == 'confirmed'
+
+        from backend.store import library, save
+
+        with app.state.store.connect() as db:
+            row = library(db, kb, 'one')
+            row['draft']['pages'] = {}
+            save(db, row, 'one', 'test_clear_generated_pages')
+        pages = editor.get(f'/api/kb/{kb}/pages')
+        assert pages.status_code == 200
+        assert len(pages.json()['pages']) == 2
+        assert all(page.get('generated_by') == 'candidate_review' for page in pages.json()['pages'])
         missing = editor.post(f'/api/kb/{kb}/candidates/missing/confirm', json={'revision': revision})
         assert missing.status_code == 404
         assert missing.json()['error_code'] == 'NOT_FOUND'

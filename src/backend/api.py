@@ -666,6 +666,11 @@ def create_app(store=None, tokens=None, accounts=None, query_suggestions=None):
     def list_pages(kb: str, actor=Depends(identify)):
         with store.connect() as db:
             row = library(db, kb, actor)
+            if row.get('role') in EDIT:
+                draft = row['draft'] or {}
+                if ingest.sync_confirmed_wiki_pages(draft, actor):
+                    row['draft'] = draft
+                    row['revision'] = save(db, row, actor, 'wiki_graph_synced')['revision']
             return {'revision': row['revision'], 'pages': knowledge.list_pages(db, kb, actor)}
 
     @app.get('/api/kb/{kb}/pages/{page_id}')

@@ -847,11 +847,12 @@ def _merge_provenance(items: list[dict]) -> list[dict]:
     return merged
 
 
-def _sync_generated_wiki_pages(draft: dict, actor: str) -> None:
+def sync_confirmed_wiki_pages(draft: dict, actor: str) -> bool:
     """从已确认图草稿同步机器生成的 Wiki 页面，保留手工页面。"""
     pages = draft.setdefault('pages', {})
     if not isinstance(pages, dict):
-        return
+        return False
+    changed = False
     graph = draft.get('graph') or {}
     schema = draft.get('ontology') or {}
     entities = [item for item in graph.get('entities') or [] if isinstance(item, dict) and item.get('id')]
@@ -883,6 +884,7 @@ def _sync_generated_wiki_pages(draft: dict, actor: str) -> None:
         evidence_items: list[dict],
         links: list[str],
     ) -> None:
+        nonlocal changed
         existing = pages.get(page_id)
         if isinstance(existing, dict) and existing.get('generated_by') != 'candidate_review':
             return
@@ -910,6 +912,7 @@ def _sync_generated_wiki_pages(draft: dict, actor: str) -> None:
             'generated': True,
             'generated_by': 'candidate_review',
         }
+        changed = True
 
     for entity in entities:
         entity_id = str(entity['id'])
@@ -971,6 +974,7 @@ def _sync_generated_wiki_pages(draft: dict, actor: str) -> None:
             claims,
             [],
         )
+    return changed
 
 
 def confirm_candidate(
@@ -1105,7 +1109,7 @@ def confirm_candidate(
     candidate.update(updated)
     draft['candidates'] = candidates
     draft['graph'] = graph
-    _sync_generated_wiki_pages(draft, actor)
+    sync_confirmed_wiki_pages(draft, actor)
     row['draft'] = draft
     result = save(db, row, actor, 'candidate_confirmed')
     response['revision'] = result['revision']
