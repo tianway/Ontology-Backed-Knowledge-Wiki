@@ -1067,8 +1067,8 @@ input[type="file"] {
 .ontology-graph-canvas {
   display: block;
   width: 100%;
-  min-width: 520px;
-  min-height: 220px;
+  min-width: 460px;
+  min-height: 180px;
 }
 
 .ontology-graph-arrow {
@@ -1083,7 +1083,7 @@ input[type="file"] {
 
 .ontology-graph-edge text {
   fill: #4564bd;
-  font-size: 12px;
+  font-size: 10px;
   font-weight: 600;
 }
 
@@ -1095,13 +1095,13 @@ input[type="file"] {
 
 .ontology-graph-node text {
   fill: #263f83;
-  font-size: 14px;
+  font-size: 12px;
   font-weight: 650;
 }
 
 .ontology-graph-node .ontology-graph-node-id {
   fill: var(--muted);
-  font-size: 11px;
+  font-size: 9px;
   font-weight: 400;
 }
 

@@ -22,16 +22,22 @@ function valueLabel(value: unknown): string {
 
 function relationGraph(schema: OntologySchema) {
   const columns = Math.max(1, Math.ceil(Math.sqrt(schema.types.length)));
-  const nodeWidth = 176;
-  const nodeHeight = 58;
-  const gapX = 100;
-  const gapY = 94;
+  const nodeWidth = 132;
+  const nodeHeight = 44;
+  const gapX = 74;
+  const gapY = 60;
   const positions = new Map(schema.types.map((type, index) => [type.id, {
     x: 40 + (index % columns) * (nodeWidth + gapX),
     y: 32 + Math.floor(index / columns) * (nodeHeight + gapY),
   }]));
   const rows = Math.ceil(schema.types.length / columns);
-  return { positions, width: 80 + columns * nodeWidth + (columns - 1) * gapX, height: 70 + rows * nodeHeight + Math.max(0, rows - 1) * gapY };
+  return {
+    positions,
+    nodeWidth,
+    nodeHeight,
+    width: 80 + columns * nodeWidth + (columns - 1) * gapX,
+    height: 70 + rows * nodeHeight + Math.max(0, rows - 1) * gapY,
+  };
 }
 
 export function OntologyStructureView({ schema }: { schema: OntologySchema | null }) {
@@ -113,12 +119,12 @@ export function OntologyStructureView({ schema }: { schema: OntologySchema | nul
                       const source = graph.positions.get(relation.source);
                       const target = graph.positions.get(relation.target);
                       if (!source || !target) return null;
-                      const sx = source.x + 88;
-                      const sy = source.y + 29;
-                      const tx = target.x + 88;
-                      const ty = target.y + 29;
+                      const sx = source.x + graph.nodeWidth / 2;
+                      const sy = source.y + graph.nodeHeight / 2;
+                      const tx = target.x + graph.nodeWidth / 2;
+                      const ty = target.y + graph.nodeHeight / 2;
                       const path = relation.source === relation.target
-                        ? "M " + (sx + 78) + " " + sy + " C " + (sx + 135) + " " + (sy - 80) + ", " + (sx - 135) + " " + (sy - 80) + ", " + (sx - 78) + " " + sy
+                        ? "M " + (sx + graph.nodeWidth / 2 - 4) + " " + sy + " C " + (sx + 84) + " " + (sy - 58) + ", " + (sx - 84) + " " + (sy - 58) + ", " + (sx - graph.nodeWidth / 2 + 4) + " " + sy
                         : "M " + sx + " " + sy + " L " + tx + " " + ty;
                       return (
                         <g key={relation.id} className="ontology-graph-edge">
@@ -131,9 +137,9 @@ export function OntologyStructureView({ schema }: { schema: OntologySchema | nul
                       const point = graph.positions.get(type.id)!;
                       return (
                         <g key={type.id} className="ontology-graph-node" transform={"translate(" + point.x + " " + point.y + ")"}>
-                          <rect width="176" height="58" rx="12" />
-                          <text x="88" y="25" textAnchor="middle">{type.name}</text>
-                          <text className="ontology-graph-node-id" x="88" y="44" textAnchor="middle">{type.id}</text>
+                          <rect width={graph.nodeWidth} height={graph.nodeHeight} rx="10" />
+                          <text x={graph.nodeWidth / 2} y="20" textAnchor="middle">{type.name}</text>
+                          <text className="ontology-graph-node-id" x={graph.nodeWidth / 2} y="35" textAnchor="middle">{type.id}</text>
                         </g>
                       );
                     })}
