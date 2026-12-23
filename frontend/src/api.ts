@@ -17,6 +17,7 @@ import type { PublishedSource,
   OntologyVersionRecord,
   PagesResponse,
   PublishResult,
+  QueryBlock,
   QueryResponse,
   Release,
   RollbackResult,
@@ -532,6 +533,50 @@ function normalizeExtractResult(raw: unknown): ExtractCandidatesResult {
   };
 }
 
+function normalizeQueryBlocks(raw: unknown): QueryBlock[] {
+  return arrayValue(raw)
+    .filter(isRecord)
+    .map((block) => {
+      const type = text(block.type);
+      if (!type) return null;
+      const item: Record<string, unknown> = { ...block, type };
+      if (Array.isArray(block.evidence_ids)) {
+        item.evidence_ids = block.evidence_ids.filter(
+          (value): value is string => typeof value === "string",
+        );
+      }
+      if (type === "graph_path") {
+        item.nodes = arrayValue(block.nodes).filter(isRecord);
+        item.edges = arrayValue(block.edges)
+          .filter(isRecord)
+          .map((edge) => ({
+            ...edge,
+            evidence_ids: Array.isArray(edge.evidence_ids)
+              ? edge.evidence_ids.filter((value): value is string => typeof value === "string")
+              : [],
+          }));
+      }
+      if (type === "table" || type === "comparison") {
+        item.columns = arrayValue(block.columns).filter(
+          (value): value is string => typeof value === "string",
+        );
+        item.rows = arrayValue(block.rows)
+          .filter(isRecord)
+          .map((row) => ({
+            ...row,
+            cells: arrayValue(row.cells).map((cell) =>
+              typeof cell === "string" ? cell : String(cell ?? ""),
+            ),
+            evidence_ids: Array.isArray(row.evidence_ids)
+              ? row.evidence_ids.filter((value): value is string => typeof value === "string")
+              : [],
+          }));
+      }
+      return item as QueryBlock;
+    })
+    .filter((block): block is QueryBlock => block !== null);
+}
+
 function normalizeQueryResponse(raw: unknown): QueryResponse {
   const data = isRecord(raw) ? raw : {};
   const evidenceRaw = data.evidence ?? data.evidences ?? data.citations;
@@ -545,6 +590,7 @@ function normalizeQueryResponse(raw: unknown): QueryResponse {
     answer: text(data.answer ?? data.message),
     status: text(data.status) || undefined,
     evidence: evidenceList.map(normalizeEvidenceItem),
+    blocks: normalizeQueryBlocks(data.blocks),
     notices: arrayValue(data.notices)
       .map((item) =>
         isRecord(item) ? text(item.message ?? item.text ?? item.code) : text(item),

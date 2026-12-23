@@ -1483,6 +1483,75 @@ blockquote {
   white-space: pre-wrap;
 }
 
+.answer-block {
+  border-top: 1px solid var(--border);
+  padding-top: 0.55rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.answer-block h4 {
+  margin: 0;
+  font-size: 0.9rem;
+}
+
+.block-evidence-list,
+.graph-path-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  font-size: 0.86rem;
+}
+
+.graph-path-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.evidence-ref {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  padding: 0.05rem 0.45rem;
+  font-size: 0.76rem;
+  color: var(--accent);
+}
+
+.evidence-ref.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.graph-scope-note {
+  margin: 0;
+  font-size: 0.78rem;
+}
+
+.block-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.block-table th,
+.block-table td {
+  border: 1px solid var(--border);
+  padding: 0.35rem 0.45rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.block-table th {
+  background: var(--surface);
+  font-weight: 600;
+}
+
 /* Responsive */
 @media (max-width: 980px) {
   .workspace {

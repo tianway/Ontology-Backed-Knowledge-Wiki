@@ -221,6 +221,68 @@ describe("WikiApiClient", () => {
     });
   });
 
+  it("解析结构化回答 blocks 并保留未知类型供安全忽略", async () => {
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        version: "rel-1",
+        answer: "兼容回答",
+        evidence: [{ id: "e1", source_id: "doc-1", quote: "证据原文" }],
+        blocks: [
+          { type: "summary", text: "结构化摘要", evidence_ids: ["e1", 3] },
+          { type: "evidence", title: "关键证据", evidence_ids: ["e1"] },
+          {
+            type: "graph_path",
+            version: "rel-1",
+            truncated: true,
+            nodes: [{ id: "n1", name: "A" }],
+            edges: [{ id: "r1", source: "n1", target: "n2", kind: "owns", evidence_ids: ["e1", null] }],
+          },
+          {
+            type: "comparison",
+            title: "对比要点",
+            columns: ["对比项", "内容", "证据"],
+            rows: [{ cells: ["A", "x", "e1"], evidence_ids: ["e1", 2] }],
+          },
+          {
+            type: "table",
+            title: "资料要点",
+            columns: ["条目", "内容", "证据"],
+            rows: [{ cells: ["1", "y", "e1"], evidence_ids: ["e1"] }],
+          },
+          { type: "future_widget", value: 1 },
+        ],
+      }),
+    );
+    const client = new WikiApiClient({
+      token: "tok",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+    const result = await client.query("kb-1", "问题");
+    expect(result.blocks).toHaveLength(6);
+    expect(result.blocks?.[0]).toMatchObject({
+      type: "summary",
+      text: "结构化摘要",
+      evidence_ids: ["e1"],
+    });
+    expect(result.blocks?.[1]).toMatchObject({
+      type: "evidence",
+      title: "关键证据",
+      evidence_ids: ["e1"],
+    });
+    expect(result.blocks?.[2]).toMatchObject({ type: "graph_path", truncated: true });
+    const graphBlock = result.blocks?.[2] as { edges?: Array<{ evidence_ids?: string[] }> };
+    expect(graphBlock.edges?.[0].evidence_ids).toEqual(["e1"]);
+    expect(result.blocks?.[3]).toMatchObject({ type: "comparison", title: "对比要点" });
+    const comparisonBlock = result.blocks?.[3] as {
+      columns?: string[];
+      rows?: Array<{ cells?: string[]; evidence_ids?: string[] }>;
+    };
+    expect(comparisonBlock.columns).toEqual(["对比项", "内容", "证据"]);
+    expect(comparisonBlock.rows?.[0].evidence_ids).toEqual(["e1"]);
+    expect(result.blocks?.[4]).toMatchObject({ type: "table", title: "资料要点" });
+    expect(result.blocks?.[5]).toMatchObject({ type: "future_widget" });
+  });
+
   it("将 409 修订冲突解析为带版本信息的 ApiClientError", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse(

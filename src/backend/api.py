@@ -6,7 +6,7 @@ from fastapi import FastAPI, Depends, Header, HTTPException, File, Form, UploadF
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, StringConstraints, Field
 from psycopg.types.json import Jsonb
-from . import ingest, knowledge, models
+from . import ingest, knowledge, models, retrieval
 from .errors import BackendError, NotFoundError, ValidationFailure, safe_error_message
 from .store import (
     Store, library, uid, save, release, conflict,
@@ -39,6 +39,15 @@ class Login(BaseModel):
 class Query(BaseModel):
     question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)]
     limit: int = Field(default=5, ge=1, le=20)
+
+
+class GraphQuery(BaseModel):
+    question: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=500)] | None = None
+    entity_id: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)] | None = None
+    max_depth: int = Field(default=2, ge=0, le=6)
+    max_nodes: int = Field(default=50, ge=1, le=200)
+    max_edges: int = Field(default=100, ge=1, le=500)
+    relation_types: list[Name] | None = None
 
 
 def require_revision(body):
@@ -351,6 +360,44 @@ def create_app(store=None, tokens=None, accounts=None, query_suggestions=None):
             version = library(db, kb, actor)['active']
             graph = release(db, kb, version)['manifest']['graph'] if version else {}
             return {'version': version, **{key: graph.get(key, []) for key in ('entities', 'relations', 'claims')}}
+
+    @app.post('/api/kb/{kb}/graph/query')
+    def query_graph(kb: str, body: GraphQuery, actor=Depends(identify)):
+        if body.question is None and body.entity_id is None:
+            raise HTTPException(422, '需要提供问题或起始实体')
+        with store.connect() as db:
+            version = library(db, kb, actor)['active']
+            if not version:
+                return {
+                    'kb': kb,
+                    'version': None,
+                    'status': 'uninitialized',
+                    'query': {
+                        'question': body.question,
+                        'entity_id': body.entity_id,
+                        'max_depth': body.max_depth,
+                        'max_nodes': body.max_nodes,
+                        'max_edges': body.max_edges,
+                        'relation_types': body.relation_types,
+                    },
+                    'seed_entity_ids': [],
+                    'nodes': [],
+                    'edges': [],
+                    'truncated': False,
+                    'truncation': {'depth': False, 'nodes': False, 'edges': False},
+                }
+            release(db, kb, version)
+            return retrieval.graph_query(
+                db,
+                kb,
+                version,
+                question=body.question,
+                entity_id=body.entity_id,
+                max_depth=body.max_depth,
+                max_nodes=body.max_nodes,
+                max_edges=body.max_edges,
+                relation_types=body.relation_types,
+            )
 
     @app.post('/api/kb/{kb}/ontology/validate')
     def validate(kb: str, schema: dict, actor=Depends(identify)):

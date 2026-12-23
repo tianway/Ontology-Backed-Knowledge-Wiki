@@ -485,6 +485,252 @@ def test_qa_generator_grounding_citations_and_evidence_only_prompt(store):
     assert extractive['evidence'][0]['version'] == version
 
 
+def test_bounded_graph_query_returns_evidence_and_truncation(store):
+    from backend import retrieval
+
+    kb = make_kb(store)
+    setup_ontology(store, kb)
+    doc = upload(store, kb, 'alpha.md', DOC_ALPHA)
+    confirm_all(store, kb, doc)
+    version, manifest = publish(store, kb)
+    graph = manifest['graph']
+    by_name = {entity['name']: entity for entity in graph['entities']}
+    assert 'G-1' in by_name and 'R-1' in by_name
+
+    with store.connect() as db:
+        found = retrieval.graph_query(
+            db, kb, version, question='G-1 owns R-1', max_depth=2, max_nodes=10, max_edges=10
+        )
+    assert found['version'] == version and found['kb'] == kb
+    assert {node['name'] for node in found['nodes']} >= {'G-1', 'R-1'}
+    assert found['truncated'] is False
+    edge = next(item for item in found['edges'] if item['kind'] == 'owns')
+    assert edge['source'] == by_name['G-1']['id']
+    assert edge['target'] == by_name['R-1']['id']
+    assert edge['provenance']
+    evidence = edge['provenance'][0]
+    assert evidence['source_id'] == doc['source_id']
+    assert evidence['document_id'] == doc['source_id']
+    assert evidence['quote'] and 'owns' in evidence['quote']
+    assert evidence['char_start'] < evidence['char_end']
+    assert evidence['location']['char_start'] == evidence['char_start']
+    assert evidence['location']['char_end'] == evidence['char_end']
+
+    with store.connect() as db:
+        filtered = retrieval.graph_query(
+            db, kb, version, question='G-1 owns R-1', relation_types=['not_exists']
+        )
+    assert filtered['edges'] == []
+
+    with store.connect() as db:
+        shallow = retrieval.graph_query(
+            db, kb, version, entity_id=by_name['G-1']['id'], max_depth=0
+        )
+    assert {node['id'] for node in shallow['nodes']} == {by_name['G-1']['id']}
+    assert shallow['edges'] == []
+    assert shallow['truncated'] is True and shallow['truncation']['depth'] is True
+
+    with store.connect() as db:
+        small = retrieval.graph_query(
+            db, kb, version, entity_id=by_name['G-1']['id'], max_depth=2, max_nodes=1
+        )
+    assert len(small['nodes']) == 1
+    assert small['edges'] == []
+    assert small['truncated'] is True and small['truncation']['nodes'] is True
+
+    # 关系自身没有证据时，不拿端点实体的证据冒充关系证据。
+    custom_manifest = dict(manifest)
+    custom_manifest['graph'] = {
+        'entities': manifest['graph']['entities'],
+        'relations': [dict(relation, provenance=[]) for relation in manifest['graph']['relations']],
+        'claims': [],
+    }
+    with store.connect() as db:
+        no_relation_evidence = retrieval.graph_query(
+            db, kb, version, entity_id=by_name['G-1']['id'], manifest=custom_manifest
+        )
+    assert no_relation_evidence['edges']
+    assert all(edge['provenance'] == [] for edge in no_relation_evidence['edges'])
+
+
+def test_graph_query_api_is_active_release_bound_and_permissioned(store):
+    from fastapi.testclient import TestClient
+
+    from backend.api import create_app
+
+    kb = make_kb(store)
+    setup_ontology(store, kb)
+    doc = upload(store, kb, 'alpha.md', DOC_ALPHA)
+    confirm_all(store, kb, doc)
+    version, _ = publish(store, kb)
+    app = create_app(store, {'owner': 'one', 'reader': 'three', 'outsider': 'e'})
+
+    with TestClient(app, headers={'Authorization': 'Bearer owner'}) as owner:
+        response = owner.post(
+            f'/api/kb/{kb}/graph/query',
+            json={'question': 'G-1 owns R-1', 'max_depth': 2, 'max_nodes': 10, 'max_edges': 10},
+        )
+        assert response.status_code == 200, response.text
+        data = response.json()
+        assert data['version'] == version
+        assert data['edges']
+        assert owner.post(f'/api/kb/{kb}/graph/query', json={}).status_code == 422
+
+        # 发布后修改草稿图，图查询仍只读取活动发布版本。
+        with store.connect() as db:
+            row = db.execute('select draft from libraries where id=%s', (kb,)).fetchone()
+            draft = row['draft']
+            draft['graph']['entities'].append(
+                {'id': 'draft-only', 'type': 'item', 'name': 'DraftOnly', 'properties': {}, 'provenance': []}
+            )
+            db.execute('update libraries set draft=%s where id=%s', (Jsonb(draft), kb))
+        draft_response = owner.post(
+            f'/api/kb/{kb}/graph/query', json={'entity_id': 'draft-only'}
+        )
+        assert draft_response.status_code == 200
+        assert draft_response.json()['nodes'] == []
+
+    with TestClient(app, headers={'Authorization': 'Bearer reader'}) as reader:
+        assert reader.post(
+            f'/api/kb/{kb}/graph/query', json={'question': 'G-1 owns R-1'}
+        ).status_code == 200
+    with TestClient(app, headers={'Authorization': 'Bearer outsider'}) as outsider:
+        assert outsider.post(
+            f'/api/kb/{kb}/graph/query', json={'question': 'G-1 owns R-1'}
+        ).status_code == 404
+
+
+def test_qa_blocks_reference_existing_evidence_and_add_graph_path(store):
+    from qa import search as qa_search
+    from qa.search import answer
+
+    kb = make_kb(store)
+    setup_ontology(store, kb)
+    doc = upload(store, kb, 'alpha.md', DOC_ALPHA)
+    confirm_all(store, kb, doc)
+    version, _ = publish(store, kb)
+    frozen = frozen_release(store, kb, version)
+
+    with store.connect() as db:
+        result = answer(db, kb, frozen, 'G-1 owns R-1', 5, store=store)
+    assert result['status'] in {'answered', 'answered_with_caveats'}
+    evidence_ids = {entry['id'] for entry in result['evidence']}
+    assert [block['type'] for block in result['blocks']][:2] == ['summary', 'evidence']
+    assert 'graph_path' in [block['type'] for block in result['blocks']]
+    for block in result['blocks']:
+        assert set(block.get('evidence_ids') or []) <= evidence_ids
+        for edge in block.get('edges') or []:
+            assert edge['evidence_ids']
+            assert set(edge['evidence_ids']) <= evidence_ids
+    graph_block = next(block for block in result['blocks'] if block['type'] == 'graph_path')
+    assert graph_block['version'] == version
+    assert graph_block['scope'] == 'neighborhood' and graph_block['note']
+    assert graph_block['edges']
+    assert result['answer'] and result['claims'] and result['citations'] and result['evidence']
+
+    # 只提到一个实体的常见关系问题也能展示关系邻域；limit=1 时由关系 provenance 补齐证据。
+    with store.connect() as db:
+        related = answer(db, kb, frozen, 'G-1 的关系', 1, store=store)
+    related_graph = next(
+        block for block in related['blocks'] if block['type'] == 'graph_path'
+    )
+    related_ids = {entry['id'] for entry in related['evidence']}
+    assert related_graph['edges']
+    for edge in related_graph['edges']:
+        assert edge['evidence_ids']
+        assert set(edge['evidence_ids']) <= related_ids
+        for evidence_id in edge['evidence_ids']:
+            entry = next(item for item in related['evidence'] if item['id'] == evidence_id)
+            assert entry['version'] == version
+            assert entry['source_id'] == doc['source_id']
+
+    with store.connect() as db:
+        ordinary = answer(db, kb, frozen, 'G-1 的数量', 5, store=store)
+    assert 'graph_path' not in [block['type'] for block in ordinary['blocks']]
+
+    sanitized = qa_search._sanitize_blocks(
+        [
+            {
+                'type': 'graph_path',
+                'nodes': [{'id': 'a'}, {'id': 'b'}],
+                'edges': [
+                    {'source': 'a', 'target': 'b', 'evidence_ids': []},
+                    {'source': 'a', 'target': 'b', 'evidence_ids': ['e1']},
+                ],
+            }
+        ],
+        {'e1': {'id': 'e1'}},
+    )
+    assert len(sanitized[0]['edges']) == 1
+
+    with store.connect() as db:
+        normal = answer(db, kb, frozen, 'Alpha record', 5, store=store)
+    assert [block['type'] for block in normal['blocks']] == ['summary', 'evidence']
+    normal_ids = {entry['id'] for entry in normal['evidence']}
+    assert set(normal['blocks'][0]['evidence_ids']) <= normal_ids
+
+    with store.connect() as db:
+        empty = answer(db, kb, frozen, 'zzz-unknown-token', 5, store=store)
+    assert empty['status'] == 'insufficient_evidence'
+    assert [block['type'] for block in empty['blocks']] == ['summary', 'evidence']
+    assert all(block['evidence_ids'] == [] for block in empty['blocks'])
+
+
+def test_qa_comparison_and_table_blocks_use_validated_claims(store):
+    from qa.search import answer
+
+    kb = make_kb(store)
+    setup_ontology(store, kb)
+    upload(store, kb, 'alpha.md', DOC_ALPHA)
+    upload(store, kb, 'beta.md', DOC_BETA)
+    version, _ = publish(store, kb)
+    frozen = frozen_release(store, kb, version)
+
+    def generator(messages, evidence):
+        claims = []
+        for item in evidence[:2]:
+            quote = item.get('quote') or item.get('text') or ''
+            if quote:
+                claims.append({'text': quote[:120], 'evidence_ids': [item['id']]})
+        claims.append({'text': '虚构结论', 'evidence_ids': ['e999']})
+        return {'answer': '模型回答', 'claims': claims}
+
+    with store.connect() as db:
+        compared = answer(
+            db, kb, frozen, '对比 Alpha 和 Beta 的说明', 5, generator=generator, store=store
+        )
+    comparison = next(
+        block for block in compared['blocks'] if block['type'] == 'comparison'
+    )
+    compared_ids = {entry['id'] for entry in compared['evidence']}
+    assert comparison['columns'] == ['对比项', '内容', '证据']
+    assert comparison['rows']
+    for row in comparison['rows']:
+        assert row['evidence_ids']
+        assert set(row['evidence_ids']) <= compared_ids
+        assert len(row['cells']) == len(comparison['columns'])
+        assert set(comparison['evidence_ids']) <= compared_ids
+
+    with store.connect() as db:
+        listed = answer(
+            db, kb, frozen, '列出 Alpha 和 Beta 的说明', 5, generator=generator, store=store
+        )
+    table = next(block for block in listed['blocks'] if block['type'] == 'table')
+    listed_ids = {entry['id'] for entry in listed['evidence']}
+    assert table['columns'] == ['条目', '内容', '证据']
+    assert table['rows']
+    for row in table['rows']:
+        assert row['evidence_ids']
+        assert set(row['evidence_ids']) <= listed_ids
+
+    with store.connect() as db:
+        empty = answer(
+            db, kb, frozen, '对比 zzz-unknown-token', 5, generator=generator, store=store
+        )
+    assert empty['status'] == 'insufficient_evidence'
+    assert not any(block['type'] in {'comparison', 'table'} for block in empty['blocks'])
+
+
 def test_optional_vector_index_and_search(store):
     from backend import retrieval
 

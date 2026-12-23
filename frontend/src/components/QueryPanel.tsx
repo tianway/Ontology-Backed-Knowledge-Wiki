@@ -1,6 +1,6 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, type KnowledgeApi } from "../api";
-import type { EvidenceItem, QueryResponse } from "../types";
+import type { EvidenceItem, QueryBlock, QueryResponse } from "../types";
 
 interface QueryPanelProps {
   apiClient: KnowledgeApi;
@@ -31,6 +31,21 @@ function evidenceLocationLabel(item: EvidenceItem): string | undefined {
   return undefined;
 }
 
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string")
+    : [];
+}
+
+function recordList(value: unknown): Array<Record<string, unknown>> {
+  return Array.isArray(value)
+    ? value.filter(
+        (item): item is Record<string, unknown> =>
+          typeof item === "object" && item !== null && !Array.isArray(item),
+      )
+    : [];
+}
+
 export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
@@ -41,6 +56,7 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
   const [loadingSource, setLoadingSource] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
+  const sourceRequestRef = useRef(0);
 
   useEffect(() => {
     let current = true;
@@ -68,9 +84,12 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
     setError(null);
     try {
       const response = await apiClient.query(kbId, trimmed);
+      sourceRequestRef.current += 1;
       setResult(response);
       setActiveEvidence(null);
       setSource(null);
+      setSourceError(null);
+      setLoadingSource(false);
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -78,22 +97,206 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
     }
   }
 
+  function selectEvidence(index: number) {
+    sourceRequestRef.current += 1;
+    setActiveEvidence(index);
+    setSource(null);
+    setSourceError(null);
+    setLoadingSource(false);
+  }
+
   async function openOriginal(item: EvidenceItem) {
     if (!result?.version || !item.sourceId || item.charStart == null || item.charEnd == null) return;
+    const requestId = sourceRequestRef.current + 1;
+    sourceRequestRef.current = requestId;
     setLoadingSource(true);
     setSourceError(null);
     try {
       const document = await apiClient.getPublishedSource(kbId, result.version, item.sourceId);
+      if (sourceRequestRef.current !== requestId) return;
       setSource({ text: document.text, title: document.title, start: item.charStart, end: item.charEnd });
     } catch (err) {
+      if (sourceRequestRef.current !== requestId) return;
       setSourceError(errorMessage(err));
     } finally {
-      setLoadingSource(false);
+      if (sourceRequestRef.current === requestId) setLoadingSource(false);
     }
   }
 
   const selected =
     activeEvidence !== null && result ? result.evidence[activeEvidence] ?? null : null;
+
+  const evidenceIndex = new Map<string, { item: EvidenceItem; index: number }>();
+  result?.evidence.forEach((item, index) => {
+    if (item.id) evidenceIndex.set(item.id, { item, index });
+  });
+  const blocks = result?.blocks ?? [];
+  const hasSummaryBlock = blocks.some((block) => {
+    const raw = block as Record<string, unknown>;
+    return block.type === "summary" && typeof raw.text === "string" && raw.text.trim().length > 0;
+  });
+
+  function renderEvidenceRefs(ids: string[]): ReactNode {
+    return ids.map((id) => {
+      const match = evidenceIndex.get(id);
+      if (!match) return null;
+      return (
+        <button
+          type="button"
+          className="evidence-ref"
+          key={id}
+          onClick={() => selectEvidence(match.index)}
+        >
+          {id}
+        </button>
+      );
+    });
+  }
+
+  function renderTableBlock(
+    blockType: "table" | "comparison",
+    raw: Record<string, unknown>,
+    blockKey: string,
+  ): ReactNode {
+    const columns = stringList(raw.columns);
+    const rows = recordList(raw.rows).filter((row) =>
+      stringList(row.evidence_ids).some((id) => evidenceIndex.has(id)),
+    );
+    if (columns.length === 0 || rows.length === 0) return null;
+    const defaultTitle = blockType === "comparison" ? "对比要点" : "资料要点";
+    const title = typeof raw.title === "string" && raw.title ? raw.title : defaultTitle;
+    return (
+      <div className={`answer-block ${blockType}-block`} key={blockKey} aria-label={defaultTitle}>
+        <h4>{title}</h4>
+        <table className="block-table">
+          <thead>
+            <tr>
+              {columns.map((column, columnIndex) => (
+                <th key={`${column}-${columnIndex}`}>{column}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, rowIndex) => {
+              const cells = stringList(row.cells);
+              const evidenceIds = stringList(row.evidence_ids).filter((id) => evidenceIndex.has(id));
+              return (
+                <tr key={`row-${rowIndex}`}>
+                  {columns.map((_, cellIndex) => (
+                    <td key={`cell-${cellIndex}`}>
+                      {cellIndex === columns.length - 1 && evidenceIds.length > 0
+                        ? renderEvidenceRefs(evidenceIds)
+                        : cells[cellIndex] ?? ""}
+                    </td>
+                  ))}
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
+  function renderBlock(block: QueryBlock, index: number): ReactNode {
+    const raw = block as Record<string, unknown>;
+    if (block.type === "summary") {
+      const summaryText = typeof raw.text === "string" ? raw.text : "";
+      if (!summaryText.trim()) return null;
+      return (
+        <p className="answer-text" key={`block-${index}`}>
+          {summaryText}
+        </p>
+      );
+    }
+    if (block.type === "evidence") {
+      const matched = stringList(raw.evidence_ids)
+        .map((id) => evidenceIndex.get(id))
+        .filter((entry): entry is { item: EvidenceItem; index: number } => Boolean(entry));
+      if (matched.length === 0) return null;
+      const title = typeof raw.title === "string" && raw.title ? raw.title : "引用证据";
+      return (
+        <div className="answer-block evidence-block" key={`block-${index}`} aria-label="结构化证据引用">
+          <h4>{title}</h4>
+          <ul className="block-evidence-list">
+            {matched.map(({ item, index: evidenceIdx }) => (
+              <li key={`${item.id ?? "evidence"}-${evidenceIdx}`}>
+                <button
+                  type="button"
+                  className={activeEvidence === evidenceIdx ? "evidence-ref active" : "evidence-ref"}
+                  aria-pressed={activeEvidence === evidenceIdx}
+                  onClick={() => selectEvidence(evidenceIdx)}
+                >
+                  {item.id ? `${item.id} · ` : ""}
+                  {item.documentTitle || item.documentId || `证据 ${evidenceIdx + 1}`}
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      );
+    }
+    if (block.type === "graph_path") {
+      const nodes = recordList(raw.nodes);
+      const visibleEdges = recordList(raw.edges)
+        .map((edge, edgeIndex) => ({
+          edge,
+          edgeIndex,
+          evidenceIds: stringList(edge.evidence_ids).filter((id) => evidenceIndex.has(id)),
+        }))
+        .filter(({ evidenceIds }) => evidenceIds.length > 0);
+      if (visibleEdges.length === 0) return null;
+      const nodeNames = new Map<string, string>();
+      for (const node of nodes) {
+        const id = typeof node.id === "string" ? node.id : "";
+        if (!id) continue;
+        nodeNames.set(id, typeof node.name === "string" && node.name ? node.name : id);
+      }
+      const nodeLabel = (idValue: unknown, fallback: unknown) => {
+        const id = typeof idValue === "string" ? idValue : "";
+        if (id && nodeNames.has(id)) return nodeNames.get(id) as string;
+        if (typeof fallback === "string" && fallback) return fallback;
+        return id || "未命名实体";
+      };
+      const isNeighborhood = raw.scope === "neighborhood";
+      const heading = isNeighborhood ? "关系邻域" : "关系路径";
+      const note =
+        typeof raw.note === "string" && raw.note
+          ? raw.note
+          : isNeighborhood
+            ? "当前展示为命中实体的有界关系邻域，不代表两个实体之间的完整路径。"
+            : undefined;
+      return (
+        <div className="answer-block graph-path-block" key={`block-${index}`} aria-label={heading}>
+          <div className="item-card-head">
+            <h4>{heading}</h4>
+            {raw.truncated === true ? <span className="badge">结果已截断</span> : null}
+          </div>
+          {note ? <p className="muted graph-scope-note">{note}</p> : null}
+          <ul className="graph-path-list">
+            {visibleEdges.map(({ edge, edgeIndex, evidenceIds }) => {
+              const sourceLabel = nodeLabel(edge.source, edge.source_name);
+              const targetLabel = nodeLabel(edge.target, edge.target_name);
+              const kind = typeof edge.kind === "string" && edge.kind ? edge.kind : "关系";
+              return (
+                <li key={typeof edge.id === "string" && edge.id ? edge.id : `edge-${edgeIndex}`}>
+                  <span>{sourceLabel}</span>
+                  <span className="muted">{` —${kind}→ `}</span>
+                  <span>{targetLabel}</span>
+                  {renderEvidenceRefs(evidenceIds)}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      );
+    }
+    if (block.type === "table" || block.type === "comparison") {
+      const blockType = block.type === "comparison" ? "comparison" : "table";
+      return renderTableBlock(blockType, raw, `block-${index}`);
+    }
+    return null;
+  }
 
   return (
     <section className="panel" aria-label="知识问答">
@@ -154,7 +357,10 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
                 </span>
               </div>
             </div>
-            <p className="answer-text">{result.answer || "未返回回答内容。"}</p>
+            {!hasSummaryBlock ? (
+              <p className="answer-text">{result.answer || "未返回回答内容。"}</p>
+            ) : null}
+            {blocks.map((block, index) => renderBlock(block, index))}
             {result.notices && result.notices.length > 0 ? (
               <ul className="notice-list">
                 {result.notices.map((notice, index) => (
@@ -178,7 +384,7 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
                       type="button"
                       className={activeEvidence === index ? "evidence-card active" : "evidence-card"}
                       aria-pressed={activeEvidence === index}
-                      onClick={() => setActiveEvidence(index)}
+                      onClick={() => selectEvidence(index)}
                     >
                       <strong>{item.documentTitle || item.documentId || `证据 ${index + 1}`}</strong>
                       {evidenceLocationLabel(item) ? (

@@ -268,11 +268,94 @@ export interface ExtractCandidatesResult {
   state?: string;
 }
 
+export interface QuerySummaryBlock {
+  type: "summary";
+  text: string;
+  evidence_ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface QueryEvidenceBlock {
+  type: "evidence";
+  title?: string;
+  evidence_ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface GraphPathNode {
+  id: string;
+  name?: string;
+  type?: string;
+  depth?: number;
+  [key: string]: unknown;
+}
+
+export interface GraphPathEdge {
+  id?: string;
+  source: string;
+  target: string;
+  kind?: string;
+  source_name?: string;
+  target_name?: string;
+  evidence_ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface QueryGraphPathBlock {
+  type: "graph_path";
+  scope?: string;
+  note?: string;
+  version?: string | null;
+  nodes?: GraphPathNode[];
+  edges?: GraphPathEdge[];
+  evidence_ids?: string[];
+  truncated?: boolean;
+  [key: string]: unknown;
+}
+
+export interface QueryTableRow {
+  cells: string[];
+  evidence_ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface QueryTableBlock {
+  type: "table";
+  title?: string;
+  columns: string[];
+  rows: QueryTableRow[];
+  evidence_ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface QueryComparisonBlock {
+  type: "comparison";
+  title?: string;
+  columns: string[];
+  rows: QueryTableRow[];
+  evidence_ids?: string[];
+  [key: string]: unknown;
+}
+
+export interface QueryUnknownBlock {
+  type: string;
+  [key: string]: unknown;
+}
+
+export type QueryBlock =
+  | QuerySummaryBlock
+  | QueryEvidenceBlock
+  | QueryGraphPathBlock
+  | QueryTableBlock
+  | QueryComparisonBlock
+  | QueryUnknownBlock;
+
 export interface QueryResponse {
   version: string | null;
   answer: string;
   status?: string;
   evidence: EvidenceItem[];
+  blocks?: QueryBlock[];
   notices?: string[];
   [key: string]: unknown;
 }

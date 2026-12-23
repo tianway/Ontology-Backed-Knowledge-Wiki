@@ -6,6 +6,7 @@ import hashlib
 import json
 import math
 import re
+from collections import deque
 from typing import Any
 
 from psycopg import DataError
@@ -23,7 +24,11 @@ def _norm_ws(value: str) -> str:
     return _WS_RE.sub('', value or '')
 
 
-def _release_manifest(db, kb: str, version: str) -> dict:
+def _release_manifest(db, kb: str, version: str, manifest: dict | None = None) -> dict:
+    if manifest is not None:
+        if not isinstance(manifest, dict):
+            raise ValidationFailure('发布清单无效', stage='retrieval')
+        return manifest
     row = db.execute(
         'select manifest from releases where kb=%s and version=%s', (kb, version)
     ).fetchone()
@@ -398,6 +403,340 @@ def _graph_results(
     return results
 
 
+_GRAPH_EVIDENCE_LOCATION_KEYS = (
+    'page', 'page_end', 'section_id', 'section_title', 'heading', 'paragraph',
+    'paragraph_end', 'line_start', 'line_end', 'ocr',
+)
+
+
+def _relation_kind_value(relation: dict) -> str:
+    for key in ('kind', 'relation', 'type'):
+        value = relation.get(key)
+        if isinstance(value, str) and value.strip():
+            return value
+    value = relation.get('id')
+    return value if isinstance(value, str) else ''
+
+
+def _graph_provenance(manifest: dict, provenance: Any, fallback_confidence: Any = None) -> list[dict]:
+    entries: list[dict] = []
+    for raw in provenance or []:
+        if not isinstance(raw, dict):
+            continue
+        source_id = raw.get('source_id') or raw.get('document_id')
+        doc = _document_meta(manifest, source_id)
+        location = {
+            key: raw.get(key)
+            for key in _GRAPH_EVIDENCE_LOCATION_KEYS
+            if raw.get(key) is not None
+        }
+        if raw.get('char_start') is not None:
+            location['char_start'] = raw.get('char_start')
+        if raw.get('char_end') is not None:
+            location['char_end'] = raw.get('char_end')
+        entry = dict(raw)
+        entry.update(
+            {
+                'source_id': source_id,
+                'document_id': source_id,
+                'document_sha256': raw.get('document_sha256') or raw.get('sha256') or doc.get('sha256'),
+                'chunk_id': raw.get('chunk_id'),
+                'title': doc.get('title') or raw.get('title'),
+                'format': doc.get('format'),
+                'quote': raw.get('quote'),
+                'char_start': raw.get('char_start'),
+                'char_end': raw.get('char_end'),
+                'location': location,
+            }
+        )
+        for key in _GRAPH_EVIDENCE_LOCATION_KEYS:
+            if raw.get(key) is not None:
+                entry[key] = raw.get(key)
+        confidence = raw.get('confidence')
+        if confidence is None:
+            confidence = fallback_confidence
+        if confidence is not None:
+            entry['confidence'] = confidence
+        entries.append(entry)
+    return entries
+
+
+def _graph_seed_ids(
+    entities: list[dict],
+    relations: list[dict],
+    question: str | None,
+    entity_id: str | None,
+) -> list[str]:
+    if entity_id:
+        value = entity_id.strip().lower()
+        exact = [
+            entity['id']
+            for entity in entities
+            if str(entity.get('id') or '').lower() == value
+            or str(entity.get('name') or '').lower() == value
+        ]
+        if exact:
+            return list(dict.fromkeys(exact))[:5]
+        partial = [
+            entity['id']
+            for entity in entities
+            if value in str(entity.get('id') or '').lower()
+            or value in str(entity.get('name') or '').lower()
+        ]
+        return list(dict.fromkeys(partial))[:5]
+
+    tokens = _query_tokens(question or '')
+    phrase = (question or '').strip().lower()
+    if not tokens:
+        return []
+    entity_map = {entity['id']: entity for entity in entities}
+    scored: list[tuple[float, str]] = []
+    for entity in entities:
+        props = entity.get('properties') if isinstance(entity.get('properties'), dict) else {}
+        haystack = ' '.join(
+            str(part)
+            for part in (
+                entity.get('id'),
+                entity.get('type') or entity.get('type_id'),
+                entity.get('name'),
+                json.dumps(props, ensure_ascii=False),
+            )
+            if part
+        )
+        score = _score_text(haystack, entity.get('name'), None, tokens, phrase)
+        if score > 0:
+            scored.append((score, entity['id']))
+    scored.sort(key=lambda item: (-item[0], item[1]))
+    seeds = [entity_id for _, entity_id in scored][:5]
+
+    if len(seeds) < 5:
+        relation_scored: list[tuple[float, dict]] = []
+        for relation in relations:
+            kind = _relation_kind_value(relation)
+            source = entity_map.get(relation.get('source')) or {}
+            target = entity_map.get(relation.get('target')) or {}
+            props = relation.get('properties') if isinstance(relation.get('properties'), dict) else {}
+            haystack = ' '.join(
+                str(part)
+                for part in (
+                    relation.get('id'),
+                    kind,
+                    source.get('name'),
+                    source.get('id'),
+                    target.get('name'),
+                    target.get('id'),
+                    json.dumps(props, ensure_ascii=False),
+                )
+                if part
+            )
+            score = _score_text(haystack, None, None, tokens, phrase)
+            if score > 0:
+                relation_scored.append((score, relation))
+        relation_scored.sort(key=lambda item: (-item[0], str(item[1].get('id') or '')))
+        for _, relation in relation_scored:
+            for endpoint in (relation.get('source'), relation.get('target')):
+                if endpoint in entity_map and endpoint not in seeds:
+                    seeds.append(endpoint)
+                if len(seeds) >= 5:
+                    break
+            if len(seeds) >= 5:
+                break
+    return seeds
+
+
+def _graph_edge_key(relation: dict) -> str:
+    relation_id = relation.get('id')
+    if isinstance(relation_id, str) and relation_id:
+        return relation_id
+    return f"{relation.get('source')}->{relation.get('target')}:{_relation_kind_value(relation)}"
+
+
+def graph_query(
+    db,
+    kb: str,
+    version: str,
+    *,
+    question: str | None = None,
+    entity_id: str | None = None,
+    max_depth: int = 2,
+    max_nodes: int = 50,
+    max_edges: int = 100,
+    relation_types: list[str] | None = None,
+    manifest: dict | None = None,
+) -> dict:
+    """在指定发布版本内执行有界图遍历，返回节点、边、截断状态与发布版本。"""
+    if isinstance(question, str):
+        question = question.strip() or None
+    else:
+        question = None
+    if isinstance(entity_id, str):
+        entity_id = entity_id.strip() or None
+    else:
+        entity_id = None
+    if question is None and entity_id is None:
+        raise ValidationFailure('需要提供问题或起始实体', stage='retrieval', field='question')
+    for name, value, low, high in (
+        ('max_depth', max_depth, 0, 6),
+        ('max_nodes', max_nodes, 1, 200),
+        ('max_edges', max_edges, 1, 500),
+    ):
+        if not isinstance(value, int) or isinstance(value, bool) or not low <= value <= high:
+            raise ValidationFailure(
+                f'{name} 必须在 {low} 到 {high} 之间', stage='retrieval', field=name
+            )
+    allowed_kinds: set[str] | None = None
+    if relation_types is not None:
+        if not isinstance(relation_types, list) or any(
+            not isinstance(item, str) or not item.strip() for item in relation_types
+        ):
+            raise ValidationFailure(
+                '关系类型过滤必须为非空字符串列表', stage='retrieval', field='relation_types'
+            )
+        allowed_kinds = {item.strip().lower() for item in relation_types} or None
+
+    manifest = _release_manifest(db, kb, version, manifest)
+    graph = manifest.get('graph') or {}
+    entities = [
+        entity for entity in (graph.get('entities') or [])
+        if isinstance(entity, dict) and isinstance(entity.get('id'), str)
+    ]
+    entity_map = {entity['id']: entity for entity in entities}
+    relations = []
+    for relation in graph.get('relations') or []:
+        if not isinstance(relation, dict):
+            continue
+        if relation.get('source') not in entity_map or relation.get('target') not in entity_map:
+            continue
+        if allowed_kinds is not None and _relation_kind_value(relation).lower() not in allowed_kinds:
+            continue
+        relations.append(relation)
+
+    seeds = _graph_seed_ids(entities, relations, question, entity_id)
+    adjacency: dict[str, list[tuple[dict, str]]] = {eid: [] for eid in entity_map}
+    for relation in relations:
+        source = relation['source']
+        target = relation['target']
+        adjacency[source].append((relation, target))
+        if target != source:
+            adjacency[target].append((relation, source))
+
+    node_depth: dict[str, int] = {}
+    seed_ids: list[str] = []
+    queue: deque[str] = deque()
+    truncated_nodes = False
+    truncated_edges = False
+    for seed in seeds:
+        if seed not in entity_map or seed in node_depth:
+            continue
+        if len(node_depth) >= max_nodes:
+            truncated_nodes = True
+            continue
+        node_depth[seed] = 0
+        seed_ids.append(seed)
+        queue.append(seed)
+
+    included_edges: list[dict] = []
+    edge_keys: set[str] = set()
+    while queue:
+        current = queue.popleft()
+        depth = node_depth[current]
+        if depth >= max_depth:
+            continue
+        for relation, other in adjacency.get(current, []):
+            key = _graph_edge_key(relation)
+            if key in edge_keys:
+                continue
+            if other not in node_depth:
+                if len(node_depth) >= max_nodes:
+                    truncated_nodes = True
+                    continue
+                if len(included_edges) >= max_edges:
+                    truncated_edges = True
+                    continue
+                node_depth[other] = depth + 1
+                queue.append(other)
+            elif len(included_edges) >= max_edges:
+                truncated_edges = True
+                continue
+            edge_keys.add(key)
+            included_edges.append(relation)
+
+    truncated_depth = False
+    for node_id, depth in node_depth.items():
+        if depth != max_depth:
+            continue
+        for relation, other in adjacency.get(node_id, []):
+            if other not in node_depth:
+                truncated_depth = True
+                break
+            if _graph_edge_key(relation) not in edge_keys and not truncated_edges:
+                truncated_depth = True
+                break
+        if truncated_depth:
+            break
+
+    nodes = []
+    for node_id, depth in node_depth.items():
+        entity = entity_map[node_id]
+        nodes.append(
+            {
+                'id': node_id,
+                'type': entity.get('type') or entity.get('type_id'),
+                'name': entity.get('name') or node_id,
+                'properties': entity.get('properties') if isinstance(entity.get('properties'), dict) else {},
+                'depth': depth,
+                'seed': node_id in seed_ids,
+                'provenance': _graph_provenance(
+                    manifest, entity.get('provenance') or [], entity.get('confidence')
+                ),
+            }
+        )
+
+    edges = []
+    for relation in included_edges:
+        source_entity = entity_map.get(relation.get('source')) or {}
+        target_entity = entity_map.get(relation.get('target')) or {}
+        edge = {
+            'id': _graph_edge_key(relation),
+            'relation_id': relation.get('id'),
+            'source': relation.get('source'),
+            'target': relation.get('target'),
+            'kind': _relation_kind_value(relation),
+            'source_name': source_entity.get('name'),
+            'target_name': target_entity.get('name'),
+            'properties': relation.get('properties') if isinstance(relation.get('properties'), dict) else {},
+            'provenance': _graph_provenance(
+                manifest, relation.get('provenance') or [], relation.get('confidence')
+            ),
+        }
+        if relation.get('confidence') is not None:
+            edge['confidence'] = relation['confidence']
+        edges.append(edge)
+
+    return {
+        'kb': kb,
+        'version': version,
+        'status': 'ok',
+        'query': {
+            'question': question,
+            'entity_id': entity_id,
+            'max_depth': max_depth,
+            'max_nodes': max_nodes,
+            'max_edges': max_edges,
+            'relation_types': sorted(allowed_kinds) if allowed_kinds else None,
+        },
+        'seed_entity_ids': seed_ids,
+        'nodes': nodes,
+        'edges': edges,
+        'truncated': truncated_depth or truncated_nodes or truncated_edges,
+        'truncation': {
+            'depth': truncated_depth,
+            'nodes': truncated_nodes,
+            'edges': truncated_edges,
+        },
+    }
+
+
 def search(
     db,
     kb: str,
@@ -588,11 +927,12 @@ def resolve_evidence(
     locator: dict,
     *,
     store: Any = None,
+    manifest: dict | None = None,
 ) -> dict:
     """将证据定位解析回发布版本绑定的原文精确字符区间。"""
     if not isinstance(locator, dict):
         raise ValidationFailure('证据定位必须为对象', stage='retrieval')
-    manifest = _release_manifest(db, kb, version)
+    manifest = _release_manifest(db, kb, version, manifest)
     kind = locator.get('kind')
     page_id = locator.get('page_id')
     if kind == 'page' or (page_id and not (locator.get('source_id') or locator.get('document_id'))):

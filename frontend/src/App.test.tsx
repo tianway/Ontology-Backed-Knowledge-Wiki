@@ -704,6 +704,160 @@ describe("App 空库与主流程", () => {
     expect(screen.queryByText("未提供")).not.toBeInTheDocument();
   });
 
+  it("问答面板渲染结构化 blocks 并保留证据定位能力", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "测试知识库");
+    api.queryResult = {
+      version: "rel-1",
+      answer: "兼容回答",
+      status: "answered",
+      evidence: [
+        {
+          id: "ev-1",
+          sourceId: "doc-1",
+          documentId: "doc-1",
+          documentTitle: "团队手册",
+          version: "v1",
+          page: 2,
+          paragraph: 1,
+          charStart: 0,
+          charEnd: 3,
+          location: "第 2 页 · 标题：团队手册 · 第 1 段 · 字符 0-3",
+          quote: "这是证据原文摘录。",
+        },
+        {
+          id: "ev-2",
+          sourceId: "doc-2",
+          documentId: "doc-2",
+          documentTitle: "补充资料",
+          version: "v1",
+          page: 1,
+          charStart: 0,
+          charEnd: 2,
+          location: "第 1 页 · 标题：补充资料 · 字符 0-2",
+          quote: "第二条证据。",
+        },
+      ],
+      blocks: [
+        { type: "summary", text: "结构化摘要", evidence_ids: ["ev-1"] },
+        { type: "evidence", title: "关键证据", evidence_ids: ["ev-1", "ev-2"] },
+        {
+          type: "graph_path",
+          scope: "neighborhood",
+          note: "当前展示为有界关系邻域。",
+          version: "rel-1",
+          truncated: true,
+          nodes: [
+            { id: "e-1", name: "G-1", type: "group", depth: 0 },
+            { id: "e-2", name: "R-1", type: "item", depth: 1 },
+          ],
+          edges: [
+            {
+              id: "rel-1",
+              source: "e-1",
+              target: "e-2",
+              kind: "owns",
+              evidence_ids: ["ev-1", "ev-2"],
+            },
+            {
+              id: "rel-empty",
+              source: "e-2",
+              target: "e-3",
+              kind: "orphan",
+              evidence_ids: [],
+            },
+          ],
+          evidence_ids: ["ev-1", "ev-2"],
+        },
+        { type: "future_widget", text: "未知块内容" },
+      ],
+      notices: [],
+    };
+    render(<App apiClient={api} />);
+    expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.type(screen.getByLabelText("问题"), "G-1 和 R-1 是什么关系？");
+    await user.click(screen.getByRole("button", { name: "提问" }));
+
+    expect(await screen.findByText("结构化摘要")).toBeInTheDocument();
+    expect(screen.queryByText("兼容回答")).not.toBeInTheDocument();
+    expect(screen.queryByText("未知块内容")).not.toBeInTheDocument();
+    const evidenceBlock = screen.getByLabelText("结构化证据引用");
+    expect(within(evidenceBlock).getByText("关键证据")).toBeInTheDocument();
+    const evidenceSection = screen
+      .getByRole("heading", { name: /引用证据/ })
+      .closest(".evidence-section") as HTMLElement;
+    expect(within(evidenceSection).getByRole("button", { name: /团队手册/ })).toBeInTheDocument();
+    const graphPath = screen.getByLabelText("关系邻域");
+    expect(within(graphPath).getByText("G-1")).toBeInTheDocument();
+    expect(within(graphPath).getByText("R-1")).toBeInTheDocument();
+    expect(within(graphPath).getByText(/owns/)).toBeInTheDocument();
+    expect(within(graphPath).getByText("当前展示为有界关系邻域。")).toBeInTheDocument();
+    expect(within(graphPath).getByText("结果已截断")).toBeInTheDocument();
+    expect(within(graphPath).queryByText("orphan")).not.toBeInTheDocument();
+    await user.click(within(graphPath).getByRole("button", { name: "ev-1" }));
+    const locator = screen.getByLabelText("证据定位");
+    expect(within(locator).getByText("这是证据原文摘录。")).toBeInTheDocument();
+    await user.click(within(locator).getByRole("button", { name: "打开发布版本原文" }));
+    expect(await screen.findByLabelText("发布版本原文")).toBeInTheDocument();
+    await user.click(within(graphPath).getByRole("button", { name: "ev-2" }));
+    expect(screen.queryByLabelText("发布版本原文")).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText("证据定位")).getByText("第二条证据。")).toBeInTheDocument();
+  });
+
+  it("问答面板用统一表格渲染比较块与表格块", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "测试知识库");
+    api.queryResult = {
+      version: "rel-1",
+      answer: "兼容回答",
+      status: "answered",
+      evidence: [
+        {
+          id: "ev-1",
+          documentId: "doc-1",
+          documentTitle: "团队手册",
+          version: "v1",
+          quote: "证据原文摘录。",
+        },
+      ],
+      blocks: [
+        { type: "summary", text: "结构化摘要", evidence_ids: ["ev-1"] },
+        {
+          type: "comparison",
+          title: "对比要点",
+          columns: ["对比项", "内容", "证据"],
+          rows: [{ cells: ["团队手册", "对比内容", "ev-1"], evidence_ids: ["ev-1"] }],
+          evidence_ids: ["ev-1"],
+        },
+        {
+          type: "table",
+          title: "资料要点",
+          columns: ["条目", "内容", "证据"],
+          rows: [{ cells: ["要点 1", "列表内容", "ev-1"], evidence_ids: ["ev-1"] }],
+          evidence_ids: ["ev-1"],
+        },
+      ],
+      notices: [],
+    };
+    render(<App apiClient={api} />);
+    expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.type(screen.getByLabelText("问题"), "对比并列出要点");
+    await user.click(screen.getByRole("button", { name: "提问" }));
+
+    expect(await screen.findByText("对比要点")).toBeInTheDocument();
+    expect(screen.getByText("资料要点")).toBeInTheDocument();
+    expect(screen.getByText("对比内容")).toBeInTheDocument();
+    expect(screen.getByText("列表内容")).toBeInTheDocument();
+    const comparison = screen.getByLabelText("对比要点");
+    expect(within(comparison).getByText("对比项")).toBeInTheDocument();
+    await user.click(within(comparison).getByRole("button", { name: "ev-1" }));
+    expect(within(screen.getByLabelText("证据定位")).getByText("证据原文摘录。")).toBeInTheDocument();
+  });
+
   it("发布面板轮询异步任务并在完成后自动刷新活动版本", async () => {
     const user = userEvent.setup();
     const api = new FakeApi();
