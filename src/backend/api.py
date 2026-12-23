@@ -8,7 +8,7 @@ from psycopg.types.json import Jsonb
 from . import ingest, knowledge, models
 from .errors import BackendError, NotFoundError, ValidationFailure, safe_error_message
 from .store import (
-    Store, library, uid, save, release, digest, conflict,
+    Store, library, uid, save, release, conflict,
     job_view, claim_job, heartbeat_job, fail_job, retry_job, process_job,
     complete_job, cancel_job,
 )
@@ -205,7 +205,7 @@ def create_app(store=None, tokens=None):
                 row['published'] = row.pop('draft')
             else:
                 row['jobs'] = [
-                    job_payload(job, 'reader') for job in db.execute(
+                    {**job_view(job), 'filename': job['manifest'].get('filename')} for job in db.execute(
                         'select * from jobs where kb=%s order by created desc,id', (kb,),
                     ).fetchall()
                 ]
@@ -615,7 +615,7 @@ def create_app(store=None, tokens=None):
     @app.post('/api/kb/{kb}/publish')
     def publish(kb: str, body: dict, actor=Depends(identify)):
         with store.connect() as db:
-            library(db, kb, actor, REVIEW)
+            row = library(db, kb, actor, REVIEW, lock=True)
             revision = require_revision(body)
             key = body.get('idempotency_key') or body.get('request_key') or body.get('key')
             if not isinstance(key, str) or not key.strip():
@@ -623,6 +623,8 @@ def create_app(store=None, tokens=None):
             key = key.strip()
             existing = db.execute('select * from jobs where kb=%s and request_key=%s', (kb, key)).fetchone()
             if existing:
+                if existing['kind'] != 'publish':
+                    raise HTTPException(409, '幂等键已用于资料任务')
                 frozen_revision = (existing['manifest'] or {}).get('revision')
                 if frozen_revision is not None and frozen_revision != revision:
                     raise HTTPException(
@@ -630,7 +632,7 @@ def create_app(store=None, tokens=None):
                         detail={
                             'message': '幂等键已用于其他修订',
                             'revision': frozen_revision,
-                            'current_revision': library(db, kb, actor, REVIEW)['revision'],
+                            'current_revision': row['revision'],
                         },
                     )
                 data = job_payload(existing, 'owner')
@@ -639,7 +641,8 @@ def create_app(store=None, tokens=None):
                     'ontology_version': (existing['manifest'] or {}).get('ontology_version'),
                 })
                 return data
-            row = library(db, kb, actor, REVIEW, revision)
+            if row['revision'] != revision:
+                conflict(row['revision'])
             draft = row['draft'] or {}
             schema = draft.get('ontology')
             if not isinstance(schema, dict):

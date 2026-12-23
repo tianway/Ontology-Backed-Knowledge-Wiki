@@ -19,6 +19,17 @@ function kindLabel(candidate: CandidateRecord): string {
   return candidate.kind || "候选";
 }
 
+function isPending(job: JobRecord): boolean {
+  return job.state === "queued" || job.state === "building";
+}
+
+function extractionStatus(job: JobRecord): string {
+  if (job.state === "building") return "处理中 · " + (job.progress ?? 0) + "%";
+  if (job.state === "queued") return "排队中";
+  if (job.state === "cancelled") return "已取消";
+  return "抽取失败";
+}
+
 function formatCharRange(item: {
   charStart?: number;
   charEnd?: number;
@@ -46,12 +57,13 @@ export function CandidatesPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [actingOnTask, setActingOnTask] = useState(false);
   const [expandedEvidence, setExpandedEvidence] = useState<string | null>(null);
 
   useEffect(() => {
     setExtractJobs(
       jobs.filter(
-        (job) => job.kind === "extract" && (job.state === "queued" || job.state === "building"),
+        (job) => job.kind === "extract" && job.state !== "completed",
       ),
     );
   }, [jobs]);
@@ -68,6 +80,15 @@ export function CandidatesPanel({
       setLoading(false);
     }
   }, [apiClient, kbId]);
+
+  const hasPendingTask = extractJobs.some(isPending);
+  useEffect(() => {
+    if (!hasPendingTask || extracting) return;
+    const timer = window.setTimeout(() => {
+      void Promise.resolve(onChanged()).catch((err) => setError(errorMessage(err)));
+    }, 1500);
+    return () => window.clearTimeout(timer);
+  }, [extractJobs, hasPendingTask, extracting, onChanged]);
 
   useEffect(() => {
     let cancelled = false;
@@ -89,7 +110,7 @@ export function CandidatesPanel({
     return () => {
       cancelled = true;
     };
-  }, [apiClient, kbId]);
+  }, [apiClient, kbId, revision]);
 
   async function handleExtract() {
     setExtracting(true);
@@ -97,21 +118,25 @@ export function CandidatesPanel({
     setNotice(null);
     try {
       const result = await apiClient.extractCandidates(kbId, { revision, all: true });
-      setExtractJobs(result.jobs ?? []);
-      let cancelledAny = false;
-      for (const queued of result.jobs ?? []) {
+      setExtractJobs((current) => [
+        ...(result.jobs ?? []), ...current.filter((job) => !result.jobs?.some((next) => next.id === job.id)),
+      ]);
+      const completed = await Promise.all((result.jobs ?? []).map(async (queued) => {
         let current = queued;
-        while (current.state === "queued" || current.state === "building") {
+        while (isPending(current)) {
           await new Promise((resolve) => window.setTimeout(resolve, 500));
           current = await apiClient.getJob(kbId, queued.id);
           setExtractJobs((jobs) => jobs.map((job) => job.id === current.id ? current : job));
         }
-        if (current.state === "failed") throw new Error(current.error || "候选抽取失败");
-        if (current.state === "cancelled") cancelledAny = true;
-      }
-      setNotice(cancelledAny ? "候选抽取任务已取消。" : "已为现有资料生成候选：新增 " + result.count + " 条。");
+        return current;
+      }));
+      const cancelledAny = completed.some((job) => job.state === "cancelled");
+      const failed = completed.find((job) => job.state === "failed");
+      const count = result.jobs ? completed.reduce((total, job) => total + (job.result?.count ?? 0), 0) : result.count;
       await loadCandidates();
       await onChanged();
+      if (failed) throw new Error(failed.error || "候选抽取失败");
+      setNotice(cancelledAny ? "候选抽取任务已取消。" : "已为现有资料生成候选：新增 " + count + " 条。");
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -119,15 +144,23 @@ export function CandidatesPanel({
     }
   }
 
-  async function handleCancel(jobId: string) {
+  async function handleTaskAction(jobId: string, action: "cancel" | "retry") {
+    setActingOnTask(true);
     setError(null);
     setNotice(null);
     try {
-      await apiClient.cancelJob(kbId, jobId);
-      setNotice("候选抽取任务已取消。");
+      if (action === "retry") {
+        await apiClient.retryJob(kbId, jobId);
+        setNotice("候选抽取任务已重新排队。");
+      } else {
+        await apiClient.cancelJob(kbId, jobId);
+        setNotice("候选抽取任务已取消。");
+      }
       await onChanged();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setActingOnTask(false);
     }
   }
 
@@ -148,6 +181,7 @@ export function CandidatesPanel({
   }
 
   const extractingDisabled = extracting || loading || !ontologyVersion;
+  const visibleJobs = extractJobs.filter((job) => job.state !== "completed");
 
   return (
     <section className="panel" aria-label="候选审核">
@@ -177,15 +211,20 @@ export function CandidatesPanel({
 
       {error ? <p className="error-text" role="alert">{error}</p> : null}
       {notice ? <p className="notice-text" role="status">{notice}</p> : null}
-      {extractJobs.some((job) => job.state === "queued" || job.state === "building") ? (
+      {visibleJobs.length > 0 ? (
         <ul className="card-list" aria-label="候选抽取任务">
-          {extractJobs.filter((job) => job.state === "queued" || job.state === "building").map((job) => (
+          {visibleJobs.map((job) => (
             <li key={job.id} className="item-card">
               <div className="item-card-head">
-                <strong>候选抽取</strong>
-                <span className="badge">{job.state === "building" ? `处理中 · ${job.progress ?? 0}%` : "排队中"}</span>
+                <strong>{job.filename ?? "候选抽取"}</strong>
+                <span className="badge">{extractionStatus(job)}</span>
               </div>
-              <button type="button" onClick={() => void handleCancel(job.id)}>取消任务</button>
+              {job.error ? <p className="error-text">{job.error}</p> : null}
+              {isPending(job) ? (
+                <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "cancel")}>取消任务</button>
+              ) : (
+                <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "retry")}>重试抽取</button>
+              )}
             </li>
           ))}
         </ul>

@@ -652,3 +652,41 @@ def test_browser_to_api_full_workbench_flow(e2e_stack: E2EStack) -> None:
                 raise AssertionError(f"E2E 流程失败: {exc}\n{e2e_stack.logs()}") from exc
         finally:
             browser.close()
+
+
+def test_browser_to_api_parse_failure_retry_and_cancel(e2e_stack: E2EStack) -> None:
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch(headless=True)
+        try:
+            page = browser.new_page(locale="zh-CN")
+            page.goto(e2e_stack.base_url, wait_until="load")
+            _ensure_authed(page)
+            page.get_by_label("知识库名称").fill("解析任务验证")
+            page.get_by_role("button", name="创建知识库").click()
+            kb = _wait_kb_id(page, e2e_stack, "解析任务验证")
+            page.get_by_role("button", name="资料", exact=True).click()
+            page.get_by_label("选择资料文件").set_input_files(
+                {"name": "blank.txt", "mimeType": "text/plain", "buffer": b" \n "},
+            )
+            page.get_by_role("button", name="上传资料").click()
+            job_card = page.locator("li.item-card").filter(has_text="blank.txt")
+            expect(job_card.get_by_text("文档中未找到可提取的文本")).to_be_visible()
+            jobs = _api_get(page, e2e_stack, f"/api/kb/{kb}/jobs")
+            assert len(jobs) == 1 and jobs[0]["state"] == "failed"
+            path = f"/api/kb/{kb}/jobs/{jobs[0]['id']}"
+
+            worker_service = next(service for service in e2e_stack.services if service.name == "worker")
+            worker_service.stop()
+            job_card.get_by_role("button", name="重试解析").click()
+            expect(job_card.get_by_text("排队中", exact=True)).to_be_visible()
+            assert _api_get(page, e2e_stack, path)["state"] == "queued"
+            claimed = _api_post(page, e2e_stack, path + "/claim", {"lease_seconds": 60})
+            assert claimed["attempts"] == 2
+            expect(job_card.get_by_text("处理中 · 5%", exact=True)).to_be_visible()
+
+            job_card.get_by_role("button", name="取消任务").click()
+            expect(job_card.get_by_text("已取消", exact=True)).to_be_visible()
+            assert _api_get(page, e2e_stack, path)["state"] == "cancelled"
+            assert _api_get(page, e2e_stack, f"/api/kb/{kb}/documents") == []
+        finally:
+            browser.close()

@@ -178,9 +178,11 @@ export interface KbDraft {
 export interface JobRecord {
   id: string;
   kind?: string;
+  filename?: string;
   progress?: number;
   state?: string;
   attempts?: number;
+  result?: { count?: number } | null;
   error?: string | null;
   created?: string;
   [key: string]: unknown;

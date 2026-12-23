@@ -21,6 +21,7 @@ const STATUS_LABELS: Record<string, string> = {
   running: "解析中",
   failed: "解析失败",
   error: "解析失败",
+  cancelled: "已取消",
 };
 
 function statusLabel(status?: string): string {
@@ -34,26 +35,39 @@ function isFailedStatus(status?: string): boolean {
 }
 
 export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: DocumentsPanelProps) {
-  const [taskState, setTaskState] = useState<Record<string, JobRecord>>({});
-  const tasks = jobs.filter((job) => job.kind === "parse" && ["queued", "building", "failed"].includes(job.state ?? ""));
-
-  useEffect(() => {
-    if (!tasks.some((job) => job.state === "queued" || job.state === "building")) return;
-    const timer = window.setInterval(() => {
-      void Promise.all(tasks.map((job) => apiClient.getJob(kbId, job.id).then((fresh) => {
-        setTaskState((current) => ({ ...current, [job.id]: fresh }));
-      }))).then(() => onChanged());
-    }, 1500);
-    return () => window.clearInterval(timer);
-  }, [apiClient, kbId, jobs, onChanged]);
+  const tasks = jobs.filter((job) => job.kind === "parse" && job.state !== "completed");
+  const hasPendingTask = tasks.some((job) => job.state === "queued" || job.state === "building");
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState("");
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [actingOnTask, setActingOnTask] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  useEffect(() => {
+    if (!hasPendingTask) return;
+    let stopped = false;
+    let timeout = window.setTimeout(refresh, 1500);
+
+    async function refresh() {
+      try {
+        await onChanged();
+      } catch (err) {
+        if (!stopped) setError(errorMessage(err));
+      } finally {
+        if (!stopped) timeout = window.setTimeout(refresh, 1500);
+      }
+    }
+
+    return () => {
+      stopped = true;
+      window.clearTimeout(timeout);
+    };
+  }, [hasPendingTask, onChanged]);
+
   async function handleTaskAction(jobId: string, action: "retry" | "cancel") {
+    setActingOnTask(true);
     setError(null);
     setNotice(null);
     try {
@@ -67,6 +81,8 @@ export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: 
       await onChanged();
     } catch (err) {
       setError(errorMessage(err));
+    } finally {
+      setActingOnTask(false);
     }
   }
 
@@ -133,14 +149,13 @@ export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: 
       {tasks.length > 0 ? <div className="subsection">
         <h3>处理任务（{tasks.length}）</h3>
         <ul className="card-list">{tasks.map((job) => {
-          const current = taskState[job.id] ?? job;
-          const label = current.state === "building" ? "处理中 · " + (current.progress ?? 0) + "%" : current.state === "queued" ? "排队中" : "失败";
+          const label = job.state === "building" ? "处理中 · " + (job.progress ?? 0) + "%" : statusLabel(job.state);
           return <li key={job.id} className="item-card">
-            <div className="item-card-head"><strong>{String((current.manifest as { filename?: string } | undefined)?.filename ?? "资料")}</strong><span className="badge">{label}</span></div>
-            {current.error ? <p className="error-text">{current.error}</p> : null}
+            <div className="item-card-head"><strong>{job.filename ?? "资料"}</strong><span className="badge">{label}</span></div>
+            {job.error ? <p className="error-text">{job.error}</p> : null}
             <div className="button-row">
-              {current.state === "failed" ? <button type="button" onClick={() => void handleTaskAction(job.id, "retry")}>重试解析</button> : null}
-              {current.state === "queued" || current.state === "building" ? <button type="button" onClick={() => void handleTaskAction(job.id, "cancel")}>取消任务</button> : null}
+              {job.state === "failed" || job.state === "cancelled" ? <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "retry")}>重试解析</button> : null}
+              {job.state === "queued" || job.state === "building" ? <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "cancel")}>取消任务</button> : null}
             </div>
           </li>;
         })}</ul>

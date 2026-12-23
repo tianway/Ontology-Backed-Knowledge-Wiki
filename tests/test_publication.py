@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 
@@ -171,6 +172,7 @@ def test_membership_and_role_permissions(app):
         assert approved.status_code == 200, approved.text
         assert approved.json()['revision'] == 2
         job = publish(reviewer, kb, 2, 'perm-key')
+        assert editor.post(f'/api/kb/{kb}/jobs/{job["id"]}/retry').status_code == 403
         assert process(reviewer, kb, job['id'])['state'] == 'published'
         releases = reader.get(f'/api/kb/{kb}/releases')
         assert releases.status_code == 200
@@ -375,3 +377,18 @@ def test_rollback_fences_queued_publish_from_switching_active_version(app):
         releases = {item['version']: item for item in owner.get(f'/api/kb/{kb}/releases').json()}
         assert releases[first['id']]['active'] is True
         assert releases[second['id']]['active'] is False
+
+
+def test_concurrent_publish_reuses_the_same_idempotency_key(app):
+    with as_user(app, TOKEN_OWNER) as owner:
+        kb, _, _, revision = setup_approved(app, owner, 'idempotency')
+
+        def submit():
+            with as_user(app, TOKEN_OWNER) as client:
+                return publish(client, kb, revision, 'same-request')
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            first = pool.submit(submit)
+            second = pool.submit(submit)
+            assert first.result(timeout=5)['id'] == second.result(timeout=5)['id']
+        assert len(owner.get(f'/api/kb/{kb}/jobs').json()) == 1

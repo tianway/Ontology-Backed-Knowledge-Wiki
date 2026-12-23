@@ -174,11 +174,15 @@ function normalizeEvidenceLocation(raw: JsonObject): NormalizedEvidenceLocation 
 
 function normalizeJob(raw: unknown, fallbackId = "job"): JobRecord {
   const job = isRecord(raw) ? raw : {};
+  const manifest = isRecord(job.manifest) ? job.manifest : {};
+  const result = isRecord(job.result) ? { ...job.result, count: numberValue(job.result.count) } : null;
   return {
     ...job,
     id: text(job.id ?? job.job ?? job.job_id, fallbackId),
     state: text(job.state ?? job.status) || undefined,
     kind: text(job.kind) || undefined,
+    filename: text(job.filename ?? manifest.filename) || undefined,
+    result,
     progress: numberValue(job.progress),
     attempts: numberValue(job.attempts),
     error: text(job.error) || null,
