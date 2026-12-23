@@ -15,17 +15,10 @@ function newPageId(): string {
   return `page-${Date.now().toString(36)}-${Math.floor(Math.random() * 10000)}`;
 }
 
-function graphLabel(value: unknown, fallback: string): string {
-  return typeof value === "string" && value.trim() ? value : fallback;
-}
-
 function ConfirmedKnowledgeSummary({ graph }: { graph?: GraphDraft }) {
   const entities = graph?.entities ?? [];
   const relations = graph?.relations ?? [];
   const claims = graph?.claims ?? [];
-  const entityNames = new Map(
-    entities.map((entity) => [String(entity.id ?? ""), graphLabel(entity.name ?? entity.label, String(entity.id ?? "实体"))]),
-  );
 
   return (
     <section className="wiki-auto-summary" aria-label="已确认知识摘要">
@@ -39,42 +32,10 @@ function ConfirmedKnowledgeSummary({ graph }: { graph?: GraphDraft }) {
       {entities.length === 0 && relations.length === 0 && claims.length === 0 ? (
         <p className="empty-hint">确认候选后，这里会自动呈现实体、关系和断言。</p>
       ) : (
-        <div className="wiki-auto-summary-grid">
-          <div>
-            <h4>实体</h4>
-            {entities.length === 0 ? <p className="muted">暂无已确认实体</p> : (
-              <ul className="wiki-summary-list">
-                {entities.map((entity, index) => {
-                  const id = String(entity.id ?? `entity-${index + 1}`);
-                  return <li key={id}><strong>{graphLabel(entity.name ?? entity.label, id)}</strong><span>{graphLabel(entity.type, "未分类")}</span></li>;
-                })}
-              </ul>
-            )}
-          </div>
-          <div>
-            <h4>关系</h4>
-            {relations.length === 0 ? <p className="muted">暂无已确认关系</p> : (
-              <ul className="wiki-summary-list">
-                {relations.map((relation, index) => {
-                  const id = String(relation.id ?? `relation-${index + 1}`);
-                  const source = String(relation.source ?? "?");
-                  const target = String(relation.target ?? "?");
-                  return <li key={id}><strong>{entityNames.get(source) ?? source} → {entityNames.get(target) ?? target}</strong><span>{graphLabel(relation.kind ?? relation.relation, id)}</span></li>;
-                })}
-              </ul>
-            )}
-          </div>
-          <div>
-            <h4>断言</h4>
-            {claims.length === 0 ? <p className="muted">暂无已确认断言</p> : (
-              <ul className="wiki-summary-list">
-                {claims.map((claim, index) => {
-                  const id = String(claim.id ?? `claim-${index + 1}`);
-                  return <li key={id}><strong>{graphLabel(claim.text ?? claim.statement, id)}</strong></li>;
-                })}
-              </ul>
-            )}
-          </div>
+        <div className="wiki-auto-summary-stats">
+          <div><strong>{entities.length}</strong><span>实体</span></div>
+          <div><strong>{relations.length}</strong><span>关系</span></div>
+          <div><strong>{claims.length}</strong><span>断言</span></div>
         </div>
       )}
     </section>

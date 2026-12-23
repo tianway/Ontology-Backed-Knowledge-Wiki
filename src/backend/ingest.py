@@ -814,6 +814,165 @@ def _resolve_entity_ref(ref: Any, graph: dict, candidates: list) -> str:
     raise ValidationFailure(f'关系端点实体不存在: {ref}', stage='validation', field='source')
 
 
+def _generated_page_id(kind: str, value: Any) -> str:
+    digest = hashlib.sha256(str(value).encode('utf-8')).hexdigest()[:16]
+    return f'auto-{kind}-{digest}'
+
+
+def _wiki_value(value: Any) -> str:
+    if isinstance(value, (dict, list)):
+        return json.dumps(value, ensure_ascii=False, sort_keys=True)
+    return str(value)
+
+
+def _item_provenance(item: dict) -> list[dict]:
+    values = item.get('provenance')
+    return [copy.deepcopy(value) for value in values if isinstance(value, dict)] if isinstance(values, list) else []
+
+
+def _merge_provenance(items: list[dict]) -> list[dict]:
+    merged: list[dict] = []
+    seen: set[tuple[Any, ...]] = set()
+    for item in items:
+        for evidence in _item_provenance(item):
+            key = (
+                evidence.get('source_id'),
+                evidence.get('char_start'),
+                evidence.get('char_end'),
+                evidence.get('quote'),
+            )
+            if key not in seen:
+                seen.add(key)
+                merged.append(evidence)
+    return merged
+
+
+def _sync_generated_wiki_pages(draft: dict, actor: str) -> None:
+    """从已确认图草稿同步机器生成的 Wiki 页面，保留手工页面。"""
+    pages = draft.setdefault('pages', {})
+    if not isinstance(pages, dict):
+        return
+    graph = draft.get('graph') or {}
+    schema = draft.get('ontology') or {}
+    entities = [item for item in graph.get('entities') or [] if isinstance(item, dict) and item.get('id')]
+    relations = [item for item in graph.get('relations') or [] if isinstance(item, dict)]
+    claims = [item for item in graph.get('claims') or [] if isinstance(item, dict)]
+    type_definitions = {
+        item.get('id'): item
+        for item in schema.get('types', [])
+        if isinstance(item, dict) and isinstance(item.get('id'), str)
+    }
+    relation_definitions = {
+        item.get('id'): item
+        for item in schema.get('relations', [])
+        if isinstance(item, dict) and isinstance(item.get('id'), str)
+    }
+    names = {
+        str(entity['id']): str(entity.get('name') or entity['id'])
+        for entity in entities
+    }
+    entity_page_ids = {
+        str(entity['id']): _generated_page_id('entity', entity['id'])
+        for entity in entities
+    }
+
+    def save_generated_page(
+        page_id: str,
+        title: str,
+        body: str,
+        evidence_items: list[dict],
+        links: list[str],
+    ) -> None:
+        existing = pages.get(page_id)
+        if isinstance(existing, dict) and existing.get('generated_by') != 'candidate_review':
+            return
+        normalized_links = list(dict.fromkeys(link for link in links if link in pages or link in entity_page_ids.values()))
+        provenance = _merge_provenance(evidence_items)
+        if (
+            isinstance(existing, dict)
+            and existing.get('title') == title
+            and existing.get('body') == body
+            and existing.get('evidence') == provenance
+            and existing.get('links') == normalized_links
+        ):
+            return
+        previous_revision = existing.get('revision', 0) if isinstance(existing, dict) else 0
+        pages[page_id] = {
+            'id': page_id,
+            'page_id': page_id,
+            'title': title,
+            'body': body,
+            'links': normalized_links,
+            'evidence': provenance,
+            'revision': int(previous_revision) + 1,
+            'created_by': existing.get('created_by', actor) if isinstance(existing, dict) else actor,
+            'updated_by': actor,
+            'generated': True,
+            'generated_by': 'candidate_review',
+        }
+
+    for entity in entities:
+        entity_id = str(entity['id'])
+        related = [
+            relation for relation in relations
+            if relation.get('source') == entity_id or relation.get('target') == entity_id
+        ]
+        type_definition = type_definitions.get(entity.get('type'), {})
+        property_names = {
+            prop.get('id'): prop.get('name') or prop.get('id')
+            for prop in type_definition.get('properties', [])
+            if isinstance(prop, dict) and isinstance(prop.get('id'), str)
+        }
+        lines = [
+            '## 实体概览',
+            f"- 类型：{type_definition.get('name') or entity.get('type') or '未分类'}",
+        ]
+        properties = entity.get('properties')
+        if isinstance(properties, dict) and properties:
+            lines.append('')
+            lines.append('## 属性')
+            lines.extend(
+                f'- {property_names.get(key, key)}：{_wiki_value(value)}'
+                for key, value in properties.items()
+            )
+        if related:
+            lines.append('')
+            lines.append('## 关系')
+            for relation in related:
+                source = str(relation.get('source') or '?')
+                target = str(relation.get('target') or '?')
+                relation_id = relation.get('kind') or relation.get('relation')
+                relation_name = relation_definitions.get(relation_id, {}).get('name') or relation_id or '关联'
+                direction = f"{names.get(source, source)} → {names.get(target, target)}"
+                lines.append(f'- {direction}（{relation_name}）')
+        links = [
+            entity_page_ids[target]
+            for relation in related
+            for target in (str(relation.get('target')), str(relation.get('source')))
+            if target != entity_id and target in entity_page_ids
+        ]
+        save_generated_page(
+            entity_page_ids[entity_id],
+            names[entity_id],
+            '\n'.join(lines),
+            [entity, *related],
+            links,
+        )
+
+    if claims:
+        claim_lines = ['## 已确认断言']
+        for claim in claims:
+            text = claim.get('text') or claim.get('statement') or claim.get('id') or '未命名断言'
+            claim_lines.append(f'- {_wiki_value(text)}')
+        save_generated_page(
+            _generated_page_id('claims', 'all'),
+            '已确认断言',
+            '\n'.join(claim_lines),
+            claims,
+            [],
+        )
+
+
 def confirm_candidate(
     store,
     db,
@@ -946,6 +1105,7 @@ def confirm_candidate(
     candidate.update(updated)
     draft['candidates'] = candidates
     draft['graph'] = graph
+    _sync_generated_wiki_pages(draft, actor)
     row['draft'] = draft
     result = save(db, row, actor, 'candidate_confirmed')
     response['revision'] = result['revision']

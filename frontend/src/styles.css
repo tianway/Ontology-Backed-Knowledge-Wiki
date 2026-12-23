@@ -1299,47 +1299,33 @@ blockquote {
   background: var(--surface-soft);
 }
 
-.wiki-auto-summary-grid {
+.wiki-auto-summary-stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.65rem;
 }
 
-.wiki-auto-summary-grid > div {
+.wiki-auto-summary-stats > div {
   min-width: 0;
   padding: 0.55rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: var(--surface);
+  text-align: center;
 }
 
-.wiki-auto-summary-grid h4 {
-  margin: 0 0 0.4rem;
-}
-
-.wiki-summary-list {
+.wiki-auto-summary-stats strong,
+.wiki-auto-summary-stats span {
   display: flex;
-  flex-direction: column;
-  gap: 0.35rem;
-  margin: 0;
-  padding: 0;
-  list-style: none;
+  justify-content: center;
 }
 
-.wiki-summary-list li {
-  display: flex;
-  flex-direction: column;
-  gap: 0.1rem;
-  padding-bottom: 0.35rem;
-  border-bottom: 1px solid var(--border);
+.wiki-auto-summary-stats strong {
+  color: var(--accent);
+  font-size: 1.35rem;
 }
 
-.wiki-summary-list li:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-
-.wiki-summary-list span {
+.wiki-auto-summary-stats span {
   color: var(--muted);
   font-size: 0.8rem;
 }
@@ -1525,7 +1511,7 @@ blockquote {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .wiki-auto-summary-grid {
+  .wiki-auto-summary-stats {
     grid-template-columns: minmax(0, 1fr);
   }
 
