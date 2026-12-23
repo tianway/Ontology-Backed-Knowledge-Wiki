@@ -1,4 +1,4 @@
-import { render, screen, within } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { OntologyStructureView } from "./OntologyStructureView";
 
@@ -31,10 +31,8 @@ describe("OntologyStructureView", () => {
     expect(screen.getByText("状态")).toBeInTheDocument();
     expect(screen.getByText(/选项：草稿、发布/)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "关系图" })).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "实体类型关系图" })).getByText("归类到")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "实体类型关系图" })).getByText("资料")).toBeInTheDocument();
-    expect(within(screen.getByRole("list", { name: "实体类型关系图" })).getByText("主题")).toBeInTheDocument();
-    expect(screen.getByText("多对一")).toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "实体类型关系图" })).toBeInTheDocument();
+    expect(screen.getByText(/归类到 · 多对一/)).toBeInTheDocument();
   });
 
   it("没有本体时给出清晰的空状态", () => {

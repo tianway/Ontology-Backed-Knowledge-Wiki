@@ -242,6 +242,74 @@ input[type="file"] {
   align-items: center;
 }
 
+.candidates-panel {
+  gap: 0.65rem;
+  padding: 0.9rem;
+}
+
+.candidate-bulk-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.55rem 0.85rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.candidate-select-all,
+.candidate-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.candidate-select-all input[type="checkbox"],
+.candidate-title input[type="checkbox"] {
+  width: auto;
+  flex: 0 0 auto;
+}
+
+.candidate-select-all {
+  font-size: 0.86rem;
+  font-weight: 650;
+}
+
+.candidate-selection-count {
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
+.candidates-panel .candidate-bulk-toolbar .button-row {
+  margin-left: auto;
+}
+
+.candidates-panel .candidates-list {
+  gap: 0.45rem;
+}
+
+.candidates-panel .candidate-task-list {
+  gap: 0.45rem;
+}
+
+.candidates-panel .candidate-task-card {
+  gap: 0.35rem;
+  padding: 0.55rem 0.7rem;
+}
+
+.candidates-panel .candidate-card {
+  gap: 0.35rem;
+  padding: 0.6rem 0.7rem;
+}
+
+.candidate-batch-error {
+  margin: 0;
+  padding: 0.35rem 0.5rem;
+  border-radius: 5px;
+  background: var(--danger-bg);
+}
+
 /* Auth */
 .auth-shell {
   min-height: 100vh;
@@ -988,6 +1056,55 @@ input[type="file"] {
   list-style: none;
 }
 
+.ontology-relation-graph {
+  overflow-x: auto;
+  padding: 0.7rem;
+  border: 1px solid #e1e7f1;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.ontology-graph-canvas {
+  display: block;
+  width: 100%;
+  min-width: 520px;
+  min-height: 220px;
+}
+
+.ontology-graph-arrow {
+  fill: #5471bf;
+}
+
+.ontology-graph-edge path {
+  fill: none;
+  stroke: #8ca2db;
+  stroke-width: 2;
+}
+
+.ontology-graph-edge text {
+  fill: #4564bd;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.ontology-graph-node rect {
+  fill: #f2f5fc;
+  stroke: #b8c8ec;
+  stroke-width: 1.5;
+}
+
+.ontology-graph-node text {
+  fill: #263f83;
+  font-size: 14px;
+  font-weight: 650;
+}
+
+.ontology-graph-node .ontology-graph-node-id {
+  fill: var(--muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
 .ontology-relation-row {
   justify-content: flex-start;
   min-width: 0;
@@ -1172,6 +1289,61 @@ blockquote {
 }
 
 /* Wiki */
+.wiki-auto-summary {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-soft);
+}
+
+.wiki-auto-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.wiki-auto-summary-grid > div {
+  min-width: 0;
+  padding: 0.55rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.wiki-auto-summary-grid h4 {
+  margin: 0 0 0.4rem;
+}
+
+.wiki-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.wiki-summary-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding-bottom: 0.35rem;
+  border-bottom: 1px solid var(--border);
+}
+
+.wiki-summary-list li:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+
+.wiki-summary-list span {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 .wiki-layout {
   display: grid;
   grid-template-columns: minmax(200px, 260px) minmax(0, 1fr);
@@ -1350,6 +1522,10 @@ blockquote {
   .editor-layout,
   .wiki-layout,
   .answer-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wiki-auto-summary-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 

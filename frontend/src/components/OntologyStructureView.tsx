@@ -1,4 +1,4 @@
-import type { OntologyRelation, OntologySchema } from "../types";
+import type { OntologySchema } from "../types";
 
 function cardinalityLabel(value?: string): string {
   const labels: Record<string, string> = {
@@ -20,22 +20,18 @@ function valueLabel(value: unknown): string {
   }
 }
 
-function endpointName(schema: OntologySchema, typeId: string): string {
-  return schema.types.find((type) => type.id === typeId)?.name ?? typeId;
-}
-
-function RelationRow({ relation, schema }: { relation: OntologyRelation; schema: OntologySchema }) {
-  return (
-    <li className="ontology-relation-row">
-      <span className="ontology-type-node">{endpointName(schema, relation.source)}</span>
-      <span className="ontology-relation-edge" aria-label={"关系 " + (relation.name || relation.id)}>
-        <span>{relation.name || relation.id}</span>
-        <span aria-hidden="true">→</span>
-      </span>
-      <span className="ontology-type-node">{endpointName(schema, relation.target)}</span>
-      <span className="ontology-type-chip">{cardinalityLabel(relation.cardinality)}</span>
-    </li>
-  );
+function relationGraph(schema: OntologySchema) {
+  const columns = Math.max(1, Math.ceil(Math.sqrt(schema.types.length)));
+  const nodeWidth = 176;
+  const nodeHeight = 58;
+  const gapX = 100;
+  const gapY = 94;
+  const positions = new Map(schema.types.map((type, index) => [type.id, {
+    x: 40 + (index % columns) * (nodeWidth + gapX),
+    y: 32 + Math.floor(index / columns) * (nodeHeight + gapY),
+  }]));
+  const rows = Math.ceil(schema.types.length / columns);
+  return { positions, width: 80 + columns * nodeWidth + (columns - 1) * gapX, height: 70 + rows * nodeHeight + Math.max(0, rows - 1) * gapY };
 }
 
 export function OntologyStructureView({ schema }: { schema: OntologySchema | null }) {
@@ -103,11 +99,48 @@ export function OntologyStructureView({ schema }: { schema: OntologySchema | nul
               <h4 id="ontology-relations-title">关系图</h4>
               <span>{relations.length} 种关系</span>
             </div>
-            {relations.length ? (
-              <ul className="ontology-relation-map" aria-label="实体类型关系图">
-                {relations.map((relation) => <RelationRow key={relation.id} relation={relation} schema={schema} />)}
-              </ul>
-            ) : <p className="ontology-structure-empty">当前本体没有关系定义。</p>}
+            {relations.length ? (() => {
+              const graph = relationGraph(schema);
+              return (
+                <div className="ontology-relation-graph">
+                  <svg className="ontology-graph-canvas" role="img" aria-label="实体类型关系图" viewBox={"0 0 " + graph.width + " " + graph.height}>
+                    <defs>
+                      <marker id="ontology-graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                        <path d="M0,0 L8,4 L0,8 z" />
+                      </marker>
+                    </defs>
+                    {relations.map((relation) => {
+                      const source = graph.positions.get(relation.source);
+                      const target = graph.positions.get(relation.target);
+                      if (!source || !target) return null;
+                      const sx = source.x + 88;
+                      const sy = source.y + 29;
+                      const tx = target.x + 88;
+                      const ty = target.y + 29;
+                      const path = relation.source === relation.target
+                        ? "M " + (sx + 78) + " " + sy + " C " + (sx + 135) + " " + (sy - 80) + ", " + (sx - 135) + " " + (sy - 80) + ", " + (sx - 78) + " " + sy
+                        : "M " + sx + " " + sy + " L " + tx + " " + ty;
+                      return (
+                        <g key={relation.id} className="ontology-graph-edge">
+                          <path d={path} markerEnd="url(#ontology-graph-arrow)" />
+                          <text x={(sx + tx) / 2} y={(sy + ty) / 2 - 8} textAnchor="middle">{relation.name || relation.id} · {cardinalityLabel(relation.cardinality)}</text>
+                        </g>
+                      );
+                    })}
+                    {schema.types.map((type) => {
+                      const point = graph.positions.get(type.id)!;
+                      return (
+                        <g key={type.id} className="ontology-graph-node" transform={"translate(" + point.x + " " + point.y + ")"}>
+                          <rect width="176" height="58" rx="12" />
+                          <text x="88" y="25" textAnchor="middle">{type.name}</text>
+                          <text className="ontology-graph-node-id" x="88" y="44" textAnchor="middle">{type.id}</text>
+                        </g>
+                      );
+                    })}
+                  </svg>
+                </div>
+              );
+            })() : <p className="ontology-structure-empty">当前本体没有关系定义。</p>}
           </section>
         </>
       )}

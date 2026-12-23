@@ -510,6 +510,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     kbId={detail.id}
                     revision={detail.revision}
                     readOnly={detail.role === "reader"}
+                    graph={detail.draft.graph}
                     onChanged={handleChanged}
                   />
                 ) : null}

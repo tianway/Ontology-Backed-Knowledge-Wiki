@@ -23,9 +23,20 @@ function isPending(job: JobRecord): boolean {
   return job.state === "queued" || job.state === "building";
 }
 
+function isPendingCandidate(candidate: CandidateRecord): boolean {
+  return !candidate.status || candidate.status === "pending";
+}
+
+function resultRevision(result: unknown): number | undefined {
+  if (typeof result !== "object" || result === null || !("revision" in result)) return undefined;
+  const revision = (result as { revision?: unknown }).revision;
+  return typeof revision === "number" ? revision : undefined;
+}
+
 function extractionStatus(job: JobRecord): string {
   if (job.state === "building") return "处理中 · " + (job.progress ?? 0) + "%";
   if (job.state === "queued") return "排队中";
+  if (job.state === "completed") return "已完成";
   if (job.state === "cancelled") return "已取消";
   return "抽取失败";
 }
@@ -57,13 +68,16 @@ export function CandidatesPanel({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [selectedCandidateIds, setSelectedCandidateIds] = useState<string[]>([]);
+  const [batchBusy, setBatchBusy] = useState(false);
+  const [batchFailures, setBatchFailures] = useState<Record<string, string>>({});
   const [actingOnTask, setActingOnTask] = useState(false);
   const [expandedEvidence, setExpandedEvidence] = useState<string | null>(null);
 
   useEffect(() => {
     setExtractJobs(
       jobs.filter(
-        (job) => job.kind === "extract" && job.state !== "completed",
+        (job) => job.kind === "extract",
       ),
     );
   }, [jobs]);
@@ -74,6 +88,11 @@ export function CandidatesPanel({
     try {
       const list = await apiClient.listCandidates(kbId);
       setCandidates(list);
+      setSelectedCandidateIds((current) => {
+        const pendingIds = new Set(list.filter(isPendingCandidate).map((candidate) => candidate.id));
+        const next = current.filter((id) => pendingIds.has(id));
+        return next.length === current.length ? current : next;
+      });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -98,6 +117,11 @@ export function CandidatesPanel({
       .then((list) => {
         if (!cancelled) {
           setCandidates(list);
+          setSelectedCandidateIds((current) => {
+            const pendingIds = new Set(list.filter(isPendingCandidate).map((candidate) => candidate.id));
+            const next = current.filter((id) => pendingIds.has(id));
+            return next.length === current.length ? current : next;
+          });
           setError(null);
         }
       })
@@ -170,6 +194,12 @@ export function CandidatesPanel({
     setNotice(null);
     try {
       await apiClient.confirmCandidate(kbId, candidate.id, revision);
+      setBatchFailures((current) => {
+        if (!(candidate.id in current)) return current;
+        const next = { ...current };
+        delete next[candidate.id];
+        return next;
+      });
       setNotice(`候选 ${candidate.id} 已确认加入草稿。`);
       await loadCandidates();
       await onChanged();
@@ -180,11 +210,54 @@ export function CandidatesPanel({
     }
   }
 
+  async function handleBatchConfirm(targets: CandidateRecord[]) {
+    if (targets.length === 0) return;
+    setBatchBusy(true);
+    setError(null);
+    setNotice(null);
+    const failures: Record<string, string> = {};
+    const succeeded: string[] = [];
+    let currentRevision = revision;
+
+    for (const candidate of targets) {
+      try {
+        const result = await apiClient.confirmCandidate(kbId, candidate.id, currentRevision);
+        currentRevision = resultRevision(result) ?? currentRevision;
+        succeeded.push(candidate.id);
+      } catch (err) {
+        failures[candidate.id] = errorMessage(err);
+      }
+    }
+
+    setBatchFailures((current) => {
+      const next = { ...current };
+      succeeded.forEach((id) => delete next[id]);
+      Object.assign(next, failures);
+      return next;
+    });
+    setSelectedCandidateIds(Object.keys(failures));
+    await loadCandidates();
+    try {
+      await onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+    setNotice(
+      Object.keys(failures).length === 0
+        ? `已通过 ${succeeded.length} 条候选。`
+        : `已通过 ${succeeded.length} 条候选，${Object.keys(failures).length} 条失败。`,
+    );
+    setBatchBusy(false);
+  }
+
   const extractingDisabled = extracting || loading || !ontologyVersion;
-  const visibleJobs = extractJobs.filter((job) => job.state !== "completed");
+  const visibleJobs = extractJobs;
+  const pendingCandidates = candidates.filter(isPendingCandidate);
+  const selectedCandidates = pendingCandidates.filter((candidate) => selectedCandidateIds.includes(candidate.id));
+  const allCandidatesSelected = pendingCandidates.length > 0 && selectedCandidates.length === pendingCandidates.length;
 
   return (
-    <section className="panel" aria-label="候选审核">
+    <section className="panel candidates-panel" aria-label="候选审核">
       <div className="panel-heading">
         <div>
           <h2>候选审核</h2>
@@ -212,15 +285,17 @@ export function CandidatesPanel({
       {error ? <p className="error-text" role="alert">{error}</p> : null}
       {notice ? <p className="notice-text" role="status">{notice}</p> : null}
       {visibleJobs.length > 0 ? (
-        <ul className="card-list" aria-label="候选抽取任务">
+        <ul className="card-list candidate-task-list" aria-label="候选抽取任务">
           {visibleJobs.map((job) => (
-            <li key={job.id} className="item-card">
+            <li key={job.id} className="item-card candidate-task-card">
               <div className="item-card-head">
                 <strong>{job.filename ?? "候选抽取"}</strong>
                 <span className="badge">{extractionStatus(job)}</span>
               </div>
               {job.error ? <p className="error-text">{job.error}</p> : null}
-              {isPending(job) ? (
+              {job.state === "completed" ? (
+                <span className="muted">任务已完成</span>
+              ) : isPending(job) ? (
                 <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "cancel")}>取消任务</button>
               ) : (
                 <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "retry")}>重试抽取</button>
@@ -233,18 +308,78 @@ export function CandidatesPanel({
       {candidates.length === 0 && !loading ? (
         <p className="empty-hint">暂无待审核候选。导入资料后可在此审核实体与关系候选。</p>
       ) : (
-        <ul className="card-list">
+        <>
+        {pendingCandidates.length > 0 ? (
+          <div className="candidate-bulk-toolbar" aria-label="批量候选审核">
+            <label className="candidate-select-all">
+              <input
+                type="checkbox"
+                checked={allCandidatesSelected}
+                onChange={(event) =>
+                  setSelectedCandidateIds(event.target.checked ? pendingCandidates.map((candidate) => candidate.id) : [])
+                }
+                disabled={batchBusy}
+                aria-label="全选待审核候选"
+              />
+              <span>全选待审核候选</span>
+            </label>
+            <span className="candidate-selection-count">已选 {selectedCandidates.length} / {pendingCandidates.length}</span>
+            <div className="button-row">
+              <button
+                type="button"
+                className="primary small"
+                disabled={batchBusy || selectedCandidates.length === 0}
+                onClick={() => void handleBatchConfirm(selectedCandidates)}
+              >
+                {batchBusy ? "处理中…" : "通过选中项"}
+              </button>
+              <button
+                type="button"
+                className="small"
+                disabled={batchBusy || pendingCandidates.length === 0}
+                onClick={() => void handleBatchConfirm(pendingCandidates)}
+              >
+                {batchBusy ? "处理中…" : "全部通过"}
+              </button>
+            </div>
+          </div>
+        ) : null}
+        <ul className="card-list candidates-list">
           {candidates.map((candidate) => {
             const confirmed = candidate.status === "confirmed";
+            const rejected = candidate.status === "rejected";
+            const pending = isPendingCandidate(candidate);
+            const selected = selectedCandidateIds.includes(candidate.id);
             return (
-              <li key={candidate.id} className="item-card">
+              <li key={candidate.id} className="item-card candidate-card">
                 <div className="item-card-head">
-                  <strong>{candidate.label || candidate.name || candidate.id}</strong>
+                  <div className="candidate-title">
+                    {pending ? (
+                      <input
+                        type="checkbox"
+                        checked={selected}
+                        onChange={(event) =>
+                          setSelectedCandidateIds((current) =>
+                            event.target.checked
+                              ? [...current, candidate.id]
+                              : current.filter((id) => id !== candidate.id),
+                          )
+                        }
+                        disabled={batchBusy}
+                        aria-label={`选择候选 ${candidate.label || candidate.name || candidate.id}`}
+                      />
+                    ) : null}
+                    <strong>{candidate.label || candidate.name || candidate.id}</strong>
+                  </div>
                   <div className="status-chips">
                     <span className="badge">{kindLabel(candidate)}</span>
                     {confirmed ? <span className="badge badge-ok">已确认</span> : null}
+                    {rejected ? <span className="badge badge-danger">已拒绝</span> : null}
                   </div>
                 </div>
+                {batchFailures[candidate.id] ? (
+                  <p className="error-text candidate-batch-error" role="alert">批量通过失败：{batchFailures[candidate.id]}</p>
+                ) : null}
                 <dl className="meta-grid">
                   <div><dt>候选标识</dt><dd className="mono">{candidate.id}</dd></div>
                   {candidate.type ? <div><dt>类型</dt><dd>{candidate.type}</dd></div> : null}
@@ -320,16 +455,17 @@ export function CandidatesPanel({
                   <button
                     type="button"
                     className="primary"
-                    disabled={busyId !== null || confirmed}
+                    disabled={busyId !== null || batchBusy || !pending}
                     onClick={() => void handleConfirm(candidate)}
                   >
-                    {busyId === candidate.id ? "确认中…" : confirmed ? "已确认" : "确认加入草稿"}
+                    {busyId === candidate.id ? "确认中…" : confirmed ? "已确认" : rejected ? "已拒绝" : "确认加入草稿"}
                   </button>
                 </div>
               </li>
             );
           })}
         </ul>
+        </>
       )}
     </section>
   );

@@ -523,6 +523,8 @@ describe("App 空库与主流程", () => {
 
     // Wiki 页面与来源引用
     await user.click(screen.getByRole("button", { name: "Wiki" }));
+    expect(await screen.findByRole("heading", { name: "已确认知识摘要" })).toBeInTheDocument();
+    expect(screen.getByText("entity-1")).toBeInTheDocument();
     expect(await screen.findByText(/尚无 Wiki 页面/)).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "新建页面" }));
     await user.type(screen.getByLabelText("页面标题"), "术语说明");
