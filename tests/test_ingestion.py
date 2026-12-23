@@ -252,6 +252,7 @@ def test_candidates_pending_edit_reject_confirm_and_provenance(store):
         doc = ingest.create_document(
             store, db, kb, actor='two', filename='inventory.md', data=SAMPLE_MARKDOWN.encode('utf-8')
         )['document']
+        assert doc['page_count'] >= 1
     with store.connect() as db:
         extracted = ingest.extract_candidates(store, db, kb, actor='two', source_id=doc['source_id'])
     candidates = extracted['candidates']

@@ -141,6 +141,11 @@ def attach_document(db, row, actor, document):
 
 def _summary(document: dict) -> dict:
     summary = {key: copy.deepcopy(value) for key, value in document.items() if key not in ('text', 'chunks', 'sections')}
+    page_count = summary.get('page_count')
+    if not isinstance(page_count, int) or page_count <= 0:
+        from .parsing import estimate_page_count
+
+        summary['page_count'] = estimate_page_count(str(document.get('text') or ''))
     summary['chunk_count'] = len(document.get('chunks') or [])
     summary['section_count'] = len(document.get('sections') or [])
     return summary

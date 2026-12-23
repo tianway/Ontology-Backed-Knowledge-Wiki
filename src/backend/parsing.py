@@ -13,6 +13,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import re
 import unicodedata
 import zipfile
@@ -26,6 +27,13 @@ from .ids import normalize_text, stable_chunk_id
 logger = logging.getLogger("backend.parsing")
 
 SUPPORTED_FORMATS = ("pdf", "docx", "markdown", "txt")
+_ESTIMATED_CHARS_PER_PAGE = 1800
+
+
+def estimate_page_count(text: str) -> int:
+    """为没有排版页码的文本格式提供稳定的正整数页数估计。"""
+    length = len(text.strip())
+    return max(1, math.ceil(length / _ESTIMATED_CHARS_PER_PAGE)) if length else 0
 EXTENSION_FORMATS = {
     ".pdf": "pdf",
     ".docx": "docx",
@@ -1263,7 +1271,7 @@ def parse_document(
         parse_status=parse_status,
         ocr_status=ocr_status,
         errors=errors,
-        page_count=page_count or (extra_meta.get("page_count") or 0),
+        page_count=page_count or (extra_meta.get("page_count") or 0) or estimate_page_count(text),
         ocr_pages=ocr_pages,
         metadata=metadata,
     )

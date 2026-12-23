@@ -139,6 +139,7 @@ def test_docx_heading_styles_and_generic_offsets(tmp_path):
     path = write_tmp(tmp_path, 'doc.docx', buffer.getvalue())
     doc = parse_document(path, 'src_docx')
     assert doc.parse_status == 'ok'
+    assert doc.page_count >= 1
     assert [s.title for s in doc.sections] == ['项目说明', '一、范围']
     assert_chunk_offsets(doc)
     first = next(c for c in doc.chunks if '第一段正文' in c.text)
