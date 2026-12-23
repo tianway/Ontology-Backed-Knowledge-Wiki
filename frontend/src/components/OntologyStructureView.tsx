@@ -26,8 +26,11 @@ function relationGraph(schema: OntologySchema) {
   const nodeHeight = 44;
   const gapX = 74;
   const gapY = 60;
+  const contentWidth = 80 + columns * nodeWidth + (columns - 1) * gapX;
+  const width = Math.max(contentWidth, 720);
+  const horizontalOffset = (width - contentWidth) / 2;
   const positions = new Map(schema.types.map((type, index) => [type.id, {
-    x: 40 + (index % columns) * (nodeWidth + gapX),
+    x: horizontalOffset + 40 + (index % columns) * (nodeWidth + gapX),
     y: 32 + Math.floor(index / columns) * (nodeHeight + gapY),
   }]));
   const rows = Math.ceil(schema.types.length / columns);
@@ -35,7 +38,7 @@ function relationGraph(schema: OntologySchema) {
     positions,
     nodeWidth,
     nodeHeight,
-    width: 80 + columns * nodeWidth + (columns - 1) * gapX,
+    width,
     height: 70 + rows * nodeHeight + Math.max(0, rows - 1) * gapY,
   };
 }
