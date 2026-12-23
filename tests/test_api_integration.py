@@ -33,6 +33,47 @@ def create_kb(client, name='KB'):
     return response.json()['id']
 
 
+def test_account_login_returns_configured_api_token(app):
+    from backend.api import create_app
+
+    login_app = create_app(
+        app.state.store,
+        tokens={'configured-api-token': 'one'},
+        accounts={
+            'owner-demo': {
+                'password': 'test-password',
+                'token': 'configured-api-token',
+            }
+        },
+        query_suggestions=['问题示例一？', '问题示例二？'],
+    )
+    with TestClient(login_app) as client:
+        rejected = client.post(
+            '/api/auth/login', json={'account': 'owner-demo', 'password': 'wrong'}
+        )
+        assert rejected.status_code == 401
+        accepted = client.post(
+            '/api/auth/login',
+            json={'account': 'owner-demo', 'password': 'test-password'},
+        )
+        assert accepted.status_code == 200
+        token = accepted.json()['token']
+        assert token == 'configured-api-token'
+        assert client.get(
+            '/api/status', headers={'Authorization': f'Bearer {token}'}
+        ).status_code == 200
+        kb = client.post(
+            '/api/kb',
+            json={'name': 'Suggestions'},
+            headers={'Authorization': f'Bearer {token}'},
+        ).json()['id']
+        suggestions = client.get(
+            f'/api/kb/{kb}/query/suggestions',
+            headers={'Authorization': f'Bearer {token}'},
+        )
+        assert suggestions.json()['questions'] == ['问题示例一？', '问题示例二？']
+
+
 def api_ontology():
     return {
         'name': 'API 本体',

@@ -9,6 +9,19 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe("WikiApiClient", () => {
+  it("通过账户密码登录并返回 Bearer token", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ token: "session-token" }));
+    const client = new WikiApiClient({
+      token: "",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.login("owner", "secret")).resolves.toBe("session-token");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/auth/login");
+    expect(JSON.parse(String(init.body))).toEqual({ account: "owner", password: "secret" });
+  });
+
   it("发送认证头并解析状态与知识库列表", async () => {
     const fetchMock = vi.fn(async () =>
       jsonResponse({

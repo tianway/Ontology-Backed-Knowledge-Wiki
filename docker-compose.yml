@@ -54,7 +54,9 @@ services:
     environment: &app-environment
       DATABASE_URL: postgresql://wiki:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/wiki
       WIKI_TOKENS: ${WIKI_TOKENS:?Set WIKI_TOKENS JSON token-to-user mapping in .env}
+      WIKI_ACCOUNTS: ${WIKI_ACCOUNTS:-}
       WIKI_BUCKET: ${WIKI_BUCKET:-knowledge}
+      WIKI_QUERY_SUGGESTIONS: ${WIKI_QUERY_SUGGESTIONS:-}
       AWS_ENDPOINT_URL_S3: http://object-store:8333
       AWS_ACCESS_KEY_ID: ${OBJECT_ACCESS_KEY:?Set OBJECT_ACCESS_KEY in .env}
       AWS_SECRET_ACCESS_KEY: ${OBJECT_SECRET_KEY:?Set OBJECT_SECRET_KEY in .env}

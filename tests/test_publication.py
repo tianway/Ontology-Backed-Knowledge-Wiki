@@ -10,6 +10,7 @@ TOKEN_OWNER = 'a'
 TOKEN_EDITOR = 'b'
 TOKEN_READER = 'c'
 TOKEN_REVIEWER = 'd'
+TOKEN_OUTSIDER = 'e'
 
 
 @contextmanager
@@ -181,6 +182,24 @@ def test_membership_and_role_permissions(app):
         assert editor.post(f'/api/kb/{kb}/rollback', json={'version': job['id']}).status_code == 403
         assert reader.post(f'/api/kb/{kb}/query', json={'question': 'x'}).json()['version'] == job['id']
         assert owner.post(f'/api/kb/{kb}/rollback', json={'version': 'missing'}).status_code == 404
+
+
+def test_reader_job_manifest_redaction_and_outsider_access_denial(app):
+    with as_user(app, TOKEN_OWNER) as owner, as_user(app, TOKEN_READER) as reader, \
+            as_user(app, TOKEN_OUTSIDER) as outsider:
+        kb, _, _, revision = setup_approved(app, owner, 'job-visibility')
+        assert owner.put(f'/api/kb/{kb}/members', json={'actor': 'three', 'role': 'reader'}).status_code == 200
+        job = publish(owner, kb, revision, 'job-visibility-key')
+        job_id = job['id']
+        job_path = f'/api/kb/{kb}/jobs/{job_id}'
+
+        detail = reader.get(f'/api/kb/{kb}').json()
+        assert 'draft' not in detail and 'jobs' not in detail
+        assert 'manifest' not in reader.get(job_path).json()
+        assert all('manifest' not in item for item in reader.get(f'/api/kb/{kb}/jobs').json())
+        assert reader.post(f'{job_path}/claim', json={}).status_code == 403
+        assert outsider.get(job_path).status_code == 404
+        assert outsider.post(f'{job_path}/claim', json={}).status_code == 404
 
 
 def test_optimistic_revision_conflicts(app):

@@ -22,7 +22,7 @@ def app(postgres,tmp_path,monkeypatch):
     for key in ('CHAT_MODEL','EMBED_MODEL','RERANK_MODEL','WIKI_BUCKET'):
         monkeypatch.delenv(key,raising=False)
     store=Store(postgres,tmp_path,schema='t_'+uuid4().hex)
-    return create_app(store,{'a':'one','b':'two','c':'three','d':'four'})
+    return create_app(store,{'a':'one','b':'two','c':'three','d':'four','e':'outsider'})
 
 @pytest.fixture
 def client(app):

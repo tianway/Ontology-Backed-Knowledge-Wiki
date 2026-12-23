@@ -1,3 +1,4 @@
+import hmac
 import json
 import os
 from typing import Annotated, Literal
@@ -27,6 +28,11 @@ class Library(BaseModel):
 class Member(BaseModel):
     actor: Name
     role: Literal['editor', 'reviewer', 'reader', 'remove']
+
+
+class Login(BaseModel):
+    account: Name
+    password: Annotated[str, StringConstraints(min_length=1, max_length=1024)]
 
 
 class Query(BaseModel):
@@ -122,7 +128,7 @@ def resolve_page_evidence(documents, evidence):
     return resolved
 
 
-def create_app(store=None, tokens=None):
+def create_app(store=None, tokens=None, accounts=None, query_suggestions=None):
     app = FastAPI(title='ontology-backed-knowledge-wiki')
     if tokens is None:
         tokens = json.loads(os.environ['WIKI_TOKENS'])
@@ -130,6 +136,30 @@ def create_app(store=None, tokens=None):
         isinstance(x, str) and x.strip() for x in [*tokens, *tokens.values()]
     ):
         raise ValueError('请配置 WIKI_TOKENS')
+    if accounts is None:
+        raw_accounts = os.getenv('WIKI_ACCOUNTS', '').strip()
+        accounts = json.loads(raw_accounts) if raw_accounts else {}
+    if not isinstance(accounts, dict):
+        raise ValueError('WIKI_ACCOUNTS 必须是 JSON 对象')
+    for account, credentials in accounts.items():
+        if (
+            not isinstance(account, str)
+            or not account.strip()
+            or not isinstance(credentials, dict)
+            or not isinstance(credentials.get('password'), str)
+            or not credentials['password']
+            or not isinstance(credentials.get('token'), str)
+            or credentials.get('token') not in tokens
+        ):
+            raise ValueError('WIKI_ACCOUNTS 中的账户配置无效')
+    if query_suggestions is None:
+        raw_suggestions = os.getenv('WIKI_QUERY_SUGGESTIONS', '').strip()
+        query_suggestions = json.loads(raw_suggestions) if raw_suggestions else []
+    if (
+        not isinstance(query_suggestions, list)
+        or any(not isinstance(question, str) or not question.strip() for question in query_suggestions)
+    ):
+        raise ValueError('WIKI_QUERY_SUGGESTIONS 必须是非空问题组成的 JSON 数组')
     store = store or Store(os.environ['DATABASE_URL'])
     app.state.store = store
     identities = set(tokens.values())
@@ -158,6 +188,17 @@ def create_app(store=None, tokens=None):
         with store.connect() as db:
             db.execute('select 1')
         return {'ok': True}
+
+    @app.post('/api/auth/login')
+    def login(body: Login):
+        credentials = accounts.get(body.account)
+        if not accounts:
+            raise HTTPException(503, '登录账户尚未配置')
+        if not credentials or not hmac.compare_digest(
+            credentials['password'].encode('utf-8'), body.password.encode('utf-8')
+        ):
+            raise HTTPException(401, '账户或密码错误')
+        return {'token': credentials['token']}
 
     @app.get('/api/status')
     def status(actor=Depends(identify)):
@@ -222,6 +263,12 @@ def create_app(store=None, tokens=None):
                 (kb,),
             ).fetchall()
             return row
+
+    @app.get('/api/kb/{kb}/query/suggestions')
+    def query_suggestions_for_kb(kb: str, actor=Depends(identify)):
+        with store.connect() as db:
+            library(db, kb, actor)
+        return {'questions': query_suggestions}
 
     @app.post('/api/kb/{kb}/query')
     def ask(kb: str, body: Query, actor=Depends(identify)):

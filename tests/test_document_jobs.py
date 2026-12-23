@@ -33,6 +33,34 @@ def test_upload_parse_and_extraction_are_durable_worker_jobs(app):
         assert extracted.status_code == 422
 
 
+def test_queued_parse_job_survives_api_restart(app):
+    with TestClient(app, headers={"Authorization": "Bearer a"}) as client:
+        kb = client.post("/api/kb", json={"name": "API restart"}).json()["id"]
+        uploaded = client.post(
+            f"/api/kb/{kb}/documents",
+            files={"file": ("notes.md", b"Persistent task", "text/markdown")},
+        )
+        assert uploaded.status_code == 200, uploaded.text
+        job_id = uploaded.json()["job"]["id"]
+
+    from backend.api import create_app
+    from backend.store import Store
+
+    restarted_store = Store(
+        app.state.store.url, app.state.store.root, schema=app.state.store.schema
+    )
+    restarted_app = create_app(restarted_store, {"a": "one"})
+    with TestClient(restarted_app, headers={"Authorization": "Bearer a"}) as client:
+        persisted = client.get(f"/api/kb/{kb}/jobs/{job_id}")
+        assert persisted.status_code == 200, persisted.text
+        assert persisted.json()["state"] == "queued"
+
+        processed = worker.run_once(restarted_store)
+        assert processed["id"] == job_id and processed["state"] == "completed"
+        assert client.get(f"/api/kb/{kb}/jobs/{job_id}").json()["state"] == "completed"
+        assert len(client.get(f"/api/kb/{kb}/documents").json()) == 1
+
+
 def test_parse_job_failure_retry_and_cancel_are_scoped(app, monkeypatch):
     from backend import ingest
 

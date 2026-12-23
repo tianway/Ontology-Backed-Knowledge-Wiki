@@ -617,7 +617,9 @@ function envToken(): string {
 export interface KnowledgeApi {
   getToken(): string;
   setToken(token: string): void;
+  login(account: string, password: string): Promise<string>;
   getStatus(): Promise<StatusResponse>;
+  getQuerySuggestions(kb: string): Promise<string[]>;
   createKb(name: string): Promise<{ id: string }>;
   getKb(kb: string): Promise<KbDetail>;
   validateOntology(kb: string, schema: OntologySchema): Promise<OntologyValidationResult>;
@@ -671,6 +673,11 @@ export class WikiApiClient implements KnowledgeApi {
     } catch {
       // 本地存储不可用时仅保留内存令牌
     }
+  }
+
+  async login(account: string, password: string): Promise<string> {
+    const result = await this.post<{ token: string }>("/auth/login", { account, password });
+    return result.token;
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -739,6 +746,14 @@ export class WikiApiClient implements KnowledgeApi {
           role: text(item.role) || undefined,
         })),
     };
+  }
+
+  async getQuerySuggestions(kb: string): Promise<string[]> {
+    const raw = await this.request<unknown>(
+      `/kb/${encodeURIComponent(kb)}/query/suggestions`,
+    );
+    if (!isRecord(raw) || !Array.isArray(raw.questions)) return [];
+    return raw.questions.filter((question): question is string => typeof question === "string");
   }
 
   createKb(name: string): Promise<{ id: string }> {

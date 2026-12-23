@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage, type KnowledgeApi } from "../api";
 import type { EvidenceItem, QueryResponse } from "../types";
 
@@ -40,6 +40,22 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
   const [source, setSource] = useState<{ text: string; title: string; start: number; end: number } | null>(null);
   const [loadingSource, setLoadingSource] = useState(false);
   const [sourceError, setSourceError] = useState<string | null>(null);
+  const [suggestions, setSuggestions] = useState<string[]>([]);
+
+  useEffect(() => {
+    let current = true;
+    void apiClient.getQuerySuggestions(kbId).then(
+      (questions) => {
+        if (current) setSuggestions(questions);
+      },
+      () => {
+        if (current) setSuggestions([]);
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [apiClient, kbId]);
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -87,6 +103,24 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
           <p className="muted">问答固定在一个发布版本上，回答中的引用可定位到具体资料的页、段与字符区间。</p>
         </div>
       </div>
+
+      {suggestions.length > 0 ? (
+        <div className="query-suggestions" aria-label="候选问题">
+          <span>候选问题</span>
+          <div>
+            {suggestions.map((suggestion) => (
+              <button
+                type="button"
+                className="query-suggestion"
+                key={suggestion}
+                onClick={() => setQuestion(suggestion)}
+              >
+                {suggestion}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <form className="query-form" onSubmit={handleSubmit}>
         <label className="field">

@@ -49,16 +49,17 @@ interface AppProps {
   apiClient?: KnowledgeApi;
 }
 
-function OverviewPanel({ detail }: { detail: KbDetail }) {
+function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (tab: TabId) => void }) {
   const types = detail.draft.ontology?.types?.length ?? 0;
   const relations = detail.draft.ontology?.relations?.length ?? 0;
   return (
-    <section className="panel" aria-label="概览">
-      <div className="panel-heading">
+    <section className="overview" aria-label="概览">
+      <div className="overview-heading">
         <div>
-          <h2>概览</h2>
-          <p className="muted">查看当前知识库草稿、本体与活动版本的概况。</p>
+          <h2>知识库状态</h2>
+          <p className="muted">查看内容规模与下一步工作。</p>
         </div>
+        <button className="primary" type="button" onClick={() => onNavigate("documents")}>添加资料</button>
       </div>
       <div className="stat-grid">
         <div className="stat-card"><span>已导入资料</span><strong>{detail.draft.documents.length}</strong></div>
@@ -70,16 +71,76 @@ function OverviewPanel({ detail }: { detail: KbDetail }) {
         <div className="stat-card"><span>本体版本</span><strong>{detail.draft.ontology_version ? "已审核" : "未审核"}</strong></div>
         <div className="stat-card"><span>发布版本</span><strong>{detail.versions.length}</strong></div>
       </div>
-      <div className="hint-box">
-        <strong>使用流程</strong>
-        <ol>
-          <li>在“资料”中上传自有文档并查看解析状态。</li>
-          <li>在“本体”中定义类型、属性与关系，保存草稿并审核生成版本。</li>
-          <li>在“候选审核”中逐项确认实体与关系候选。</li>
-          <li>在“Wiki”中维护带来源引用的知识页面。</li>
-          <li>在“发布与回滚”中发布草稿，必要时回滚到历史版本。</li>
-          <li>在“问答”中提问，并从回答引用定位到资料版本与字符区间。</li>
-        </ol>
+      <div className="overview-lower">
+        <section className="overview-tasks" aria-labelledby="overview-tasks-title">
+          <div className="section-heading">
+            <div><h3 id="overview-tasks-title">继续完善知识库</h3><p className="muted">按顺序完成关键步骤，让内容进入可检索状态。</p></div>
+          </div>
+          <button className="task-row" type="button" onClick={() => onNavigate("documents")}>
+            <span className="task-index">1</span>
+            <span className="task-copy">
+              <strong>导入资料</strong>
+              <small>{detail.draft.documents.length ? detail.draft.documents.length + " 份资料已添加" : "添加资料并查看解析状态"}</small>
+            </span>
+            <span className="task-arrow" aria-hidden="true">›</span>
+          </button>
+          <button className="task-row" type="button" onClick={() => onNavigate("ontology")}>
+            <span className={detail.draft.ontology_version ? "task-index complete" : "task-index"}>
+              {detail.draft.ontology_version ? "✓" : "2"}
+            </span>
+            <span className="task-copy">
+              <strong>定义并审核本体</strong>
+              <small>{detail.draft.ontology_version ? types + " 种实体类型 · " + relations + " 种关系" : "设定知识结构与关系"}</small>
+            </span>
+            <span className="task-arrow" aria-hidden="true">›</span>
+          </button>
+          <button className="task-row" type="button" onClick={() => onNavigate("candidates")}>
+            <span className="task-index">3</span>
+            <span className="task-copy">
+              <strong>审核候选</strong>
+              <small>确认从资料中识别出的实体与关系</small>
+            </span>
+            <span className="task-arrow" aria-hidden="true">›</span>
+          </button>
+          <button className="task-row" type="button" onClick={() => onNavigate("wiki")}>
+            <span className={detail.draft.pages.length ? "task-index complete" : "task-index"}>
+              {detail.draft.pages.length ? "✓" : "4"}
+            </span>
+            <span className="task-copy">
+              <strong>维护 Wiki 页面</strong>
+              <small>{detail.draft.pages.length ? detail.draft.pages.length + " 篇页面草稿" : "整理带来源引用的知识页面"}</small>
+            </span>
+            <span className="task-arrow" aria-hidden="true">›</span>
+          </button>
+          <button className="task-row" type="button" onClick={() => onNavigate("publish")}>
+            <span className={detail.active ? "task-index complete" : "task-index"}>
+              {detail.active ? "✓" : "5"}
+            </span>
+            <span className="task-copy">
+              <strong>发布知识版本</strong>
+              <small>{detail.active ? "当前活动版本 " + detail.active : "发布后即可使用知识问答"}</small>
+            </span>
+            <span className="task-arrow" aria-hidden="true">›</span>
+          </button>
+        </section>
+        <section className="overview-next" aria-labelledby="overview-next-title">
+          <h3 id="overview-next-title">当前版本</h3>
+          <p className="muted">知识问答基于已发布版本检索，并保留回答证据位置。</p>
+          <div className="version-summary">
+            <span className={detail.active ? "version-dot active" : "version-dot"} />
+            <div>
+              <strong>{detail.active ? "版本 " + detail.active : "尚未发布"}</strong>
+              <small>{detail.active ? "活动版本可用于问答" : "发布草稿以启用问答"}</small>
+            </div>
+          </div>
+          <button
+            type="button"
+            className="secondary-action"
+            onClick={() => onNavigate(detail.active ? "query" : "publish")}
+          >
+            {detail.active ? "打开知识问答" : "检查发布状态"}<span aria-hidden="true">→</span>
+          </button>
+        </section>
       </div>
     </section>
   );
@@ -192,7 +253,8 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     }
   }
 
-  function handleAuthenticated(value: string) {
+  async function handleAuthenticated(account: string, password: string) {
+    const value = await apiClient.login(account, password);
     apiClient.setToken(value);
     setToken(value);
     setStatusError(null);
@@ -236,7 +298,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
             {statusLoading ? "刷新中…" : "刷新状态"}
           </button>
           <button type="button" className="ghost small" onClick={handleSwitchToken}>
-            更换令牌
+            退出登录
           </button>
         </div>
       </header>
@@ -365,7 +427,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                   ))}
                 </nav>
 
-                {tab === "overview" ? <OverviewPanel detail={detail} /> : null}
+                {tab === "overview" ? <OverviewPanel detail={detail} onNavigate={setTab} /> : null}
                 {tab === "documents" ? (
                   <DocumentsPanel
                     apiClient={apiClient}

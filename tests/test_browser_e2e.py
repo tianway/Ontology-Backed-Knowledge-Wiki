@@ -28,6 +28,8 @@ FRONTEND_DIR = PROJECT_ROOT / "frontend"
 SRC_DIR = PROJECT_ROOT / "src"
 
 TOKEN = "e2e-owner-token"
+ACCOUNT = "e2e-owner"
+PASSWORD = "e2e-password"
 KB1_NAME = "研发知识库"
 KB2_NAME = "隔离验证库"
 DOC_TITLE = "通用资料"
@@ -206,6 +208,8 @@ def e2e_stack(tmp_path):
             "PYTHONPATH": str(SRC_DIR) + (os.pathsep + existing_pythonpath if existing_pythonpath else ""),
             "DATABASE_URL": database_url,
             "WIKI_TOKENS": json.dumps({TOKEN: "e2e-owner"}),
+            "WIKI_ACCOUNTS": json.dumps({ACCOUNT: {"password": PASSWORD, "token": TOKEN}}),
+            "WIKI_QUERY_SUGGESTIONS": json.dumps([QUESTION, "还有哪些记录？"]),
             "API_HOST": "127.0.0.1",
             "API_PORT": str(api_port),
             "WORKER_POLL_SECONDS": "0.2",
@@ -235,7 +239,7 @@ def e2e_stack(tmp_path):
         tmp_path / "worker.log",
     )
     vite_env = env.copy()
-    vite_env["VITE_WIKI_TOKEN"] = TOKEN
+    vite_env.pop("VITE_WIKI_TOKEN", None)
     vite_env["VITE_API_PROXY_TARGET"] = f"http://127.0.0.1:{api_port}"
     vite = ManagedService(
         "vite",
@@ -344,11 +348,10 @@ def _wait_release(page, stack: E2EStack, kb_id: str, expected_count: int, exclud
 
 
 def _ensure_authed(page) -> None:
-    expect(page.get_by_role("heading", name="知识工作台", exact=True)).to_be_visible()
-    token_input = page.get_by_label("访问令牌")
-    if token_input.count() > 0:
-        token_input.fill(TOKEN)
-        page.get_by_role("button", name="进入工作台").click()
+    page.get_by_label("账户", exact=True).fill(ACCOUNT)
+    page.get_by_label("密码", exact=True).fill(PASSWORD)
+    page.get_by_role("button", name="登录工作台").click()
+    expect(page.get_by_role("heading", name="还没有知识库")).to_be_visible()
 
 
 def _open_kb(page, name: str) -> None:
@@ -531,7 +534,10 @@ def _run_flow(page, stack: E2EStack) -> None:
 
     # 7. 在浏览器问答并点击引用定位原文
     page.get_by_role("button", name="问答", exact=True).click()
-    page.get_by_label("问题").fill(QUESTION)
+    suggestions = page.locator(".query-suggestion")
+    expect(suggestions).to_have_count(2)
+    suggestions.first.click()
+    expect(page.get_by_label("问题", exact=True)).to_have_value(QUESTION)
     page.get_by_role("button", name="提问").click()
     expect(page.get_by_text(f"绑定版本：{v1}", exact=True)).to_be_visible()
     expect(page.get_by_label("回答")).to_contain_text("Alpha record")
@@ -609,7 +615,7 @@ def _run_flow(page, stack: E2EStack) -> None:
     page.get_by_role("button", name="Wiki", exact=True).click()
     expect(page.get_by_text(re.compile("尚无 Wiki 页面"))).to_be_visible()
     page.get_by_role("button", name="问答", exact=True).click()
-    page.get_by_label("问题").fill(QUESTION)
+    page.get_by_label("问题", exact=True).fill(QUESTION)
     page.get_by_role("button", name="提问").click()
     expect(page.get_by_text("未绑定发布版本", exact=True)).to_be_visible()
     expect(page.get_by_text("请先导入资料，审核并发布知识版本。", exact=True)).to_be_visible()
@@ -634,7 +640,7 @@ def _run_flow(page, stack: E2EStack) -> None:
     expect(_release_card(page, v2, "历史版本")).to_be_visible()
 
     page.get_by_role("button", name="问答", exact=True).click()
-    page.get_by_label("问题").fill(QUESTION)
+    page.get_by_label("问题", exact=True).fill(QUESTION)
     page.get_by_role("button", name="提问").click()
     expect(page.get_by_text(f"绑定版本：{v1}", exact=True)).to_be_visible()
 

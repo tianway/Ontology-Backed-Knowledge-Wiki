@@ -51,12 +51,14 @@ function emptyDetail(id: string, name: string): KbDetail {
 class FakeApi implements KnowledgeApi {
   token = "test-token";
   status: StatusResponse = { state: "uninitialized", libraries: [] };
+  querySuggestions: string[] = [];
   detail: KbDetail | null = null;
   ontologyVersions: OntologyVersionRecord[] = [];
   ontologyCandidates: OntologyCandidate[] = [];
   candidates: CandidateRecord[] = [];
 
   createCalls: string[] = [];
+  loginCalls: Array<{ account: string; password: string }> = [];
   confirmCalls: string[] = [];
   publishCalls: Array<{ revision: number; key: string }> = [];
   rollbackCalls: string[] = [];
@@ -76,6 +78,14 @@ class FakeApi implements KnowledgeApi {
     this.token = token;
   }
 
+  async login(account: string, password: string): Promise<string> {
+    this.loginCalls.push({ account, password });
+    if (account !== "owner" || password !== "correct horse") {
+      throw new Error("账户或密码错误");
+    }
+    return "test-token";
+  }
+
   async getStatus(): Promise<StatusResponse> {
     if (!this.detail) return clone(this.status);
     return {
@@ -90,6 +100,10 @@ class FakeApi implements KnowledgeApi {
         },
       ],
     };
+  }
+
+  async getQuerySuggestions(): Promise<string[]> {
+    return this.querySuggestions;
   }
 
   async createKb(name: string): Promise<{ id: string }> {
@@ -360,6 +374,21 @@ class FakeApi implements KnowledgeApi {
 }
 
 describe("App 空库与主流程", () => {
+  it("使用账户和密码登录工作台", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.setToken("");
+    render(<App apiClient={api} />);
+
+    await user.type(screen.getByLabelText("账户"), "owner");
+    await user.type(screen.getByLabelText("密码"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "登录工作台" }));
+
+    expect(await screen.findByRole("heading", { name: "还没有知识库" })).toBeInTheDocument();
+    expect(api.loginCalls).toEqual([{ account: "owner", password: "correct horse" }]);
+    expect(api.getToken()).toBe("test-token");
+  });
+
   it("空安装只显示创建知识库入口，并能创建新知识库", async () => {
     const user = userEvent.setup();
     const api = new FakeApi();
@@ -598,6 +627,7 @@ describe("App 空库与主流程", () => {
     const user = userEvent.setup();
     const api = new FakeApi();
     api.detail = emptyDetail("kb-1", "测试知识库");
+    api.querySuggestions = ["问题示例一？", "问题示例二？"];
     api.queryResult = {
       version: "rel-1",
       answer: "根据资料，这是通用回答。",
@@ -621,6 +651,9 @@ describe("App 空库与主流程", () => {
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.click(await screen.findByRole("button", { name: "问题示例一？" }));
+    expect(screen.getByLabelText("问题")).toHaveValue("问题示例一？");
+    await user.clear(screen.getByLabelText("问题"));
     await user.type(screen.getByLabelText("问题"), "这个知识库说明了什么？");
     await user.click(screen.getByRole("button", { name: "提问" }));
 

@@ -1,43 +1,95 @@
 import { useState, type FormEvent } from "react";
+import { errorMessage } from "../api";
 
 interface AuthGateProps {
-  onAuthenticated: (token: string) => void;
+  onAuthenticated: (account: string, password: string) => Promise<void>;
 }
 
 export function AuthGate({ onAuthenticated }: AuthGateProps) {
-  const [value, setValue] = useState("");
+  const [account, setAccount] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  function handleSubmit(event: FormEvent) {
+  async function handleSubmit(event: FormEvent) {
     event.preventDefault();
-    const trimmed = value.trim();
-    if (!trimmed) {
-      setError("请输入访问令牌。");
+    const trimmedAccount = account.trim();
+    if (!trimmedAccount || !password) {
+      setError("请输入账户和密码。");
       return;
     }
     setError(null);
-    onAuthenticated(trimmed);
+    setSubmitting(true);
+    try {
+      await onAuthenticated(trimmedAccount, password);
+    } catch (cause) {
+      setError(errorMessage(cause));
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
-    <div className="auth-shell">
+    <main className="auth-shell">
       <form className="auth-card" onSubmit={handleSubmit}>
-        <h1>知识工作台</h1>
-        <p className="muted">请输入管理员提供的访问令牌以继续。</p>
-        <label className="field">
-          <span>访问令牌</span>
-          <input
-            aria-label="访问令牌"
-            type="password"
-            autoComplete="off"
-            value={value}
-            onChange={(event) => setValue(event.target.value)}
-            placeholder="Bearer token"
-          />
-        </label>
-        {error ? <p className="error-text" role="alert">{error}</p> : null}
-        <button className="primary" type="submit">进入工作台</button>
+        <section className="auth-brand-panel" aria-label="知识工作台">
+          <div className="auth-brand">
+            <span className="auth-brand-mark" aria-hidden="true">KB</span>
+            <span>知识工作台</span>
+          </div>
+          <div className="auth-brand-copy">
+            <h1>让知识有据可查</h1>
+            <p>管理资料、本体、Wiki 页面与发布版本。</p>
+          </div>
+          <span className="auth-brand-line" aria-hidden="true" />
+        </section>
+        <section className="auth-form-panel">
+          <div className="auth-heading">
+            <h2>登录</h2>
+            <p>使用已分配的工作账户继续。</p>
+          </div>
+          <div className="field">
+            <label htmlFor="auth-account">账户</label>
+            <input
+              id="auth-account"
+              name="account"
+              autoComplete="username"
+              autoFocus
+              value={account}
+              onChange={(event) => setAccount(event.target.value)}
+              placeholder="输入账户"
+            />
+          </div>
+          <div className="field">
+            <label htmlFor="auth-password">密码</label>
+            <span className="auth-password-field">
+              <input
+                id="auth-password"
+                name="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="输入密码"
+              />
+              <button
+                type="button"
+                className="auth-password-toggle"
+                onClick={() => setShowPassword((visible) => !visible)}
+                aria-label={showPassword ? "隐藏密码" : "显示密码"}
+              >
+                {showPassword ? "隐藏" : "显示"}
+              </button>
+            </span>
+          </div>
+          {error ? <p className="error-text" role="alert">{error}</p> : null}
+          <button className="primary auth-submit" type="submit" disabled={submitting}>
+            {submitting ? "登录中…" : "登录工作台"}
+          </button>
+          <p className="auth-footnote">访问权限由知识库成员角色决定。</p>
+        </section>
       </form>
-    </div>
+    </main>
   );
 }

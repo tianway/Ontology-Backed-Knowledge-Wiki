@@ -6,7 +6,7 @@
 
 ## 启动
 
-Docker 部署需要 Docker Engine / Desktop 与 Compose v2。复制 .env.example 为 .env，设置随机 POSTGRES_PASSWORD、OBJECT_ACCESS_KEY、OBJECT_SECRET_KEY 和 JSON 格式的 WIKI_TOKENS bearer token 映射，然后运行 docker compose up --build -d。访问 http://localhost:8080，API 位于同源 /api，健康检查位于 /health。首次安装只创建 schema 和空对象桶，不创建知识库或业务内容。
+Docker 部署需要 Docker Engine / Desktop 与 Compose v2。复制 .env.example 为 .env，设置随机 POSTGRES_PASSWORD、OBJECT_ACCESS_KEY、OBJECT_SECRET_KEY 和 JSON 格式的 WIKI_TOKENS bearer token 映射。配置 WIKI_ACCOUNTS 后可使用账户密码登录，账户配置将密码映射到已配置的 bearer token。可在 WIKI_QUERY_SUGGESTIONS 中配置 Q&A 页面显示的问题列表。然后运行 docker compose up --build -d。访问 http://localhost:8080，API 位于同源 /api，健康检查位于 /health。首次安装只创建 schema 和空对象桶，不创建知识库或业务内容。
 
 本地开发需要 Python 3.12、Node.js 20+、PostgreSQL 16+ 和 pgvector。设置 DATABASE_URL、WIKI_TOKENS 与 S3 参数，分别运行 python -m backend、python -m backend.worker 和 npm --prefix frontend run dev。测试使用隔离临时数据库并用 moto 模拟 S3。
 
