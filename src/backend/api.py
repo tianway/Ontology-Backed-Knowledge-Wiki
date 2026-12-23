@@ -729,7 +729,15 @@ def create_app(store=None, tokens=None):
     @app.post('/api/kb/{kb}/publish/{job_id}/retry')
     def retry(kb: str, job_id: str, actor=Depends(identify)):
         with store.connect() as db:
-            library(db, kb, actor, REVIEW)
+            row = library(db, kb, actor, STAFF)
+            job = db.execute(
+                'select * from jobs where kb=%s and id=%s for update', (kb, job_id),
+            ).fetchone()
+            if not job:
+                raise HTTPException(404, '未找到任务')
+            required = REVIEW if job['kind'] == 'publish' else EDIT
+            if row['role'] not in required:
+                raise HTTPException(403, '需要对应的成员权限')
             job = retry_job(db, kb, job_id, actor)
             return job_payload(job, 'owner')
 

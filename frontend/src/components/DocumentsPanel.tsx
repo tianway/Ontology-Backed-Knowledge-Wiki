@@ -53,6 +53,23 @@ export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: 
   const [notice, setNotice] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
+  async function handleTaskAction(jobId: string, action: "retry" | "cancel") {
+    setError(null);
+    setNotice(null);
+    try {
+      if (action === "retry") {
+        await apiClient.retryJob(kbId, jobId);
+        setNotice("解析任务已重新排队。");
+      } else {
+        await apiClient.cancelJob(kbId, jobId);
+        setNotice("解析任务已取消。");
+      }
+      await onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     if (!file) {
@@ -122,8 +139,8 @@ export function DocumentsPanel({ apiClient, kbId, documents, jobs, onChanged }: 
             <div className="item-card-head"><strong>{String((current.manifest as { filename?: string } | undefined)?.filename ?? "资料")}</strong><span className="badge">{label}</span></div>
             {current.error ? <p className="error-text">{current.error}</p> : null}
             <div className="button-row">
-              {current.state === "failed" ? <button type="button" onClick={() => void apiClient.retryJob(kbId, job.id).then(onChanged)}>重试解析</button> : null}
-              {current.state === "queued" || current.state === "building" ? <button type="button" onClick={() => void apiClient.cancelJob(kbId, job.id).then(onChanged)}>取消任务</button> : null}
+              {current.state === "failed" ? <button type="button" onClick={() => void handleTaskAction(job.id, "retry")}>重试解析</button> : null}
+              {current.state === "queued" || current.state === "building" ? <button type="button" onClick={() => void handleTaskAction(job.id, "cancel")}>取消任务</button> : null}
             </div>
           </li>;
         })}</ul>

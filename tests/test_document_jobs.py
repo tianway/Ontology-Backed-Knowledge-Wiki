@@ -54,6 +54,38 @@ def test_parse_job_failure_retry_and_cancel_are_scoped(app, monkeypatch):
         assert worker.run_once(app.state.store) is None
 
 
+def test_document_retry_uses_editor_permission_and_reviewer_cannot_retry(app, monkeypatch):
+    from backend import ingest
+
+    with TestClient(app, headers={"Authorization": "Bearer a"}) as owner, \
+            TestClient(app, headers={"Authorization": "Bearer b"}) as editor, \
+            TestClient(app, headers={"Authorization": "Bearer d"}) as reviewer:
+        kb = owner.post("/api/kb", json={"name": "Retry permissions"}).json()["id"]
+        assert owner.put(
+            f"/api/kb/{kb}/members", json={"actor": "two", "role": "editor"}
+        ).status_code == 200
+        assert owner.put(
+            f"/api/kb/{kb}/members", json={"actor": "four", "role": "reviewer"}
+        ).status_code == 200
+        queued = editor.post(
+            f"/api/kb/{kb}/documents",
+            files={"file": ("notes.md", b"retryable source", "text/markdown")},
+        ).json()["job"]
+        monkeypatch.setattr(
+            ingest,
+            "parse_staged",
+            lambda *args: (_ for _ in ()).throw(RuntimeError("temporary parse failure")),
+        )
+        failed = worker.run_once(app.state.store)
+        assert failed["id"] == queued["id"] and failed["state"] == "failed"
+
+        denied = reviewer.post(f"/api/kb/{kb}/jobs/{queued['id']}/retry")
+        assert denied.status_code == 403
+        retried = editor.post(f"/api/kb/{kb}/jobs/{queued['id']}/retry")
+        assert retried.status_code == 200, retried.text
+        assert retried.json()["state"] == "queued"
+
+
 def test_duplicate_upload_reuses_parse_job_within_knowledge_base(app):
     with TestClient(app, headers={"Authorization": "Bearer a"}) as client:
         kb = client.post("/api/kb", json={"name": "Duplicate uploads"}).json()["id"]

@@ -346,3 +346,32 @@ def test_failed_build_preserves_old_active_version_and_rollback(app):
         rolled = owner.post(f'/api/kb/{kb}/rollback', json={'version': good['id']})
         assert rolled.status_code == 200 and rolled.json()['active'] == good['id']
         assert owner.get(f'/api/kb/{kb}').json()['state'] == 'published'
+
+
+def test_rollback_fences_queued_publish_from_switching_active_version(app):
+    with as_user(app, TOKEN_OWNER) as owner:
+        kb, _, _, revision = setup_approved(app, owner, 'rollback-fence')
+        first = publish(owner, kb, revision, 'rollback-fence-v1')
+        assert process(owner, kb, first['id'])['switched'] is True
+
+        revision2 = draft_patch(
+            app,
+            kb,
+            lambda draft: draft.setdefault('pages', {}).update(
+                {'home': {'title': 'v2', 'body': 'second release'}}
+            ),
+            bump=True,
+        )
+        second = publish(owner, kb, revision2, 'rollback-fence-v2')
+        rolled = owner.post(f'/api/kb/{kb}/rollback', json={'version': first['id']})
+        assert rolled.status_code == 200 and rolled.json()['active'] == first['id']
+
+        completed = process(owner, kb, second['id'])
+        assert completed['state'] == 'published'
+        assert completed['switched'] is False
+        detail = owner.get(f'/api/kb/{kb}').json()
+        assert detail['active'] == first['id']
+        assert detail['state'] == 'published'
+        releases = {item['version']: item for item in owner.get(f'/api/kb/{kb}/releases').json()}
+        assert releases[first['id']]['active'] is True
+        assert releases[second['id']]['active'] is False

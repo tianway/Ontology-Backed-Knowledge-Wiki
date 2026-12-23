@@ -7,6 +7,7 @@ interface CandidatesPanelProps {
   kbId: string;
   revision: number;
   ontologyVersion: string | null;
+  jobs: JobRecord[];
   onChanged: () => Promise<void> | void;
 }
 
@@ -35,6 +36,7 @@ export function CandidatesPanel({
   kbId,
   revision,
   ontologyVersion,
+  jobs,
   onChanged,
 }: CandidatesPanelProps) {
   const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
@@ -45,6 +47,14 @@ export function CandidatesPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expandedEvidence, setExpandedEvidence] = useState<string | null>(null);
+
+  useEffect(() => {
+    setExtractJobs(
+      jobs.filter(
+        (job) => job.kind === "extract" && (job.state === "queued" || job.state === "building"),
+      ),
+    );
+  }, [jobs]);
 
   const loadCandidates = useCallback(async () => {
     setLoading(true);
@@ -109,6 +119,18 @@ export function CandidatesPanel({
     }
   }
 
+  async function handleCancel(jobId: string) {
+    setError(null);
+    setNotice(null);
+    try {
+      await apiClient.cancelJob(kbId, jobId);
+      setNotice("候选抽取任务已取消。");
+      await onChanged();
+    } catch (err) {
+      setError(errorMessage(err));
+    }
+  }
+
   async function handleConfirm(candidate: CandidateRecord) {
     setBusyId(candidate.id);
     setError(null);
@@ -163,7 +185,7 @@ export function CandidatesPanel({
                 <strong>候选抽取</strong>
                 <span className="badge">{job.state === "building" ? `处理中 · ${job.progress ?? 0}%` : "排队中"}</span>
               </div>
-              <button type="button" onClick={() => void apiClient.cancelJob(kbId, job.id)}>取消任务</button>
+              <button type="button" onClick={() => void handleCancel(job.id)}>取消任务</button>
             </li>
           ))}
         </ul>

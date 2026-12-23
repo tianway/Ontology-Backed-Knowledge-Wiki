@@ -390,6 +390,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     kbId={detail.id}
                     revision={detail.revision}
                     ontologyVersion={detail.draft.ontology_version}
+                    jobs={detail.jobs}
                     onChanged={handleChanged}
                   />
                 ) : null}
