@@ -120,3 +120,50 @@ describe("WikiPanel P0 状态与版本控制", () => {
     expect(screen.queryByRole("button", { name: "保存页面草稿" })).not.toBeInTheDocument();
   });
 });
+
+
+describe("WikiPanel 任务 2.5 证据候选与阅读视图", () => {
+  it("证据文档标识保留输入框并提供 datalist 关联已导入文档", async () => {
+    const apiClient = {
+      getPages: vi.fn(async () => ({ pages: [p1], revision: 5 })),
+    } as unknown as KnowledgeApi;
+    render(
+      <WikiPanel
+        apiClient={apiClient}
+        kbId="kb-1"
+        revision={5}
+        documents={[{ id: "doc-1", title: "团队手册", filename: "guide.md" }, { id: "doc-2", title: "制度汇编" }]}
+        onChanged={vi.fn()}
+      />,
+    );
+    const input = await screen.findByLabelText("证据文档标识");
+    const listId = input.getAttribute("list");
+    expect(listId).toBeTruthy();
+    const datalist = document.getElementById(listId!);
+    expect(datalist?.tagName).toBe("DATALIST");
+    expect(datalist?.querySelector('option[value="doc-1"]')).not.toBeNull();
+    expect(datalist?.querySelector('option[value="doc-2"]')).not.toBeNull();
+  });
+
+  it("只读模式支持切换零依赖阅读视图并保留默认只读源码 textarea", async () => {
+    const pagesClient = {
+      getPages: vi.fn(async () => ({ pages: [{ ...p1, body: "## 标题\n\n正文段落" }], revision: 5 })),
+    } as unknown as KnowledgeApi;
+    render(
+      <WikiPanel
+        apiClient={pagesClient}
+        kbId="kb-1"
+        revision={5}
+        readOnly
+        onChanged={vi.fn()}
+      />,
+    );
+    expect(await screen.findByLabelText("页面正文")).toHaveAttribute("readonly");
+    fireEvent.click(screen.getByRole("button", { name: "阅读视图" }));
+    const reader = screen.getByLabelText("页面阅读视图");
+    expect(reader).toHaveTextContent("正文段落");
+    expect(screen.queryByLabelText("页面正文")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "正文源码" }));
+    expect(screen.getByLabelText("页面正文")).toHaveAttribute("readonly");
+  });
+});

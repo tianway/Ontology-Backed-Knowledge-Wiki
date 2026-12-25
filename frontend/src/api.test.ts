@@ -558,4 +558,28 @@ describe('published original source', () => {
     expect(source.text).toBe('Original source text');
     expect(fetchMock.mock.calls[0]?.[0]).toBe('http://localhost:8000/api/kb/kb-1/releases/release-1/documents/doc-1');
   });
+
+describe("WikiApiClient 候选拒绝契约", () => {
+  it("rejectCandidate 发送整数 revision 与可选裁剪后的 reason", async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({ revision: 8, candidate: { id: "cand/1", status: "rejected" } }));
+    const client = new WikiApiClient({
+      token: "tok",
+      fetchImpl: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.rejectCandidate("kb-1", "cand/1", 7, "  重复抽取  ");
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe("/api/kb/kb-1/candidates/cand%2F1/reject");
+    expect(init.method).toBe("POST");
+    expect(JSON.parse(String(init.body))).toEqual({ revision: 7, reason: "重复抽取" });
+
+    await client.rejectCandidate("kb-1", "cand-2", 8, "   ");
+    const [, init2] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init2.body))).toEqual({ revision: 8 });
+
+    await client.rejectCandidate("kb-1", "cand-3", 9);
+    const [, init3] = fetchMock.mock.calls[2] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init3.body))).toEqual({ revision: 9 });
+  });
+});
 });

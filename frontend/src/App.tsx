@@ -2,15 +2,15 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ApiClientError, defaultApiClient, errorMessage, isAbortError, type KnowledgeApi } from "./api";
 import { AuthGate } from "./components/AuthGate";
 import { CandidatesPanel } from "./components/CandidatesPanel";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { DocumentsPanel } from "./components/DocumentsPanel";
 import { OntologyPanel } from "./components/OntologyPanel";
 import { PublishPanel } from "./components/PublishPanel";
 import { QueryPanel } from "./components/QueryPanel";
 import { createWikiSessionSnapshot, WikiPanel, type WikiSessionSnapshot } from "./components/WikiPanel";
+import { buildKbPath, useHashOrHistoryRoute, type TabId } from "./hooks/useHashOrHistoryRoute";
 import { canEditContent } from "./permissions";
 import type { KbDetail, StatusResponse } from "./types";
-
-type TabId = "overview" | "documents" | "ontology" | "candidates" | "wiki" | "publish" | "query";
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: "overview", label: "概览" },
@@ -21,6 +21,8 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: "publish", label: "发布与回滚" },
   { id: "query", label: "问答" },
 ];
+
+const PENDING_ROUTE_KEY = "kb_pending_route";
 
 const STATE_LABELS: Record<string, string> = {
   uninitialized: "未初始化",
@@ -153,18 +155,17 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusError, setStatusError] = useState<string | null>(null);
 
-  const [selectedKbId, setSelectedKbId] = useState<string | null>(null);
+  const { kbId: routeKbId, tab, navigate } = useHashOrHistoryRoute();
   const [detail, setDetail] = useState<KbDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState<string | null>(null);
-  const [tab, setTab] = useState<TabId>("overview");
 
   const [newKbName, setNewKbName] = useState("");
   const [creatingKb, setCreatingKb] = useState(false);
   const [createError, setCreateError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
+  const [kbPendingDelete, setKbPendingDelete] = useState<{ id: string; name: string; revision: number } | null>(null);
   const [deletingKb, setDeletingKb] = useState(false);
-  const [deletingKbId, setDeletingKbId] = useState<string | null>(null);
   const [deleteKbError, setDeleteKbError] = useState<string | null>(null);
 
   const kbAbortRef = useRef<AbortController | null>(null);
@@ -172,6 +173,14 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
   const statusAbortRef = useRef<AbortController | null>(null);
   const statusSeqRef = useRef(0);
   const wikiSessionsRef = useRef(new Map<string, WikiSessionSnapshot>());
+  const activeTabRef = useRef<HTMLAnchorElement | null>(null);
+
+  const libraries = status?.libraries ?? [];
+  const selectedKbId = routeKbId ?? libraries[0]?.id ?? null;
+  const visibleTabs = TABS.filter(
+    (item) => detail?.role !== "reader" || ["overview", "wiki", "query"].includes(item.id),
+  );
+  const activeTab: TabId = visibleTabs.some((item) => item.id === tab) ? tab : "overview";
 
   const getWikiSession = useCallback((kbId: string, baseRevision: number): WikiSessionSnapshot => {
     const map = wikiSessionsRef.current;
@@ -190,7 +199,6 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     setToken("");
     setStatus(null);
     setDetail(null);
-    setSelectedKbId(null);
   }, [apiClient]);
 
   useEffect(() => {
@@ -211,11 +219,6 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
       const next = await apiClient.getStatus(controller.signal);
       if (controller.signal.aborted || seq !== statusSeqRef.current) return;
       setStatus(next);
-      setSelectedKbId((prev) =>
-        prev && next.libraries.some((library) => library.id === prev)
-          ? prev
-          : next.libraries[0]?.id ?? null,
-      );
     } catch (err) {
       if (isAbortError(err) || controller.signal.aborted || seq !== statusSeqRef.current) return;
       if (err instanceof ApiClientError && err.status === 401) {
@@ -267,6 +270,67 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     void loadKb(selectedKbId);
   }, [selectedKbId, loadKb]);
 
+  // 未登录时保持原目标 URL 不变并缓存，登录成功后恢复
+  useEffect(() => {
+    if (token) return;
+    if (window.location.pathname.startsWith("/kb/")) {
+      try {
+        window.sessionStorage.setItem(
+          PENDING_ROUTE_KEY,
+          window.location.pathname + window.location.search,
+        );
+      } catch {
+        // sessionStorage 不可用时仅依赖当前地址栏 URL
+      }
+    }
+  }, [token]);
+
+  // 默认 "/" 重定向到第一个可用知识库的 overview；无可用库时回到 "/"
+  useEffect(() => {
+    if (!token || !status) return;
+    if (libraries.length === 0) {
+      if (window.location.pathname !== "/") {
+        window.history.replaceState(null, "", "/");
+        window.dispatchEvent(new Event("popstate"));
+      }
+      return;
+    }
+    if (!routeKbId || !libraries.some((library) => library.id === routeKbId)) {
+      navigate(libraries[0].id, "overview", { replace: true });
+    }
+  }, [token, status, libraries, routeKbId, navigate]);
+
+  // 角色无权访问的 section 直达 URL 重定向到首个可用 Tab（replaceState）
+  useEffect(() => {
+    if (!token || !detail || detail.id !== selectedKbId) return;
+    const allowedTabs = TABS.filter(
+      (item) => detail.role !== "reader" || ["overview", "wiki", "query"].includes(item.id),
+    );
+    if (!allowedTabs.some((item) => item.id === tab)) {
+      navigate(detail.id, allowedTabs[0].id, { replace: true });
+    }
+  }, [token, detail, selectedKbId, tab, navigate]);
+
+  useEffect(() => {
+    if (!token) {
+      document.title = "登录 - 知识工作台";
+    } else if (detail) {
+      const label = TABS.find((item) => item.id === activeTab)?.label ?? "概览";
+      document.title = `${label} · ${detail.name} - 知识工作台`;
+    } else {
+      document.title = "知识工作台";
+    }
+  }, [token, detail, activeTab]);
+
+  // 窄屏横向滚动导航栏中保持选中项可见；jsdom 无 scrollIntoView 需判空
+  useEffect(() => {
+    activeTabRef.current?.scrollIntoView?.({
+      inline: "nearest",
+      block: "nearest",
+      container: "nearest",
+    } as ScrollIntoViewOptions);
+  }, [activeTab, selectedKbId]);
+
   const handleChanged = useCallback(async () => {
     if (selectedKbId) await loadKb(selectedKbId);
     await refreshStatus();
@@ -286,8 +350,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
       setNewKbName("");
       setShowCreate(false);
       await refreshStatus();
-      setSelectedKbId(created.id);
-      setTab("overview");
+      navigate(created.id, "overview");
     } catch (err) {
       setCreateError(errorMessage(err));
     } finally {
@@ -299,11 +362,12 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     setDeleteKbError(null);
     setDeletingKb(true);
     try {
-      const revision = detail?.id === kbId ? detail.revision : undefined;
+      const revision = kbPendingDelete?.id === kbId ? kbPendingDelete.revision : detail?.revision;
       await apiClient.deleteKb(kbId, revision);
-      setDeletingKbId(null);
+      setKbPendingDelete(null);
       setDetail(null);
-      setSelectedKbId(null);
+      window.history.replaceState(null, "", "/");
+      window.dispatchEvent(new Event("popstate"));
       await refreshStatus();
     } catch (err) {
       setDeleteKbError(errorMessage(err));
@@ -317,6 +381,18 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     apiClient.setToken(value);
     setToken(value);
     setStatusError(null);
+    try {
+      const pending = window.sessionStorage.getItem(PENDING_ROUTE_KEY);
+      if (pending) {
+        window.sessionStorage.removeItem(PENDING_ROUTE_KEY);
+        if (pending.startsWith("/kb/") && window.location.pathname + window.location.search !== pending) {
+          window.history.replaceState(null, "", pending);
+          window.dispatchEvent(new Event("popstate"));
+        }
+      }
+    } catch {
+      // 忽略 sessionStorage 读取异常
+    }
   }
 
   function handleSwitchToken() {
@@ -326,18 +402,22 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     setStatusError(null);
     setDetail(null);
     setDetailError(null);
-    setSelectedKbId(null);
-    setTab("overview");
+    try {
+      window.sessionStorage.removeItem(PENDING_ROUTE_KEY);
+    } catch {
+      // 忽略存储异常
+    }
+    window.history.replaceState(null, "", "/");
+    window.dispatchEvent(new Event("popstate"));
   }
 
   if (!token) {
     return <AuthGate onAuthenticated={handleAuthenticated} />;
   }
 
-  const libraries = status?.libraries ?? [];
-
   return (
     <div className="app-shell">
+      <a href="#main-content" className="skip-link">跳到主内容</a>
       <header className="app-header">
         <div className="brand">
           <span className="brand-mark" aria-hidden="true">KB</span>
@@ -374,21 +454,24 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
       {statusLoading && !status ? <div className="loading">加载中…</div> : null}
 
       {status && libraries.length === 0 ? (
-        <main className="empty-state">
+        <main className="empty-state" id="main-content" tabIndex={-1}>
           <div className="empty-card">
             <h2>还没有知识库</h2>
             <p>当前安装为空。创建知识库后，上传自己的资料并定义本体。</p>
-            <form className="create-form" onSubmit={handleCreateKb}>
+            <form className="create-form" noValidate onSubmit={handleCreateKb}>
               <label className="field">
                 <span>知识库名称</span>
                 <input
                   aria-label="知识库名称"
+                  required
+                  aria-invalid={createError ? true : undefined}
+                  aria-describedby={createError ? "empty-create-error" : undefined}
                   value={newKbName}
                   onChange={(event) => setNewKbName(event.target.value)}
                   placeholder="输入知识库名称"
                 />
               </label>
-              {createError ? <p className="error-text" role="alert">{createError}</p> : null}
+              {createError ? <p id="empty-create-error" className="error-text" role="alert">{createError}</p> : null}
               <button className="primary" type="submit" disabled={creatingKb}>
                 {creatingKb ? "创建中…" : "创建知识库"}
               </button>
@@ -407,17 +490,20 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
               </button>
             </div>
             {showCreate ? (
-              <form className="create-form compact" onSubmit={handleCreateKb}>
+              <form className="create-form compact" noValidate onSubmit={handleCreateKb}>
                 <label className="field">
                   <span>新知识库名称</span>
                   <input
                     aria-label="新知识库名称"
+                    required
+                    aria-invalid={createError ? true : undefined}
+                    aria-describedby={createError ? "sidebar-create-error" : undefined}
                     value={newKbName}
                     onChange={(event) => setNewKbName(event.target.value)}
                     placeholder="输入名称"
                   />
                 </label>
-                {createError ? <p className="error-text" role="alert">{createError}</p> : null}
+                {createError ? <p id="sidebar-create-error" className="error-text" role="alert">{createError}</p> : null}
                 <button className="primary small" type="submit" disabled={creatingKb}>
                   {creatingKb ? "创建中…" : "创建"}
                 </button>
@@ -429,10 +515,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                   <button
                     type="button"
                     className={library.id === selectedKbId ? "nav-item active" : "nav-item"}
-                    onClick={() => {
-                      setSelectedKbId(library.id);
-                      setTab("overview");
-                    }}
+                    onClick={() => navigate(library.id, "overview")}
                   >
                     <span>{library.name}</span>
                     <small>{stateLabel(library.state)}</small>
@@ -442,7 +525,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
             </ul>
           </aside>
 
-          <main className="main-area">
+          <main className="main-area" id="main-content" tabIndex={-1}>
             {detailLoading && (!detail || detail.id !== selectedKbId) ? <div className="loading">加载知识库…</div> : null}
             {detailError ? (
               <div className="banner error-text" role="alert">
@@ -474,46 +557,42 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                         type="button"
                         className="danger-link"
                         onClick={() => {
-                          setDeletingKbId(detail.id);
                           setDeleteKbError(null);
+                          setKbPendingDelete({ id: detail.id, name: detail.name, revision: detail.revision });
                         }}
                       >删除知识库</button>
                     ) : null}
                   </div>
                 </div>
 
-                {deletingKbId === detail.id ? (
-                  <section className="kb-delete-confirm" aria-label="确认删除知识库">
-                    <div>
-                      <h3>永久删除“{detail.name}”</h3>
-                      <p>该操作会删除资料、草稿、知识图谱和所有已发布版本，无法恢复。</p>
-                      {deleteKbError ? <p className="error-text" role="alert">{deleteKbError}</p> : null}
-                    </div>
-                    <div className="button-row">
-                      <button type="button" className="ghost small" disabled={deletingKb} onClick={() => setDeletingKbId(null)}>取消</button>
-                      <button type="button" className="danger-action" disabled={deletingKb} onClick={() => void handleDeleteKb(detail.id)}>
-                        {deletingKb ? "删除中…" : "永久删除知识库"}
-                      </button>
-                    </div>
-                  </section>
-                ) : null}
-
                 <nav className="tab-bar" aria-label="工作台导航">
-                  {TABS.filter((item) => detail.role !== "reader" || ["overview", "wiki", "query"].includes(item.id)).map((item) => (
-                    <button
+                  {visibleTabs.map((item) => (
+                    <a
                       key={item.id}
-                      type="button"
-                      className={tab === item.id ? "tab active" : "tab"}
-                      aria-current={tab === item.id ? "page" : undefined}
-                      onClick={() => setTab(item.id)}
+                      ref={activeTab === item.id ? activeTabRef : undefined}
+                      href={buildKbPath(detail.id, item.id)}
+                      className={activeTab === item.id ? "tab active" : "tab"}
+                      aria-current={activeTab === item.id ? "page" : undefined}
+                      onClick={(event) => {
+                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                        event.preventDefault();
+                        navigate(detail.id, item.id);
+                      }}
                     >
                       {item.label}
-                    </button>
+                    </a>
                   ))}
                 </nav>
 
-                {tab === "overview" ? <OverviewPanel detail={detail} onNavigate={setTab} /> : null}
-                {tab === "documents" ? (
+                {activeTab === "overview" ? (
+                  <OverviewPanel
+                    detail={detail}
+                    onNavigate={(nextTab) => {
+                      if (visibleTabs.some((item) => item.id === nextTab)) navigate(detail.id, nextTab);
+                    }}
+                  />
+                ) : null}
+                {activeTab === "documents" ? (
                   <DocumentsPanel
                     apiClient={apiClient}
                     kbId={detail.id}
@@ -524,7 +603,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     onChanged={handleChanged}
                   />
                 ) : null}
-                {tab === "ontology" ? (
+                {activeTab === "ontology" ? (
                   <OntologyPanel
                     key={detail.id}
                     apiClient={apiClient}
@@ -533,7 +612,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     onChanged={handleChanged}
                   />
                 ) : null}
-                {tab === "candidates" ? (
+                {activeTab === "candidates" ? (
                   <CandidatesPanel
                     apiClient={apiClient}
                     kbId={detail.id}
@@ -544,7 +623,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     onChanged={handleChanged}
                   />
                 ) : null}
-                {tab === "wiki" ? (
+                {activeTab === "wiki" ? (
                   <WikiPanel
                     key={detail.id}
                     apiClient={apiClient}
@@ -552,11 +631,12 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     revision={detail.revision}
                     readOnly={!canEditContent(detail.role)}
                     graph={detail.draft.graph}
+                    documents={detail.draft.documents}
                     session={getWikiSession(detail.id, detail.revision)}
                     onChanged={handleChanged}
                   />
                 ) : null}
-                {tab === "publish" ? (
+                {activeTab === "publish" ? (
                   <PublishPanel
                     apiClient={apiClient}
                     kbId={detail.id}
@@ -564,12 +644,29 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     onChanged={handleChanged}
                   />
                 ) : null}
-                {tab === "query" ? <QueryPanel apiClient={apiClient} kbId={detail.id} /> : null}
+                {activeTab === "query" ? <QueryPanel apiClient={apiClient} kbId={detail.id} /> : null}
               </>
             ) : null}
           </main>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={kbPendingDelete !== null}
+        title={`永久删除“${kbPendingDelete?.name ?? ""}”`}
+        confirmLabel={deletingKb ? "删除中…" : "永久删除知识库"}
+        danger
+        busy={deletingKb}
+        onConfirm={() => {
+          if (kbPendingDelete) void handleDeleteKb(kbPendingDelete.id);
+        }}
+        onCancel={() => {
+          if (!deletingKb) setKbPendingDelete(null);
+        }}
+      >
+        <p>该操作会删除资料、草稿、知识图谱和所有已发布版本，无法恢复。</p>
+        {deleteKbError ? <p className="error-text" role="alert">{deleteKbError}</p> : null}
+      </ConfirmDialog>
     </div>
   );
 }

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError, errorMessage, isAbortError, type KnowledgeApi } from "../api";
-import type { GraphDraft, WikiEvidence, WikiPage } from "../types";
+import type { DocumentRecord, GraphDraft, WikiEvidence, WikiPage } from "../types";
 
 export interface WikiFormDraft {
   title: string;
@@ -28,6 +28,7 @@ interface WikiPanelProps {
   revision: number;
   readOnly?: boolean;
   graph?: GraphDraft;
+  documents?: DocumentRecord[];
   session?: WikiSessionSnapshot;
   onChanged: () => Promise<void> | void;
 }
@@ -73,6 +74,7 @@ export function WikiPanel({
   revision,
   readOnly = false,
   graph,
+  documents = [],
   session,
   onChanged,
 }: WikiPanelProps) {
@@ -94,6 +96,7 @@ export function WikiPanel({
   const [notice, setNotice] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   const [docId, setDocId] = useState("");
+  const [bodyView, setBodyView] = useState<"source" | "reading">("source");
   const [location, setLocation] = useState("");
   const [quote, setQuote] = useState("");
 
@@ -361,7 +364,7 @@ export function WikiPanel({
       {readOnly ? (
         <p className="hint-text">当前角色仅可查看 Wiki 页面，编辑与保存需所有者或编辑者权限。</p>
       ) : null}
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
+      {error ? <p id="wiki-panel-error" className="error-text" role="alert">{error}</p> : null}
       {conflict ? (
         <div className="button-row">
           <button type="button" className="ghost small" onClick={handleReloadLatest} disabled={loading}>
@@ -410,22 +413,33 @@ export function WikiPanel({
                 <input
                   readOnly={readOnly}
                   aria-label="页面标题"
+                  required
                   value={title}
                   onChange={(event) => handleTitleChange(event.target.value)}
                   placeholder="输入页面标题"
                 />
               </label>
-              <label className="field">
-                <span>页面正文</span>
-                <textarea
-                  readOnly={readOnly}
-                  aria-label="页面正文"
-                  className="body-editor"
-                  value={body}
-                  onChange={(event) => handleBodyChange(event.target.value)}
-                  placeholder="使用 Markdown 编写页面内容"
-                />
-              </label>
+              {readOnly ? (
+                <div className="button-row wiki-body-view-bar" role="group" aria-label="正文显示方式">
+                  <button type="button" className={bodyView === "source" ? "small" : "ghost small"} aria-pressed={bodyView === "source"} onClick={() => setBodyView("source")}>正文源码</button>
+                  <button type="button" className={bodyView === "reading" ? "small" : "ghost small"} aria-pressed={bodyView === "reading"} onClick={() => setBodyView("reading")}>阅读视图</button>
+                </div>
+              ) : null}
+              {readOnly && bodyView === "reading" ? (
+                <div className="wiki-plain-text" aria-label="页面阅读视图">{body || "（空白页面）"}</div>
+              ) : (
+                <label className="field">
+                  <span>页面正文</span>
+                  <textarea
+                    readOnly={readOnly}
+                    aria-label="页面正文"
+                    className="body-editor"
+                    value={body}
+                    onChange={(event) => handleBodyChange(event.target.value)}
+                    placeholder="使用 Markdown 编写页面内容"
+                  />
+                </label>
+              )}
 
               <div className="evidence-editor">
                 <h3>来源引用（{evidence.length}）</h3>
@@ -460,10 +474,21 @@ export function WikiPanel({
                     <span>证据文档标识</span>
                     <input
                       aria-label="证据文档标识"
+                      list="wiki-doc-ids"
+                      required
+                      aria-invalid={error === "请填写证据文档标识。" ? true : undefined}
+                      aria-describedby={error === "请填写证据文档标识。" ? "wiki-panel-error" : undefined}
                       value={docId}
                       onChange={(event) => setDocId(event.target.value)}
-                      placeholder="文档标识"
+                      placeholder="选择或输入文档标识"
                     />
+                    <datalist id="wiki-doc-ids">
+                      {documents.map((doc) => (
+                        <option key={doc.id} value={doc.id}>
+                          {doc.title || doc.filename || doc.id}（{doc.id}）
+                        </option>
+                      ))}
+                    </datalist>
                   </label>
                   <label className="field">
                     <span>证据位置</span>

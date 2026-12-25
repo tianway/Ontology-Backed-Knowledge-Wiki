@@ -1,6 +1,6 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { KnowledgeApi } from "./api";
 import type {
@@ -62,6 +62,7 @@ class FakeApi implements KnowledgeApi {
   deleteDocumentCalls: Array<{ kb: string; sourceId: string; revision?: number }> = [];
   loginCalls: Array<{ account: string; password: string }> = [];
   confirmCalls: string[] = [];
+  rejectCalls: Array<{ candidateId: string; revision: number; reason?: string }> = [];
   publishCalls: Array<{ revision: number; key: string }> = [];
   rollbackCalls: string[] = [];
   queryCalls: string[] = [];
@@ -255,6 +256,15 @@ class FakeApi implements KnowledgeApi {
     return {};
   }
 
+  async rejectCandidate(_kb: string, candidateId: string, revision: number, reason?: string): Promise<unknown> {
+    if (!this.detail) throw new Error("缺少知识库");
+    this.rejectCalls.push({ candidateId, revision, ...(reason ? { reason } : {}) });
+    const candidate = this.candidates.find((record) => record.id === candidateId);
+    if (candidate) candidate.status = "rejected";
+    this.detail.revision = revision + 1;
+    return { revision: this.detail.revision };
+  }
+
   async getPages(): Promise<PagesResponse> {
     if (!this.detail) throw new Error("缺少知识库");
     return { pages: clone(this.detail.draft.pages), revision: this.detail.revision };
@@ -390,6 +400,12 @@ class FakeApi implements KnowledgeApi {
 }
 
 describe("App 空库与主流程", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/");
+    window.sessionStorage.clear();
+    document.title = "知识工作台";
+  });
+
   it("删除知识库前要求确认并刷新到空库界面", async () => {
     const user = userEvent.setup();
     const api = new FakeApi();
@@ -439,12 +455,12 @@ describe("App 空库与主流程", () => {
 
     await waitFor(() => expect(api.createCalls).toEqual(["研发知识库"]));
     expect(await screen.findAllByText("研发知识库")).not.toHaveLength(0);
-    expect(screen.getByRole("button", { name: "资料" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "本体" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "候选审核" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Wiki" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "发布与回滚" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "问答" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "资料" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "本体" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "候选审核" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Wiki" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "发布与回滚" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "问答" })).toBeInTheDocument();
   });
 
   it("完成上传、本体草稿审核、候选确认、Wiki、发布回滚、问答与证据定位主流程", async () => {
@@ -481,7 +497,7 @@ describe("App 空库与主流程", () => {
     expect(await screen.findByRole("heading", { name: "团队知识库" })).toBeInTheDocument();
 
     // 资料上传
-    await user.click(screen.getByRole("button", { name: "资料" }));
+    await user.click(screen.getByRole("link", { name: "资料" }));
     const file = new File(["# 团队手册\n内容"], "guide.md", { type: "text/markdown" });
     await user.upload(screen.getByLabelText("选择资料文件"), file);
     await user.type(screen.getByLabelText("资料标题"), "团队手册");
@@ -491,7 +507,7 @@ describe("App 空库与主流程", () => {
     expect(api.detail.draft.documents).toHaveLength(1);
 
     // 本体草稿校验、保存与审核
-    await user.click(screen.getByRole("button", { name: "本体" }));
+    await user.click(screen.getByRole("link", { name: "本体" }));
     const editor = await screen.findByLabelText("本体 JSON");
     fireEvent.change(editor, { target: { value: '{"name":"","types":[]}' } });
     await user.click(screen.getByRole("button", { name: "校验本体" }));
@@ -513,7 +529,7 @@ describe("App 空库与主流程", () => {
     expect(await screen.findByText("已审核版本：onto-1")).toBeInTheDocument();
 
     // 候选审核
-    await user.click(screen.getByRole("button", { name: "候选审核" }));
+    await user.click(screen.getByRole("link", { name: "候选审核" }));
     expect(await screen.findByText("条目甲")).toBeInTheDocument();
     expect(screen.getByText("条目甲出现在资料开头。")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "确认加入草稿" }));
@@ -522,7 +538,7 @@ describe("App 空库与主流程", () => {
     expect(api.detail.draft.graph.entities).toHaveLength(1);
 
     // Wiki 页面与来源引用
-    await user.click(screen.getByRole("button", { name: "Wiki" }));
+    await user.click(screen.getByRole("link", { name: "Wiki" }));
     expect(await screen.findByRole("heading", { name: "已确认知识摘要" })).toBeInTheDocument();
     const summary = screen.getByRole("region", { name: "已确认知识摘要" });
     expect(within(summary).getByText("实体")).toBeInTheDocument();
@@ -540,7 +556,7 @@ describe("App 空库与主流程", () => {
     expect(api.detail?.draft.pages[0].evidence[0].document_id).toBe("doc-1");
 
     // 发布与回滚
-    await user.click(screen.getByRole("button", { name: "发布与回滚" }));
+    await user.click(screen.getByRole("link", { name: "发布与回滚" }));
     expect(await screen.findByText("rel-0")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "发布当前草稿" }));
     expect(await screen.findByText(/已创建发布任务/)).toBeInTheDocument();
@@ -554,12 +570,15 @@ describe("App 空库与主流程", () => {
     const rollbackButtons = screen.getAllByRole("button", { name: "回滚到此版本" });
     expect(rollbackButtons).toHaveLength(1);
     await user.click(rollbackButtons[0]);
+    expect(screen.getByRole("heading", { name: "回滚到版本 rel-0" })).toBeInTheDocument();
+    expect(api.rollbackCalls).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "确认回滚" }));
     expect(await screen.findByText(/已回滚到版本 rel-0/)).toBeInTheDocument();
     expect(api.rollbackCalls).toEqual(["rel-0"]);
     await waitFor(() => expect(api.detail?.active).toBe("rel-0"));
 
     // 问答与证据定位
-    await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.click(screen.getByRole("link", { name: "问答" }));
     await user.type(screen.getByLabelText("问题"), "这个知识库说明了什么？");
     await user.click(screen.getByRole("button", { name: "提问" }));
     expect(await screen.findByText("根据资料，这是通用回答。")).toBeInTheDocument();
@@ -603,7 +622,7 @@ describe("App 空库与主流程", () => {
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "候选审核" }));
+    await user.click(screen.getByRole("link", { name: "候选审核" }));
     expect(await screen.findByText(/暂无待审核候选/)).toBeInTheDocument();
     const extractButton = screen.getByRole("button", { name: "为现有资料生成候选" });
     expect(extractButton).toBeEnabled();
@@ -632,7 +651,7 @@ describe("App 空库与主流程", () => {
     api.detail = emptyDetail("kb-1", "测试知识库");
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
-    await userEvent.setup().click(screen.getByRole("button", { name: "候选审核" }));
+    await userEvent.setup().click(screen.getByRole("link", { name: "候选审核" }));
     expect(await screen.findByRole("button", { name: "为现有资料生成候选" })).toBeDisabled();
     expect(screen.getByText(/请先在“本体”中定义并审核通过本体版本/)).toBeInTheDocument();
   });
@@ -649,7 +668,7 @@ describe("App 空库与主流程", () => {
     ];
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "资料" }));
+    await user.click(screen.getByRole("link", { name: "资料" }));
 
     expect(await screen.findByText("已解析")).toBeInTheDocument();
     expect(screen.getByText("解析失败")).toBeInTheDocument();
@@ -686,7 +705,7 @@ describe("App 空库与主流程", () => {
     };
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.click(screen.getByRole("link", { name: "问答" }));
     await user.click(await screen.findByRole("button", { name: "问题示例一？" }));
     expect(screen.getByLabelText("问题")).toHaveValue("问题示例一？");
     await user.clear(screen.getByLabelText("问题"));
@@ -776,7 +795,7 @@ describe("App 空库与主流程", () => {
     };
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.click(screen.getByRole("link", { name: "问答" }));
     await user.type(screen.getByLabelText("问题"), "G-1 和 R-1 是什么关系？");
     await user.click(screen.getByRole("button", { name: "提问" }));
 
@@ -844,7 +863,7 @@ describe("App 空库与主流程", () => {
     };
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.click(screen.getByRole("link", { name: "问答" }));
     await user.type(screen.getByLabelText("问题"), "对比并列出要点");
     await user.click(screen.getByRole("button", { name: "提问" }));
 
@@ -876,7 +895,7 @@ describe("App 空库与主流程", () => {
     ];
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "发布与回滚" }));
+    await user.click(screen.getByRole("link", { name: "发布与回滚" }));
     expect(await screen.findByText("rel-0")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "发布当前草稿" }));
 
@@ -905,7 +924,7 @@ describe("App 空库与主流程", () => {
     api.failNextPublish = "对象存储不可用";
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "发布与回滚" }));
+    await user.click(screen.getByRole("link", { name: "发布与回滚" }));
     await user.click(screen.getByRole("button", { name: "发布当前草稿" }));
 
     expect(
@@ -918,6 +937,12 @@ describe("App 空库与主流程", () => {
 });
 
 describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布局", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/");
+    window.sessionStorage.clear();
+    document.title = "知识工作台";
+  });
+
   it("Wiki 有未保存修改时切到资料 Tab 再切回 Wiki 仍保留草稿", async () => {
     const user = userEvent.setup();
     const api = new FakeApi();
@@ -929,15 +954,15 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
     render(<App apiClient={api} />);
 
     expect(await screen.findByRole("heading", { name: "Wiki 保护库" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Wiki" }));
+    await user.click(screen.getByRole("link", { name: "Wiki" }));
     await user.click(await screen.findByRole("button", { name: /详情页/ }));
     await user.clear(screen.getByLabelText("页面标题"));
     await user.type(screen.getByLabelText("页面标题"), "未保存的详情标题");
     await user.type(screen.getByLabelText("页面正文"), " + 追加未保存正文");
 
-    await user.click(screen.getByRole("button", { name: "资料" }));
+    await user.click(screen.getByRole("link", { name: "资料" }));
     expect(await screen.findByRole("button", { name: "上传资料" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Wiki" }));
+    await user.click(screen.getByRole("link", { name: "Wiki" }));
 
     expect(await screen.findByLabelText("页面标题")).toHaveValue("未保存的详情标题");
     expect(screen.getByLabelText("页面正文")).toHaveValue("详情正文 + 追加未保存正文");
@@ -1041,7 +1066,7 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
       render(<App apiClient={api} />);
       expect(await screen.findByRole("heading", { name: "权限矩阵库" })).toBeInTheDocument();
 
-      await user.click(screen.getByRole("button", { name: "资料" }));
+      await user.click(screen.getByRole("link", { name: "资料" }));
       if (expected.uploadForm) {
         expect(screen.getByRole("button", { name: "上传资料" })).toBeInTheDocument();
       } else {
@@ -1052,7 +1077,7 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
         expect(screen.getByText(/当前角色仅可查看资料/)).toBeInTheDocument();
       }
 
-      await user.click(screen.getByRole("button", { name: "本体" }));
+      await user.click(screen.getByRole("link", { name: "本体" }));
       const ontologyEditor = await screen.findByLabelText("本体 JSON");
       if (expected.ontologyReadOnly) {
         expect(ontologyEditor).toHaveAttribute("readonly");
@@ -1066,16 +1091,16 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
       expect(Boolean(screen.queryByRole("button", { name: "填入空白模板" }))).toBe(expected.generateOntologyCandidate);
       expect(screen.getByRole("button", { name: "校验本体" })).toBeEnabled();
 
-      await user.click(screen.getByRole("button", { name: "候选审核" }));
+      await user.click(screen.getByRole("link", { name: "候选审核" }));
       expect(Boolean(await screen.findByText("实体甲"))).toBe(true);
       expect(Boolean(screen.queryByRole("button", { name: "确认加入草稿" }))).toBe(expected.candidateConfirm);
       expect(Boolean(screen.queryByRole("button", { name: "为现有资料生成候选" }))).toBe(expected.candidateExtract);
 
-      await user.click(screen.getByRole("button", { name: "Wiki" }));
+      await user.click(screen.getByRole("link", { name: "Wiki" }));
       await screen.findByLabelText("页面标题");
       expect(Boolean(screen.queryByRole("button", { name: "保存页面草稿" }))).toBe(expected.wikiSave);
 
-      await user.click(screen.getByRole("button", { name: "发布与回滚" }));
+      await user.click(screen.getByRole("link", { name: "发布与回滚" }));
       expect(Boolean(screen.queryByRole("button", { name: "发布当前草稿" }))).toBe(expected.publishButton);
       expect(Boolean(screen.queryByRole("button", { name: "回滚到此版本" }))).toBe(expected.rollbackButton);
       expect(Boolean(screen.queryByRole("button", { name: "重试发布任务" }))).toBe(expected.retryPublishJob);
@@ -1091,14 +1116,14 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
     render(<App apiClient={api} />);
 
     expect(await screen.findByRole("heading", { name: "读者库" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "概览" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Wiki" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "问答" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "资料" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "发布与回滚" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "概览" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Wiki" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "问答" })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "资料" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "发布与回滚" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "删除知识库" })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Wiki" }));
+    await user.click(screen.getByRole("link", { name: "Wiki" }));
     await screen.findByLabelText("页面标题");
     expect(screen.getByLabelText("页面标题")).toHaveAttribute("readonly");
     expect(screen.queryByRole("button", { name: "保存页面草稿" })).not.toBeInTheDocument();
@@ -1132,7 +1157,7 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
 
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "问答原文库" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.click(screen.getByRole("link", { name: "问答" }));
     await user.type(screen.getByLabelText("问题"), "请定位原文");
     await user.click(screen.getByRole("button", { name: "提问" }));
 
@@ -1156,5 +1181,259 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
     await user.click(within(screen.getByLabelText("证据定位")).getByRole("button", { name: "打开发布版本原文" }));
     await waitFor(() => expect(screen.getByLabelText("发布版本原文").querySelector("mark")).not.toBeNull());
     expect(getSourceSpy).toHaveBeenCalledTimes(1);
+  });
+});
+
+
+describe("阶段二任务 2.1：URL 路由与链接导航", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/");
+    window.sessionStorage.clear();
+    document.title = "知识工作台";
+  });
+
+  it("顶部导航为带 href 的链接，点击切换 URL、aria-current 与 document.title", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "路由知识库");
+    render(<App apiClient={api} />);
+
+    const ontologyLink = await screen.findByRole("link", { name: "本体" });
+    const nav = screen.getByRole("navigation", { name: "工作台导航" });
+    expect(nav).not.toHaveAttribute("role", "tablist");
+    expect(screen.queryByRole("tab")).toBeNull();
+    expect(ontologyLink).toHaveAttribute("href", "/kb/kb-1/ontology");
+
+    await user.click(ontologyLink);
+    expect(window.location.pathname).toBe("/kb/kb-1/ontology");
+    await waitFor(() => expect(document.title).toBe("本体 · 路由知识库 - 知识工作台"));
+    expect(screen.getByRole("link", { name: "本体" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "概览" })).not.toHaveAttribute("aria-current");
+
+    // Ctrl/Cmd 点击不拦截（保留新标签页原生行为语义，不触发 SPA 跳转）
+    window.history.replaceState(null, "", "/kb/kb-1/overview");
+    act(() => { window.dispatchEvent(new PopStateEvent("popstate")); });
+    // 临时拦截浏览器默认跳转，避免 jsdom 触发未实现的整页 navigation
+    const link = screen.getByRole("link", { name: "问答" });
+    const preventNative = (event: Event) => event.preventDefault();
+    link.addEventListener("click", preventNative);
+    try {
+      fireEvent.click(link, { ctrlKey: true });
+      expect(window.location.pathname).toBe("/kb/kb-1/overview");
+    } finally {
+      link.removeEventListener("click", preventNative);
+    }
+  });
+
+  it("URL 直达指定 Tab，并通过浏览器历史回退/前进切换视图", async () => {
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "直达知识库");
+    api.detail.draft.pages = [{ id: "page-1", title: "直达页面", body: "正文", evidence: [] }];
+    window.history.replaceState(null, "", "/kb/kb-1/wiki");
+    render(<App apiClient={api} />);
+
+    expect(await screen.findByRole("heading", { name: "已确认知识摘要" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Wiki" })).toHaveAttribute("aria-current", "page");
+
+    // 点击“本体”产生一条新历史，再后退回到 Wiki
+    fireEvent.click(screen.getByRole("link", { name: "本体" }));
+    expect(await screen.findByLabelText("本体 JSON")).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/kb/kb-1/ontology");
+
+    await act(async () => {
+      window.history.back();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await waitFor(() => expect(window.location.pathname).toBe("/kb/kb-1/wiki"), { timeout: 2000 });
+    expect(await screen.findByRole("heading", { name: "已确认知识摘要" })).toBeInTheDocument();
+  });
+
+  it("根路径 / 自动 replaceState 到第一个可用知识库的概览", async () => {
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "默认库");
+    const replaceSpy = vi.spyOn(window.history, "replaceState");
+    try {
+      render(<App apiClient={api} />);
+      expect(await screen.findByRole("heading", { name: "默认库" })).toBeInTheDocument();
+      await waitFor(() => expect(window.location.pathname).toBe("/kb/kb-1/overview"));
+      expect(replaceSpy.mock.calls.some((call) => String(call[2]).includes("/kb/kb-1/overview"))).toBe(true);
+    } finally {
+      replaceSpy.mockRestore();
+    }
+  });
+
+  it("reader 直达无权限 URL 时 replace 重定向到首个可用 Tab", async () => {
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "读者路由库");
+    api.detail.role = "reader";
+    window.history.replaceState(null, "", "/kb/kb-1/publish");
+    render(<App apiClient={api} />);
+
+    expect(await screen.findByRole("heading", { name: "读者路由库" })).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe("/kb/kb-1/overview"));
+    expect(screen.queryByRole("link", { name: "发布与回滚" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "概览" })).toHaveAttribute("aria-current", "page");
+  });
+
+  it("未登录直达目标路径保持登录页 URL 不变，登录成功后恢复目标视图与标题", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "恢复目标库");
+    api.setToken("");
+    window.history.replaceState(null, "", "/kb/kb-1/ontology");
+    render(<App apiClient={api} />);
+
+    expect(screen.getByRole("button", { name: "登录工作台" })).toBeInTheDocument();
+    expect(window.location.pathname).toBe("/kb/kb-1/ontology");
+    expect(document.title).toBe("登录 - 知识工作台");
+
+    await user.type(screen.getByLabelText("账户"), "owner");
+    await user.type(screen.getByLabelText("密码"), "correct horse");
+    await user.click(screen.getByRole("button", { name: "登录工作台" }));
+
+    expect(await screen.findByLabelText("本体 JSON")).toBeInTheDocument();
+    await waitFor(() => expect(window.location.pathname).toBe("/kb/kb-1/ontology"));
+    expect(document.title).toBe("本体 · 恢复目标库 - 知识工作台");
+  });
+});
+
+
+describe("阶段二任务 2.2：原生确认对话框工作流", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/");
+    window.sessionStorage.clear();
+  });
+
+  it("删除知识库失败时对话框保持打开并在内部提示错误，Esc 取消后焦点归还删除按钮", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "受保护知识库");
+    api.deleteKb = vi.fn(async () => {
+      throw new Error("存在进行中的发布任务，删除失败");
+    });
+    render(<App apiClient={api} />);
+
+    const deleteTrigger = await screen.findByRole("button", { name: "删除知识库" });
+    await user.click(deleteTrigger);
+    const dialog = screen.getByRole("heading", { name: "永久删除“受保护知识库”" }).closest("dialog") as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "永久删除知识库" }));
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent("删除失败");
+    expect(dialog.open).toBe(true);
+    expect(screen.getByRole("heading", { name: "受保护知识库" })).toBeInTheDocument();
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    await waitFor(() => expect(dialog.open).toBe(false));
+    expect(screen.queryByRole("button", { name: "永久删除知识库" })).toBeNull();
+    expect(document.activeElement).toBe(deleteTrigger);
+  });
+});
+
+
+describe("阶段二任务 2.3：表单校验收敛与原生无障碍", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/");
+    window.sessionStorage.clear();
+  });
+
+  it("Skip Link 指向唯一的主内容容器且 tabindex=-1，空库与有库分支均满足", async () => {
+    const apiEmpty = new FakeApi();
+    const first = render(<App apiClient={apiEmpty} />);
+    expect(await screen.findByRole("heading", { name: "还没有知识库" })).toBeInTheDocument();
+    const skipEmpty = screen.getByRole("link", { name: "跳到主内容" });
+    expect(skipEmpty).toHaveAttribute("href", "#main-content");
+    const mainsEmpty = document.querySelectorAll("main#main-content");
+    expect(mainsEmpty).toHaveLength(1);
+    expect(mainsEmpty[0]).toHaveAttribute("tabindex", "-1");
+    first.unmount();
+
+    const apiOne = new FakeApi();
+    apiOne.detail = emptyDetail("kb-1", "主内容库");
+    render(<App apiClient={apiOne} />);
+    expect(await screen.findByRole("heading", { name: "主内容库" })).toBeInTheDocument();
+    expect(document.querySelectorAll("main#main-content")).toHaveLength(1);
+    expect(screen.getByRole("link", { name: "跳到主内容" })).toHaveAttribute("href", "#main-content");
+  });
+
+  it("新建知识库空表单走自定义错误并关联 aria-invalid / aria-describedby", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    render(<App apiClient={api} />);
+
+    expect(await screen.findByRole("heading", { name: "还没有知识库" })).toBeInTheDocument();
+    const input = screen.getByLabelText("知识库名称");
+    expect(input).toHaveAttribute("required");
+    const form = input.closest("form") as HTMLFormElement;
+    expect(form.noValidate).toBe(true);
+
+    await user.click(screen.getByRole("button", { name: "创建知识库" }));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("请输入知识库名称");
+    expect(input).toHaveAttribute("aria-invalid", "true");
+    const desc = input.getAttribute("aria-describedby");
+    expect(desc && document.getElementById(desc)).toBe(alert);
+    expect(api.createCalls).toEqual([]);
+  });
+
+  it("资料上传与提问表单必填控件关联校验错误", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "校验库");
+    render(<App apiClient={api} />);
+    expect(await screen.findByRole("heading", { name: "校验库" })).toBeInTheDocument();
+
+    await user.click(screen.getByRole("link", { name: "资料" }));
+    const fileInput = screen.getByLabelText("选择资料文件");
+    const uploadForm = fileInput.closest("form") as HTMLFormElement;
+    expect(uploadForm.noValidate).toBe(true);
+    expect(fileInput).toHaveAttribute("required");
+    await user.click(screen.getByRole("button", { name: "上传资料" }));
+    const uploadAlert = await screen.findByRole("alert");
+    expect(uploadAlert).toHaveTextContent("请选择要导入的资料文件");
+    expect(fileInput).toHaveAttribute("aria-invalid", "true");
+
+    await user.click(screen.getByRole("link", { name: "问答" }));
+    const questionInput = await screen.findByLabelText("问题");
+    const queryForm = questionInput.closest("form") as HTMLFormElement;
+    expect(queryForm.noValidate).toBe(true);
+    expect(questionInput).toHaveAttribute("required");
+    await user.click(screen.getByRole("button", { name: "提问" }));
+    const queryAlert = await screen.findByRole("alert");
+    expect(queryAlert).toHaveTextContent("请输入问题");
+    expect(questionInput).toHaveAttribute("aria-invalid", "true");
+    expect(queryAlert.id).toBeTruthy();
+    expect(questionInput.getAttribute("aria-describedby")).toBe(queryAlert.id);
+  });
+});
+
+
+describe("阶段二任务 2.4：App 候选拒绝集成与角色权限", () => {
+  beforeEach(() => {
+    window.history.replaceState(null, "", "/");
+    window.sessionStorage.clear();
+  });
+
+  it("候选拒绝弹窗提交 revision 并同步刷新，拒绝后不再出现在全选范围", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "拒绝集成库");
+    api.detail.revision = 5;
+    api.candidates = [
+      { id: "cand-r1", kind: "entity", name: "待拒条目", status: "pending" },
+      { id: "cand-k1", kind: "entity", name: "保留条目", status: "pending" },
+    ];
+    render(<App apiClient={api} />);
+
+    await user.click(await screen.findByRole("link", { name: "候选审核" }));
+    expect(await screen.findByText("待拒条目")).toBeInTheDocument();
+    await user.click(screen.getAllByRole("button", { name: "拒绝" })[0]);
+    await user.type(screen.getByLabelText("拒绝原因"), "与现有概念重复");
+    await user.click(screen.getByRole("button", { name: "确认拒绝" }));
+
+    await waitFor(() => expect(api.rejectCalls).toEqual([{ candidateId: "cand-r1", revision: 5, reason: "与现有概念重复" }]));
+    await waitFor(() => expect(api.candidates[0].status).toBe("rejected"));
+    expect((await screen.findAllByText("已拒绝")).length).toBeGreaterThan(0);
+    await waitFor(() => expect((screen.getByRole("checkbox", { name: "全选待审核候选" }) as HTMLInputElement).checked).toBe(false));
   });
 });

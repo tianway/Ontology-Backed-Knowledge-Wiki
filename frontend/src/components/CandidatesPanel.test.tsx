@@ -165,3 +165,99 @@ describe("CandidatesPanel 轮询生命周期与角色权限", () => {
     expect(screen.queryByRole("checkbox", { name: "选择候选 甲" })).not.toBeInTheDocument();
   });
 });
+
+
+describe("CandidatesPanel 任务 2.4 拒绝闭环与可读性", () => {
+  function setupReject(role = "editor") {
+    const records = [
+      { ...candidate("cand-1", "甲"), properties: { code: "A-1", nested: { level: 2 } } },
+      candidate("cand-2", "乙"),
+    ];
+    const rejectCandidate = vi.fn(async (_kb: string, id: string, revision: number) => {
+      const target = records.find((item) => item.id === id);
+      if (target) target.status = "rejected";
+      return { revision: revision + 1 };
+    });
+    const onChanged = vi.fn(async () => {});
+    const apiClient = {
+      listCandidates: vi.fn(async () => records.map((item) => ({ ...item }))),
+      confirmCandidate: vi.fn(),
+      rejectCandidate,
+    } as unknown as KnowledgeApi;
+    render(
+      <CandidatesPanel
+        apiClient={apiClient}
+        kbId="kb-1"
+        revision={12}
+        ontologyVersion="onto-1"
+        jobs={[]}
+        role={role}
+        onChanged={onChanged}
+      />,
+    );
+    return { records, rejectCandidate, onChanged };
+  }
+
+  it("全选 checkbox 部分选中时设置 indeterminate，属性改为 dl.meta-grid 展示", async () => {
+    setupReject();
+    await screen.findByText("甲");
+
+    const selectAll = screen.getByRole("checkbox", { name: "全选待审核候选" }) as HTMLInputElement;
+    expect(selectAll.indeterminate).toBe(false);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "选择候选 甲" }));
+    expect(selectAll.indeterminate).toBe(true);
+    expect(selectAll.checked).toBe(false);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "选择候选 乙" }));
+    expect(selectAll.indeterminate).toBe(false);
+    expect(selectAll.checked).toBe(true);
+
+    expect(screen.getByText("code")).toBeInTheDocument();
+    expect(screen.getByText("A-1")).toBeInTheDocument();
+    expect(screen.getByText('{"level":2}')).toBeInTheDocument();
+  });
+
+  it("editor 对 pending 候选打开确认拒绝弹窗，携带整数 revision 与可选理由，成功后刷新并显示已拒绝", async () => {
+    const { rejectCandidate, onChanged } = setupReject();
+    await screen.findByText("甲");
+
+    fireEvent.click(screen.getAllByRole("button", { name: "拒绝" })[0]);
+    expect(screen.getByRole("heading", { name: /拒绝候选/ })).toBeInTheDocument();
+    const dialog = document.querySelector("dialog.confirm-dialog") as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(rejectCandidate).not.toHaveBeenCalled();
+
+    fireEvent.change(screen.getByLabelText("拒绝原因"), { target: { value: "不属于目标本体" } });
+    fireEvent.click(screen.getByRole("button", { name: "确认拒绝" }));
+
+    await waitFor(() => expect(dialog.open).toBe(false));
+    expect(rejectCandidate).toHaveBeenCalledWith("kb-1", "cand-1", 12, "不属于目标本体");
+    await waitFor(() => expect(onChanged).toHaveBeenCalled());
+    expect(await screen.findAllByText("已拒绝")).not.toHaveLength(0);
+  });
+
+  it("reviewer 不显示拒绝按钮，非 pending 候选不显示拒绝操作", async () => {
+    setupReject("reviewer");
+    await screen.findByText("甲");
+    expect(screen.queryByRole("button", { name: "拒绝" })).toBeNull();
+
+    const confirmed: CandidateRecord = { ...candidate("cand-ok", "已确认项"), status: "confirmed" };
+    const apiClient = {
+      listCandidates: vi.fn(async () => [confirmed]),
+    } as unknown as KnowledgeApi;
+    render(
+      <CandidatesPanel
+        apiClient={apiClient}
+        kbId="kb-1"
+        revision={4}
+        ontologyVersion="onto-1"
+        jobs={[]}
+        role="editor"
+        onChanged={vi.fn()}
+      />,
+    );
+    expect(await screen.findByText("已确认项")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "拒绝" })).toBeNull();
+  });
+});

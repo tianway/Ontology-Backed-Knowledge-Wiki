@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, isAbortError, type KnowledgeApi } from "../api";
 import { isPendingJobState, isTerminalJobState, useJobPolling } from "../hooks/useJobPolling";
 import { canEditContent } from "../permissions";
+import { ConfirmDialog } from "./ConfirmDialog";
 import type { CandidateRecord, JobRecord } from "../types";
 
 interface CandidatesPanelProps {
@@ -78,6 +79,11 @@ export function CandidatesPanel({
   const [batchFailures, setBatchFailures] = useState<Record<string, string>>({});
   const [actingOnTask, setActingOnTask] = useState(false);
   const [expandedEvidence, setExpandedEvidence] = useState<string | null>(null);
+  const [rejectTarget, setRejectTarget] = useState<CandidateRecord | null>(null);
+  const [rejectReason, setRejectReason] = useState("");
+  const [rejectBusy, setRejectBusy] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
+  const selectAllRef = useRef<HTMLInputElement | null>(null);
 
   const [batchJobIds, setBatchJobIds] = useState<string[]>([]);
   const batchJobIdsRef = useRef<string[]>([]);
@@ -296,6 +302,32 @@ export function CandidatesPanel({
     setBatchBusy(false);
   }
 
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = selectedCandidates.length > 0 && !allCandidatesSelected;
+    }
+  });
+
+  async function handleRejectCandidate() {
+    if (!rejectTarget) return;
+    setRejectBusy(true);
+    setRejectError(null);
+    setNotice(null);
+    try {
+      const trimmedReason = rejectReason.trim();
+      await apiClient.rejectCandidate(kbId, rejectTarget.id, revision, trimmedReason || undefined);
+      setNotice(`候选 ${rejectTarget.id} 已拒绝。`);
+      setRejectTarget(null);
+      setRejectReason("");
+      await loadCandidates();
+      await onChanged();
+    } catch (err) {
+      setRejectError(errorMessage(err));
+    } finally {
+      setRejectBusy(false);
+    }
+  }
+
   const extractingDisabled = extracting || loading || !ontologyVersion;
   const visibleJobs = extractJobs;
   const pendingCandidates = candidates.filter(isPendingCandidate);
@@ -363,6 +395,7 @@ export function CandidatesPanel({
           <div className="candidate-bulk-toolbar" aria-label="批量候选审核">
             <label className="candidate-select-all">
               <input
+                ref={selectAllRef}
                 type="checkbox"
                 checked={allCandidatesSelected}
                 onChange={(event) =>
@@ -444,7 +477,14 @@ export function CandidatesPanel({
                   ) : null}
                 </dl>
                 {candidate.properties && Object.keys(candidate.properties).length > 0 ? (
-                  <pre className="inline-json">{JSON.stringify(candidate.properties, null, 2)}</pre>
+                  <dl className="meta-grid candidate-properties">
+                    {Object.entries(candidate.properties).map(([key, value]) => (
+                      <div key={key}>
+                        <dt>{key}</dt>
+                        <dd>{typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "")}</dd>
+                      </div>
+                    ))}
+                  </dl>
                 ) : null}
                 {candidate.evidence && candidate.evidence.length > 0 ? (
                   <div className="evidence-links">
@@ -511,6 +551,20 @@ export function CandidatesPanel({
                     >
                       {busyId === candidate.id ? "确认中…" : confirmed ? "已确认" : rejected ? "已拒绝" : "确认加入草稿"}
                     </button>
+                    {pending ? (
+                      <button
+                        type="button"
+                        className="ghost small"
+                        disabled={busyId !== null || batchBusy || rejectBusy}
+                        onClick={() => {
+                          setRejectReason("");
+                          setRejectError(null);
+                          setRejectTarget(candidate);
+                        }}
+                      >
+                        拒绝
+                      </button>
+                    ) : null}
                   </div>
                 ) : null}
               </li>
@@ -519,6 +573,34 @@ export function CandidatesPanel({
         </ul>
         </>
       )}
+
+      <ConfirmDialog
+        open={rejectTarget !== null}
+        title={`拒绝候选 ${rejectTarget?.label || rejectTarget?.name || rejectTarget?.id || ""}`}
+        confirmLabel="确认拒绝"
+        danger
+        busy={rejectBusy}
+        onConfirm={() => void handleRejectCandidate()}
+        onCancel={() => {
+          if (!rejectBusy) {
+            setRejectTarget(null);
+            setRejectReason("");
+          }
+        }}
+      >
+        <p>拒绝后该候选不会写入知识草稿，可在列表中保留状态记录。</p>
+        <label className="field">
+          <span>拒绝原因（可选）</span>
+          <textarea
+            aria-label="拒绝原因"
+            rows={2}
+            value={rejectReason}
+            onChange={(event) => setRejectReason(event.target.value)}
+            placeholder="填写可选的拒绝理由"
+          />
+        </label>
+        {rejectError ? <p className="error-text" role="alert">{rejectError}</p> : null}
+      </ConfirmDialog>
     </section>
   );
 }

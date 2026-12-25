@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { errorMessage } from "../api";
 
 interface AuthGateProps {
@@ -11,6 +11,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
@@ -32,7 +33,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
 
   return (
     <main className="auth-shell">
-      <form className="auth-card" onSubmit={handleSubmit}>
+      <form className="auth-card" noValidate onSubmit={handleSubmit}>
         <section className="auth-brand-panel" aria-label="知识工作台">
           <div className="auth-brand">
             <span className="auth-brand-mark" aria-hidden="true">KB</span>
@@ -55,6 +56,12 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
               id="auth-account"
               name="account"
               autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              required
+              aria-invalid={error ? true : undefined}
+              aria-describedby={error ? errorId : undefined}
               autoFocus
               value={account}
               onChange={(event) => setAccount(event.target.value)}
@@ -69,6 +76,9 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 name="password"
                 type={showPassword ? "text" : "password"}
                 autoComplete="current-password"
+                required
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? errorId : undefined}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="输入密码"
@@ -78,12 +88,13 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 className="auth-password-toggle"
                 onClick={() => setShowPassword((visible) => !visible)}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                aria-pressed={showPassword}
               >
                 {showPassword ? "隐藏" : "显示"}
               </button>
             </span>
           </div>
-          {error ? <p className="error-text" role="alert">{error}</p> : null}
+          {error ? <p id={errorId} className="error-text" role="alert">{error}</p> : null}
           <button className="primary auth-submit" type="submit" disabled={submitting}>
             {submitting ? "登录中…" : "登录工作台"}
           </button>

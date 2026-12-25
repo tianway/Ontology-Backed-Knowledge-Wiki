@@ -690,6 +690,7 @@ export interface KnowledgeApi {
   listCandidates(kb: string, signal?: AbortSignal): Promise<CandidateRecord[]>;
   extractCandidates(kb: string, options?: ExtractCandidatesOptions): Promise<ExtractCandidatesResult>;
   confirmCandidate(kb: string, candidateId: string, revision?: number): Promise<unknown>;
+  rejectCandidate(kb: string, candidateId: string, revision: number, reason?: string): Promise<unknown>;
   getPages(kb: string, signal?: AbortSignal): Promise<PagesResponse>;
   savePages(kb: string, revision: number, pages: WikiPage[]): Promise<PagesResponse>;
   publish(kb: string, revision: number, idempotencyKey: string): Promise<PublishResult>;
@@ -949,6 +950,14 @@ export class WikiApiClient implements KnowledgeApi {
     return this.post<unknown>(
       `/kb/${encodeURIComponent(kb)}/candidates/${encodeURIComponent(candidateId)}/confirm`,
       body,
+    );
+  }
+
+  rejectCandidate(kb: string, candidateId: string, revision: number, reason?: string): Promise<unknown> {
+    const trimmed = reason?.trim();
+    return this.post<unknown>(
+      `/kb/${encodeURIComponent(kb)}/candidates/${encodeURIComponent(candidateId)}/reject`,
+      { revision, ...(trimmed ? { reason: trimmed } : {}) },
     );
   }
 

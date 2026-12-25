@@ -80,4 +80,51 @@ describe("PublishPanel P0 修复", () => {
     expect(screen.queryByRole("button", { name: "重试发布任务" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "回滚到此版本" })).not.toBeInTheDocument();
   });
+
+
+  it("回滚需二次确认：Esc 取消不发请求，确认失败保留弹窗并显示 alert，成功才关闭", async () => {
+    const rollback = vi.fn()
+      .mockRejectedValueOnce(new Error("回滚版本不存在"))
+      .mockResolvedValueOnce({ active: "rel-0", version: "rel-0", state: "published", epoch: 2 });
+    const detail = makeDetail({
+      active: "rel-1",
+      versions: [
+        { id: "rel-1", version: "rel-1", active: true },
+        { id: "rel-0", version: "rel-0", active: false },
+      ],
+    });
+    const apiClient = {
+      listReleases: vi.fn(async () => detail.versions),
+      rollback,
+    } as unknown as KnowledgeApi;
+    render(<PublishPanel apiClient={apiClient} kbId="kb-1" detail={detail} onChanged={vi.fn()} />);
+
+    await screen.findByText("rel-0");
+    const trigger = screen.getByRole("button", { name: "回滚到此版本" });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    let dialog = screen.getByRole("heading", { name: "回滚到版本 rel-0" }).closest("dialog") as HTMLDialogElement;
+    expect(dialog.open).toBe(true);
+    expect(screen.getByText(/不会删除其他历史版本/)).toBeInTheDocument();
+    expect(rollback).not.toHaveBeenCalled();
+
+    fireEvent(dialog, new Event("cancel", { cancelable: true }));
+    expect(dialog.open).toBe(false);
+    expect(rollback).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger);
+
+    fireEvent.click(trigger);
+    dialog = screen.getByRole("heading", { name: "回滚到版本 rel-0" }).closest("dialog") as HTMLDialogElement;
+    fireEvent.click(screen.getByRole("button", { name: "确认回滚" }));
+    await waitFor(() => expect(rollback).toHaveBeenCalledTimes(1));
+    expect(await screen.findByRole("alert")).toHaveTextContent("回滚版本不存在");
+    expect(dialog.open).toBe(true);
+
+    fireEvent.click(screen.getByRole("button", { name: "确认回滚" }));
+    await waitFor(() => expect(dialog.open).toBe(false));
+    expect(rollback).toHaveBeenCalledTimes(2);
+    expect(rollback).toHaveBeenLastCalledWith("kb-1", "rel-0");
+    expect(screen.getByRole("status")).toHaveTextContent("已回滚到版本 rel-0");
+  });
 });

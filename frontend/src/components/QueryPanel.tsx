@@ -384,11 +384,14 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
         </div>
       ) : null}
 
-      <form className="query-form" onSubmit={handleSubmit}>
+      <form className="query-form" noValidate onSubmit={handleSubmit}>
         <label className="field">
           <span>问题</span>
           <textarea
             aria-label="问题"
+            required
+            aria-invalid={error ? true : undefined}
+            aria-describedby={error ? "query-panel-error" : undefined}
             value={question}
             onChange={(event) => setQuestion(event.target.value)}
             placeholder="输入要查询的问题"
@@ -400,7 +403,7 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
         </button>
       </form>
 
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
+      {error ? <p id="query-panel-error" className="error-text" role="alert">{error}</p> : null}
 
       {result ? (
         <div className="answer-layout">

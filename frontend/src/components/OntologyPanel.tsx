@@ -50,6 +50,28 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
   const [versions, setVersions] = useState<OntologyVersionRecord[]>([]);
   const [versionsError, setVersionsError] = useState<string | null>(null);
   const [candidates, setCandidates] = useState<OntologyCandidate[]>([]);
+  const [previewMode, setPreviewMode] = useState<"saved" | "editing">("saved");
+  const [previewSchema, setPreviewSchema] = useState<OntologySchema | null>(() => detail.draft.ontology);
+  const [previewError, setPreviewError] = useState<string | null>(null);
+
+  // 预览当前编辑：300ms 防抖解析 JSON，语法错误仅提示不打断输入
+  useEffect(() => {
+    if (previewMode !== "editing") return;
+    const timer = window.setTimeout(() => {
+      try {
+        const parsed: unknown = JSON.parse(schemaText);
+        if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+          setPreviewError("JSON 语法有误，修正后展示预览");
+          return;
+        }
+        setPreviewSchema(parsed as OntologySchema);
+        setPreviewError(null);
+      } catch {
+        setPreviewError("JSON 语法有误，修正后展示预览");
+      }
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [previewMode, schemaText]);
 
   const loadVersions = useCallback(async () => {
     try {
@@ -210,6 +232,15 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
     }
   }
 
+  function handleFormatJson() {
+    setError(null);
+    setNotice(null);
+    const schema = parseSchema();
+    if (!schema) return;
+    setSchemaText(JSON.stringify(schema, null, 2));
+    setDirty(true);
+  }
+
   function applyTemplate() {
     setSchemaText(JSON.stringify(EMPTY_TEMPLATE, null, 2));
     setDirty(true);
@@ -246,7 +277,33 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
         </div>
       </div>
 
-      <OntologyStructureView schema={detail.draft.ontology} />
+      <div className="ontology-preview-block">
+        <div className="segmented-control" role="group" aria-label="结构预览模式">
+          <button
+            type="button"
+            className={previewMode === "saved" ? "small active" : "small"}
+            aria-pressed={previewMode === "saved"}
+            onClick={() => setPreviewMode("saved")}
+          >
+            已保存结构
+          </button>
+          <button
+            type="button"
+            className={previewMode === "editing" ? "small active" : "small"}
+            aria-pressed={previewMode === "editing"}
+            onClick={() => setPreviewMode("editing")}
+          >
+            预览当前编辑
+          </button>
+        </div>
+        {previewMode === "saved" ? (
+          <OntologyStructureView schema={detail.draft.ontology} />
+        ) : previewError ? (
+          <p className="error-text ontology-preview-error" role="alert">{previewError}</p>
+        ) : (
+          <OntologyStructureView schema={previewSchema} />
+        )}
+      </div>
 
       <div className="editor-layout">
         <div className="editor-main">
@@ -263,6 +320,13 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
                 setDirty(true);
                 setValidation(null);
               }}
+              onKeyDown={(event) => {
+                if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
+                  if (!canEdit) return;
+                  event.preventDefault();
+                  if (dirty && busy === null) void handleSave();
+                }
+              }}
               placeholder='{"name":"本体名称","types":[],"relations":[]}'
               spellCheck={false}
             />
@@ -276,32 +340,45 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
             </p>
           ) : null}
 
-          <div className="button-row">
-            {canValidate ? (
-              <button type="button" onClick={handleValidate} disabled={busy !== null}>
-                {busy === "validate" ? "校验中…" : "校验本体"}
-              </button>
-            ) : null}
-            {canEdit ? (
-              <button type="button" className="primary" onClick={handleSave} disabled={busy !== null}>
-                {busy === "save" ? "保存中…" : "保存草稿"}
-              </button>
-            ) : null}
-            {canReview ? (
-              <button type="button" onClick={handleApprove} disabled={busy !== null}>
-                {busy === "approve" ? "审核中…" : "审核通过并生成版本"}
-              </button>
-            ) : null}
-            {canEdit ? (
-              <button type="button" onClick={handleGenerateCandidate} disabled={busy !== null || detail.draft.documents.length === 0}>
-                {busy === "generate" ? "生成中…" : "从资料生成本体候选"}
-              </button>
-            ) : null}
-            {canEdit ? (
-              <button type="button" className="ghost" onClick={applyTemplate} disabled={busy !== null}>
-                填入空白模板
-              </button>
-            ) : null}
+          <div className="action-group">
+            <span className="muted action-group-label">主流程（校验 → 保存 → 审核）</span>
+            <div className="button-row">
+              {canValidate ? (
+                <button type="button" onClick={handleValidate} disabled={busy !== null}>
+                  {busy === "validate" ? "校验中…" : "校验本体"}
+                </button>
+              ) : null}
+              {canEdit ? (
+                <button type="button" className="primary" onClick={handleSave} disabled={busy !== null}>
+                  {busy === "save" ? "保存中…" : "保存草稿"}
+                </button>
+              ) : null}
+              {canReview ? (
+                <button type="button" onClick={handleApprove} disabled={busy !== null}>
+                  {busy === "approve" ? "审核中…" : "审核通过并生成版本"}
+                </button>
+              ) : null}
+            </div>
+          </div>
+          <div className="action-group">
+            <span className="muted action-group-label">辅助工具</span>
+            <div className="button-row">
+              {canEdit ? (
+                <button type="button" onClick={handleGenerateCandidate} disabled={busy !== null || detail.draft.documents.length === 0}>
+                  {busy === "generate" ? "生成中…" : "从资料生成本体候选"}
+                </button>
+              ) : null}
+              {canEdit ? (
+                <button type="button" className="ghost" onClick={applyTemplate} disabled={busy !== null}>
+                  填入空白模板
+                </button>
+              ) : null}
+              {canEdit ? (
+                <button type="button" className="ghost" onClick={handleFormatJson} disabled={busy !== null}>
+                  格式化 JSON
+                </button>
+              ) : null}
+            </div>
           </div>
 
           {error ? <p className="error-text" role="alert">{error}</p> : null}

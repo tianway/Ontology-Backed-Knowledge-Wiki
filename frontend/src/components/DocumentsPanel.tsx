@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage, type KnowledgeApi } from "../api";
 import { canEditContent } from "../permissions";
+import { ConfirmDialog } from "./ConfirmDialog";
 import type { DocumentRecord, JobRecord } from "../types";
 
 interface DocumentsPanelProps {
@@ -50,6 +51,7 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
   const [actingOnTask, setActingOnTask] = useState(false);
   const [documentPendingRemoval, setDocumentPendingRemoval] = useState<DocumentRecord | null>(null);
   const [deletingDocumentId, setDeletingDocumentId] = useState<string | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement | null>(null);
 
   useEffect(() => {
@@ -95,6 +97,7 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
 
   async function handleDeleteDocument(document: DocumentRecord) {
     setDeletingDocumentId(document.id);
+    setRemoveError(null);
     setError(null);
     setNotice(null);
     try {
@@ -103,7 +106,7 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
       setNotice(`已移除资料：${document.title || document.filename || document.id}`);
       await onChanged();
     } catch (err) {
-      setError(errorMessage(err));
+      setRemoveError(errorMessage(err));
     } finally {
       setDeletingDocumentId(null);
     }
@@ -142,13 +145,16 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
       </div>
 
       {canEdit ? (
-        <form className="upload-form" onSubmit={handleSubmit}>
+        <form className="upload-form" noValidate onSubmit={handleSubmit}>
           <label className="field">
             <span>资料文件</span>
             <input
               ref={inputRef}
               aria-label="选择资料文件"
               type="file"
+              required
+              aria-invalid={error && !file ? true : undefined}
+              aria-describedby={error && !file ? "documents-panel-error" : undefined}
               accept=".pdf,.docx,.md,.markdown,.txt"
               onChange={(event) => setFile(event.target.files?.[0] ?? null)}
             />
@@ -170,7 +176,7 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
         <p className="hint-text">当前角色仅可查看资料列表与解析状态，上传资料需所有者或编辑者权限。</p>
       )}
 
-      {error ? <p className="error-text" role="alert">{error}</p> : null}
+      {error ? <p id="documents-panel-error" className="error-text" role="alert">{error}</p> : null}
       {notice ? <p className="notice-text" role="status">{notice}</p> : null}
 
       {tasks.length > 0 ? <div className="subsection">
@@ -216,32 +222,13 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
                   {doc.chunks !== undefined ? <div><dt>片段数</dt><dd>{String(doc.chunks)}</dd></div> : null}
                   {doc.created ? <div><dt>导入时间</dt><dd>{String(doc.created)}</dd></div> : null}
                 </dl>
-                {canRemoveDocuments ? (documentPendingRemoval?.id === doc.id ? (
-                  <div className="subsection" aria-label={`确认移除${doc.title || doc.filename || "资料"}`}>
-                    <p>此操作仅从当前草稿移除资料及其解析结果，已发布版本会保留。</p>
-                    <div className="button-row">
-                      <button
-                        type="button"
-                        disabled={deletingDocumentId !== null}
-                        onClick={() => void handleDeleteDocument(doc)}
-                      >
-                        {deletingDocumentId === doc.id ? "正在移除…" : "确认移除"}
-                      </button>
-                      <button
-                        type="button"
-                        disabled={deletingDocumentId !== null}
-                        onClick={() => setDocumentPendingRemoval(null)}
-                      >
-                        取消
-                      </button>
-                    </div>
-                  </div>
-                ) : (
+                {canRemoveDocuments ? (
                   <div className="button-row">
                     <button
                       type="button"
                       disabled={deletingDocumentId !== null}
                       onClick={() => {
+                        setRemoveError(null);
                         setError(null);
                         setNotice(null);
                         setDocumentPendingRemoval(doc);
@@ -250,12 +237,29 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
                       移除资料
                     </button>
                   </div>
-                )) : null}
+                ) : null}
               </li>
             ))}
           </ul>
         )}
       </div>
+
+      <ConfirmDialog
+        open={documentPendingRemoval !== null}
+        title={`移除资料“${documentPendingRemoval?.title || documentPendingRemoval?.filename || documentPendingRemoval?.id || ""}”`}
+        confirmLabel={deletingDocumentId !== null ? "正在移除…" : "确认移除"}
+        danger
+        busy={deletingDocumentId !== null}
+        onConfirm={() => {
+          if (documentPendingRemoval) void handleDeleteDocument(documentPendingRemoval);
+        }}
+        onCancel={() => {
+          if (deletingDocumentId === null) setDocumentPendingRemoval(null);
+        }}
+      >
+        <p>此操作仅从当前草稿移除资料及其解析结果，已发布版本会保留。</p>
+        {removeError ? <p className="error-text" role="alert">{removeError}</p> : null}
+      </ConfirmDialog>
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { errorMessage, isAbortError, type KnowledgeApi } from "../api";
 import { canReviewRelease } from "../permissions";
+import { ConfirmDialog } from "./ConfirmDialog";
 import type { JobRecord, KbDetail, Release } from "../types";
 
 interface PublishPanelProps {
@@ -54,7 +55,9 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
   const [releases, setReleases] = useState<Release[]>([]);
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
-  const [rollbackVersion, setRollbackVersion] = useState<string | null>(null);
+  const [rollbackTarget, setRollbackTarget] = useState<string | null>(null);
+  const [rollbackBusy, setRollbackBusy] = useState(false);
+  const [rollbackError, setRollbackError] = useState<string | null>(null);
   const [retryingJob, setRetryingJob] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -182,18 +185,20 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
   }
 
   async function handleRollback(version: string) {
-    setRollbackVersion(version);
+    setRollbackBusy(true);
+    setRollbackError(null);
     setError(null);
     setNotice(null);
     try {
       const result = await apiClient.rollback(kbId, version);
+      setRollbackTarget(null);
       setNotice(`已回滚到版本 ${result.active ?? result.version ?? version}。`);
       await loadReleases();
       await onChanged();
     } catch (err) {
-      setError(errorMessage(err));
+      setRollbackError(errorMessage(err));
     } finally {
-      setRollbackVersion(null);
+      setRollbackBusy(false);
     }
   }
 
@@ -332,10 +337,13 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
                       <button
                         type="button"
                         className="ghost small"
-                        disabled={rollbackVersion !== null}
-                        onClick={() => void handleRollback(release.version)}
+                        disabled={rollbackBusy}
+                        onClick={() => {
+                          setRollbackError(null);
+                          setRollbackTarget(release.version);
+                        }}
                       >
-                        {rollbackVersion === release.version ? "回滚中…" : "回滚到此版本"}
+                        回滚到此版本
                       </button>
                     </div>
                   ) : null}
@@ -345,6 +353,22 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
           </ul>
         )}
       </div>
+
+      <ConfirmDialog
+        open={rollbackTarget !== null}
+        title={`回滚到版本 ${rollbackTarget ?? ""}`}
+        confirmLabel="确认回滚"
+        busy={rollbackBusy}
+        onConfirm={() => {
+          if (rollbackTarget) void handleRollback(rollbackTarget);
+        }}
+        onCancel={() => {
+          if (!rollbackBusy) setRollbackTarget(null);
+        }}
+      >
+        <p>这会将当前面向读者的活动版本切换为 {rollbackTarget}，不会删除其他历史版本。</p>
+        {rollbackError ? <p className="error-text" role="alert">{rollbackError}</p> : null}
+      </ConfirmDialog>
     </section>
   );
 }
