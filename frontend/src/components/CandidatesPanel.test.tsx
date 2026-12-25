@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CandidatesPanel } from "./CandidatesPanel";
 import type { KnowledgeApi } from "../api";
@@ -20,6 +20,7 @@ function renderPanel(
       revision={4}
       ontologyVersion="onto-1"
       jobs={jobs}
+      role="editor"
       onChanged={vi.fn()}
     />,
   );
@@ -77,5 +78,90 @@ describe("CandidatesPanel bulk approval", () => {
     expect(await screen.findByText(/批量通过失败：校验失败/)).toBeInTheDocument();
     expect(screen.getByRole("status")).toHaveTextContent("已通过 1 条候选，1 条失败");
     expect(screen.getByRole("checkbox", { name: "选择候选 乙" })).toBeChecked();
+  });
+});
+
+describe("CandidatesPanel 轮询生命周期与角色权限", () => {
+  it("组件卸载后停止候选抽取任务轮询", async () => {
+    vi.useFakeTimers();
+    try {
+      let getJobCount = 0;
+      const apiClient = {
+        listCandidates: vi.fn(async () => []),
+        extractCandidates: vi.fn(async () => ({
+          jobs: [{ id: "extract-9", kind: "extract", state: "queued" }],
+          candidates: [],
+          count: 0,
+        })),
+        getJob: vi.fn(async () => {
+          getJobCount += 1;
+          return { id: "extract-9", kind: "extract", state: "building", progress: 20 };
+        }),
+      } as unknown as KnowledgeApi;
+      const { unmount } = render(
+        <CandidatesPanel
+          apiClient={apiClient}
+          kbId="kb-1"
+          revision={4}
+          ontologyVersion="onto-1"
+          jobs={[]}
+          role="editor"
+          onChanged={vi.fn()}
+        />,
+      );
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(50);
+      });
+      await act(async () => {
+        fireEvent.click(screen.getByRole("button", { name: "为现有资料生成候选" }));
+      });
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1700);
+      });
+      expect(getJobCount).toBeGreaterThan(0);
+
+      unmount();
+      const countAtUnmount = getJobCount;
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(getJobCount).toBe(countAtUnmount);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("reviewer 仅查看候选内容，不显示生成、确认、批量、取消或重试入口", async () => {
+    const records = [candidate("cand-1", "甲")];
+    const apiClient = {
+      listCandidates: vi.fn(async () => records.map((item) => ({ ...item }))),
+      confirmCandidate: vi.fn(),
+      cancelJob: vi.fn(),
+      retryJob: vi.fn(),
+    } as unknown as KnowledgeApi;
+    render(
+      <CandidatesPanel
+        apiClient={apiClient}
+        kbId="kb-1"
+        revision={4}
+        ontologyVersion="onto-1"
+        jobs={[
+          { id: "ext-run", kind: "extract", state: "building" },
+          { id: "ext-fail", kind: "extract", state: "failed" },
+        ]}
+        role="reviewer"
+        onChanged={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByText("甲")).toBeInTheDocument();
+    expect(screen.getByText(/当前角色仅可查看候选/)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "为现有资料生成候选" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "确认加入草稿" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "取消任务" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "重试抽取" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("批量候选审核")).not.toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: "选择候选 甲" })).not.toBeInTheDocument();
   });
 });

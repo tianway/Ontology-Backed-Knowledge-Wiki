@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useState } from "react";
-import { errorMessage, type KnowledgeApi } from "../api";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { errorMessage, isAbortError, type KnowledgeApi } from "../api";
+import { isPendingJobState, isTerminalJobState, useJobPolling } from "../hooks/useJobPolling";
+import { canEditContent } from "../permissions";
 import type { CandidateRecord, JobRecord } from "../types";
 
 interface CandidatesPanelProps {
@@ -8,6 +10,7 @@ interface CandidatesPanelProps {
   revision: number;
   ontologyVersion: string | null;
   jobs: JobRecord[];
+  role?: string;
   onChanged: () => Promise<void> | void;
 }
 
@@ -20,7 +23,7 @@ function kindLabel(candidate: CandidateRecord): string {
 }
 
 function isPending(job: JobRecord): boolean {
-  return job.state === "queued" || job.state === "building";
+  return isPendingJobState(job.state);
 }
 
 function isPendingCandidate(candidate: CandidateRecord): boolean {
@@ -59,8 +62,10 @@ export function CandidatesPanel({
   revision,
   ontologyVersion,
   jobs,
+  role = "reader",
   onChanged,
 }: CandidatesPanelProps) {
+  const canEdit = canEditContent(role);
   const [candidates, setCandidates] = useState<CandidateRecord[]>([]);
   const [loading, setLoading] = useState(false);
   const [extracting, setExtracting] = useState(false);
@@ -74,19 +79,30 @@ export function CandidatesPanel({
   const [actingOnTask, setActingOnTask] = useState(false);
   const [expandedEvidence, setExpandedEvidence] = useState<string | null>(null);
 
+  const [batchJobIds, setBatchJobIds] = useState<string[]>([]);
+  const batchJobIdsRef = useRef<string[]>([]);
+  batchJobIdsRef.current = batchJobIds;
+
+  const extractJobsRef = useRef<JobRecord[]>(extractJobs);
+  extractJobsRef.current = extractJobs;
+
+  // 合并 detail.jobs 中的抽取任务与本地刚提交的任务，任务状态以最新轮询结果为准
   useEffect(() => {
-    setExtractJobs(
-      jobs.filter(
-        (job) => job.kind === "extract",
-      ),
-    );
+    const serverExtract = jobs.filter((job) => job.kind === "extract");
+    setExtractJobs((current) => {
+      const serverIds = new Set(serverExtract.map((job) => job.id));
+      const localOnly = current.filter((job) => !serverIds.has(job.id));
+      const next = [...serverExtract, ...localOnly];
+      if (next.length === current.length && next.every((job, index) => job === current[index])) return current;
+      return next;
+    });
   }, [jobs]);
 
-  const loadCandidates = useCallback(async () => {
+  const loadCandidates = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     setError(null);
     try {
-      const list = await apiClient.listCandidates(kbId);
+      const list = await apiClient.listCandidates(kbId, signal);
       setCandidates(list);
       setSelectedCandidateIds((current) => {
         const pendingIds = new Set(list.filter(isPendingCandidate).map((candidate) => candidate.id));
@@ -94,75 +110,105 @@ export function CandidatesPanel({
         return next.length === current.length ? current : next;
       });
     } catch (err) {
-      setError(errorMessage(err));
+      if (!isAbortError(err)) setError(errorMessage(err));
     } finally {
-      setLoading(false);
+      if (!signal?.aborted) setLoading(false);
     }
   }, [apiClient, kbId]);
 
-  const hasPendingTask = extractJobs.some(isPending);
   useEffect(() => {
-    if (!hasPendingTask || extracting) return;
-    const timer = window.setTimeout(() => {
-      void Promise.resolve(onChanged()).catch((err) => setError(errorMessage(err)));
-    }, 1500);
-    return () => window.clearTimeout(timer);
-  }, [extractJobs, hasPendingTask, extracting, onChanged]);
+    const controller = new AbortController();
+    void loadCandidates(controller.signal);
+    return () => controller.abort();
+  }, [loadCandidates, revision]);
 
+  const handlePolledJobs = useCallback((updated: JobRecord[]) => {
+    setExtractJobs((current) =>
+      current.map((job) => updated.find((next) => next.id === job.id) ?? job),
+    );
+  }, []);
+
+  useJobPolling({
+    apiClient,
+    kbId,
+    pendingJobIds: extractJobs.filter(isPending).map((job) => job.id),
+    onJobsUpdate: handlePolledJobs,
+    onAllSettled: () => {
+      if (batchJobIdsRef.current.length === 0) void loadCandidates();
+    },
+  });
+
+  const completedBatchKeyRef = useRef("");
+  const batchKey = batchJobIds.join(",");
+  const batchAllTerminal = Boolean(
+    batchJobIds.length > 0 &&
+      batchJobIds.every((id) => {
+        const job = extractJobs.find((item) => item.id === id);
+        return job && isTerminalJobState(job.state);
+      }),
+  );
+
+  // 本轮抽取的全部任务到达终态后统一刷新一次候选与知识库状态（依赖原始值避免重入）
   useEffect(() => {
+    if (!batchAllTerminal || !batchKey || completedBatchKeyRef.current === batchKey) return;
+    completedBatchKeyRef.current = batchKey;
+    const tracked = batchJobIds
+      .map((id) => extractJobsRef.current.find((job) => job.id === id))
+      .filter((job): job is JobRecord => Boolean(job));
     let cancelled = false;
-    setLoading(true);
-    apiClient
-      .listCandidates(kbId)
-      .then((list) => {
-        if (!cancelled) {
-          setCandidates(list);
-          setSelectedCandidateIds((current) => {
-            const pendingIds = new Set(list.filter(isPendingCandidate).map((candidate) => candidate.id));
-            const next = current.filter((id) => pendingIds.has(id));
-            return next.length === current.length ? current : next;
-          });
-          setError(null);
+    (async () => {
+      try {
+        await loadCandidates();
+        await onChanged();
+        if (cancelled) return;
+        const failed = tracked.find((job) => job.state === "failed" || job.state === "error");
+        const cancelledAny = tracked.some((job) => job.state === "cancelled");
+        const count = tracked.reduce((total, job) => total + (job.result?.count ?? 0), 0);
+        if (failed) {
+          setError(failed.error || "候选抽取失败");
+        } else {
+          setNotice(cancelledAny ? "候选抽取任务已取消。" : "已为现有资料生成候选：新增 " + count + " 条。");
         }
-      })
-      .catch((err) => {
-        if (!cancelled) setError(errorMessage(err));
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
+      } catch (err) {
+        if (!cancelled && !isAbortError(err)) setError(errorMessage(err));
+      } finally {
+        if (!cancelled) setBatchJobIds([]);
+      }
+    })();
     return () => {
       cancelled = true;
     };
-  }, [apiClient, kbId, revision]);
+  }, [batchKey, batchAllTerminal, loadCandidates, onChanged]);
 
   async function handleExtract() {
+    if (!canEdit) return;
     setExtracting(true);
     setError(null);
     setNotice(null);
     try {
       const result = await apiClient.extractCandidates(kbId, { revision, all: true });
+      const queuedJobs = result.jobs ?? [];
+      if (queuedJobs.length === 0) {
+        await loadCandidates();
+        await onChanged();
+        setNotice("已为现有资料生成候选：新增 " + (result.count ?? 0) + " 条。");
+        return;
+      }
       setExtractJobs((current) => [
-        ...(result.jobs ?? []), ...current.filter((job) => !result.jobs?.some((next) => next.id === job.id)),
+        ...queuedJobs,
+        ...current.filter((job) => !queuedJobs.some((next) => next.id === job.id)),
       ]);
-      const completed = await Promise.all((result.jobs ?? []).map(async (queued) => {
-        let current = queued;
-        while (isPending(current)) {
-          await new Promise((resolve) => window.setTimeout(resolve, 500));
-          current = await apiClient.getJob(kbId, queued.id);
-          setExtractJobs((jobs) => jobs.map((job) => job.id === current.id ? current : job));
-        }
-        return current;
-      }));
-      const cancelledAny = completed.some((job) => job.state === "cancelled");
-      const failed = completed.find((job) => job.state === "failed");
-      const count = result.jobs ? completed.reduce((total, job) => total + (job.result?.count ?? 0), 0) : result.count;
-      await loadCandidates();
-      await onChanged();
-      if (failed) throw new Error(failed.error || "候选抽取失败");
-      setNotice(cancelledAny ? "候选抽取任务已取消。" : "已为现有资料生成候选：新增 " + count + " 条。");
+      if (queuedJobs.every((job) => isTerminalJobState(job.state))) {
+        await loadCandidates();
+        await onChanged();
+        const count = queuedJobs.reduce((total, job) => total + (job.result?.count ?? 0), 0);
+        setNotice("已为现有资料生成候选：新增 " + count + " 条。");
+      } else {
+        setBatchJobIds(queuedJobs.map((job) => job.id));
+        setNotice("候选抽取任务已提交，正在后台处理…");
+      }
     } catch (err) {
-      setError(errorMessage(err));
+      if (!isAbortError(err)) setError(errorMessage(err));
     } finally {
       setExtracting(false);
     }
@@ -264,21 +310,25 @@ export function CandidatesPanel({
           <p className="muted">机器识别的实体与关系先进入候选区，由人工确认后才写入知识草稿。</p>
         </div>
         <div className="button-row">
-          <button
-            type="button"
-            className="primary"
-            onClick={() => void handleExtract()}
-            disabled={extractingDisabled}
-            title={!ontologyVersion ? "请先定义并审核通过本体版本" : undefined}
-          >
-            {extracting ? "生成中…" : "为现有资料生成候选"}
-          </button>
+          {canEdit ? (
+            <button
+              type="button"
+              className="primary"
+              onClick={() => void handleExtract()}
+              disabled={extractingDisabled}
+              title={!ontologyVersion ? "请先定义并审核通过本体版本" : undefined}
+            >
+              {extracting ? "生成中…" : "为现有资料生成候选"}
+            </button>
+          ) : null}
           <button type="button" onClick={() => void loadCandidates()} disabled={loading}>
             {loading ? "加载中…" : "刷新候选"}
           </button>
         </div>
       </div>
-      {!ontologyVersion ? (
+      {!canEdit ? (
+        <p className="hint-text">当前角色仅可查看候选，确认与生成候选操作需所有者或编辑者权限。</p>
+      ) : !ontologyVersion ? (
         <p className="hint-text">请先在“本体”中定义并审核通过本体版本，再为现有资料生成候选。</p>
       ) : null}
 
@@ -295,11 +345,11 @@ export function CandidatesPanel({
               {job.error ? <p className="error-text">{job.error}</p> : null}
               {job.state === "completed" ? (
                 <span className="muted">任务已完成</span>
-              ) : isPending(job) ? (
+              ) : canEdit && isPending(job) ? (
                 <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "cancel")}>取消任务</button>
-              ) : (
+              ) : canEdit ? (
                 <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "retry")}>重试抽取</button>
-              )}
+              ) : null}
             </li>
           ))}
         </ul>
@@ -309,7 +359,7 @@ export function CandidatesPanel({
         <p className="empty-hint">暂无待审核候选。导入资料后可在此审核实体与关系候选。</p>
       ) : (
         <>
-        {pendingCandidates.length > 0 ? (
+        {canEdit && pendingCandidates.length > 0 ? (
           <div className="candidate-bulk-toolbar" aria-label="批量候选审核">
             <label className="candidate-select-all">
               <input
@@ -354,7 +404,7 @@ export function CandidatesPanel({
               <li key={candidate.id} className="item-card candidate-card">
                 <div className="item-card-head">
                   <div className="candidate-title">
-                    {pending ? (
+                    {canEdit && pending ? (
                       <input
                         type="checkbox"
                         checked={selected}
@@ -451,16 +501,18 @@ export function CandidatesPanel({
                     </ul>
                   </div>
                 ) : null}
-                <div className="button-row">
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={busyId !== null || batchBusy || !pending}
-                    onClick={() => void handleConfirm(candidate)}
-                  >
-                    {busyId === candidate.id ? "确认中…" : confirmed ? "已确认" : rejected ? "已拒绝" : "确认加入草稿"}
-                  </button>
-                </div>
+                {canEdit ? (
+                  <div className="button-row">
+                    <button
+                      type="button"
+                      className="primary"
+                      disabled={busyId !== null || batchBusy || !pending}
+                      onClick={() => void handleConfirm(candidate)}
+                    >
+                      {busyId === candidate.id ? "确认中…" : confirmed ? "已确认" : rejected ? "已拒绝" : "确认加入草稿"}
+                    </button>
+                  </div>
+                ) : null}
               </li>
             );
           })}

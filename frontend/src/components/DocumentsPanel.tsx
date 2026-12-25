@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { errorMessage, type KnowledgeApi } from "../api";
+import { canEditContent } from "../permissions";
 import type { DocumentRecord, JobRecord } from "../types";
 
 interface DocumentsPanelProps {
@@ -37,7 +38,8 @@ function isFailedStatus(status?: string): boolean {
 }
 
 export function DocumentsPanel({ apiClient, kbId, revision, role, documents, jobs, onChanged }: DocumentsPanelProps) {
-  const canRemoveDocuments = role === "owner" || role === "editor";
+  const canEdit = canEditContent(role);
+  const canRemoveDocuments = canEdit;
   const tasks = jobs.filter((job) => job.kind === "parse" && job.state !== "completed");
   const hasPendingTask = tasks.some((job) => job.state === "queued" || job.state === "building");
   const [file, setFile] = useState<File | null>(null);
@@ -139,30 +141,34 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
         </div>
       </div>
 
-      <form className="upload-form" onSubmit={handleSubmit}>
-        <label className="field">
-          <span>资料文件</span>
-          <input
-            ref={inputRef}
-            aria-label="选择资料文件"
-            type="file"
-            accept=".pdf,.docx,.md,.markdown,.txt"
-            onChange={(event) => setFile(event.target.files?.[0] ?? null)}
-          />
-        </label>
-        <label className="field">
-          <span>标题（可选）</span>
-          <input
-            aria-label="资料标题"
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="默认使用文件名"
-          />
-        </label>
-        <button className="primary" type="submit" disabled={uploading}>
-          {uploading ? "上传中…" : "上传资料"}
-        </button>
-      </form>
+      {canEdit ? (
+        <form className="upload-form" onSubmit={handleSubmit}>
+          <label className="field">
+            <span>资料文件</span>
+            <input
+              ref={inputRef}
+              aria-label="选择资料文件"
+              type="file"
+              accept=".pdf,.docx,.md,.markdown,.txt"
+              onChange={(event) => setFile(event.target.files?.[0] ?? null)}
+            />
+          </label>
+          <label className="field">
+            <span>标题（可选）</span>
+            <input
+              aria-label="资料标题"
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="默认使用文件名"
+            />
+          </label>
+          <button className="primary" type="submit" disabled={uploading}>
+            {uploading ? "上传中…" : "上传资料"}
+          </button>
+        </form>
+      ) : (
+        <p className="hint-text">当前角色仅可查看资料列表与解析状态，上传资料需所有者或编辑者权限。</p>
+      )}
 
       {error ? <p className="error-text" role="alert">{error}</p> : null}
       {notice ? <p className="notice-text" role="status">{notice}</p> : null}
@@ -174,10 +180,12 @@ export function DocumentsPanel({ apiClient, kbId, revision, role, documents, job
           return <li key={job.id} className="item-card">
             <div className="item-card-head"><strong>{job.filename ?? "资料"}</strong><span className="badge">{label}</span></div>
             {job.error ? <p className="error-text">{job.error}</p> : null}
-            <div className="button-row">
-              {job.state === "failed" || job.state === "cancelled" ? <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "retry")}>重试解析</button> : null}
-              {job.state === "queued" || job.state === "building" ? <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "cancel")}>取消任务</button> : null}
-            </div>
+            {canEdit ? (
+              <div className="button-row">
+                {job.state === "failed" || job.state === "cancelled" ? <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "retry")}>重试解析</button> : null}
+                {job.state === "queued" || job.state === "building" ? <button type="button" disabled={actingOnTask} onClick={() => void handleTaskAction(job.id, "cancel")}>取消任务</button> : null}
+              </div>
+            ) : null}
           </li>;
         })}</ul>
       </div> : null}

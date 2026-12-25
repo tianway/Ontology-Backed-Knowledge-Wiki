@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { App } from "./App";
 import type { KnowledgeApi } from "./api";
 import type {
@@ -914,5 +914,247 @@ describe("App 空库与主流程", () => {
     expect(api.getJobCalls).toEqual(["job-1"]);
     expect(api.detail.active).toBeNull();
     expect(screen.getByRole("button", { name: "发布当前草稿" })).toBeEnabled();
+  });
+});
+
+describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布局", () => {
+  it("Wiki 有未保存修改时切到资料 Tab 再切回 Wiki 仍保留草稿", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "Wiki 保护库");
+    api.detail.draft.pages = [
+      { id: "page-1", title: "首页", body: "首页内容", evidence: [] },
+      { id: "page-2", title: "详情页", body: "详情正文", evidence: [] },
+    ];
+    render(<App apiClient={api} />);
+
+    expect(await screen.findByRole("heading", { name: "Wiki 保护库" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Wiki" }));
+    await user.click(await screen.findByRole("button", { name: /详情页/ }));
+    await user.clear(screen.getByLabelText("页面标题"));
+    await user.type(screen.getByLabelText("页面标题"), "未保存的详情标题");
+    await user.type(screen.getByLabelText("页面正文"), " + 追加未保存正文");
+
+    await user.click(screen.getByRole("button", { name: "资料" }));
+    expect(await screen.findByRole("button", { name: "上传资料" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Wiki" }));
+
+    expect(await screen.findByLabelText("页面标题")).toHaveValue("未保存的详情标题");
+    expect(screen.getByLabelText("页面正文")).toHaveValue("详情正文 + 追加未保存正文");
+  });
+
+  it("快速切换知识库时，迟到的旧知识库响应不会覆盖当前选中知识库", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    const detailA = emptyDetail("kb-a", "知识库甲");
+    const detailB = emptyDetail("kb-b", "知识库乙");
+    let resolveA: ((value: KbDetail) => void) | null = null;
+    const promiseA = new Promise<KbDetail>((resolve) => {
+      resolveA = resolve;
+    });
+
+    const multiStatus: StatusResponse = {
+      state: "published",
+      libraries: [
+        { id: "kb-a", name: "知识库甲", state: "published", role: "owner" },
+        { id: "kb-b", name: "知识库乙", state: "published", role: "owner" },
+      ],
+    };
+    api.getStatus = async () => clone(multiStatus);
+    api.getKb = async (kb: string) => {
+      if (kb === "kb-a") return promiseA;
+      if (kb === "kb-b") return clone(detailB);
+      throw new Error("未知知识库");
+    };
+
+    render(<App apiClient={api} />);
+    await user.click(await screen.findByRole("button", { name: /知识库乙/ }));
+    expect(await screen.findByRole("heading", { name: "知识库乙" })).toBeInTheDocument();
+
+    resolveA!(clone(detailA));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(screen.queryByRole("heading", { name: "知识库甲" })).not.toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "知识库乙" })).toBeInTheDocument();
+  });
+
+  describe.each([
+    {
+      role: "reviewer",
+      expected: {
+        uploadForm: false,
+        ontologyReadOnly: true,
+        saveOntology: false,
+        approveOntology: true,
+        generateOntologyCandidate: false,
+        ontologyCandidateReview: true,
+        candidateConfirm: false,
+        candidateExtract: false,
+        wikiSave: false,
+        publishButton: true,
+        rollbackButton: true,
+        retryPublishJob: true,
+      },
+    },
+    {
+      role: "editor",
+      expected: {
+        uploadForm: true,
+        ontologyReadOnly: false,
+        saveOntology: true,
+        approveOntology: false,
+        generateOntologyCandidate: true,
+        ontologyCandidateReview: false,
+        candidateConfirm: true,
+        candidateExtract: true,
+        wikiSave: true,
+        publishButton: false,
+        rollbackButton: false,
+        retryPublishJob: false,
+      },
+    },
+  ])("角色 $role 的按钮与只读矩阵", ({ role, expected }) => {
+    it("只展示当前角色有后端权限的操作入口", async () => {
+      const user = userEvent.setup();
+      const api = new FakeApi();
+      api.detail = emptyDetail("kb-1", "权限矩阵库");
+      api.detail.role = role;
+      api.detail.draft.ontology = { name: "本体", types: [{ id: "record", name: "条目" }], relations: [] };
+      api.detail.draft.ontology_version = "onto-1";
+      api.detail.draft.documents = [{ id: "doc-1", title: "资料一", status: "parsed" }];
+      api.detail.draft.pages = [{ id: "page-1", title: "页面一", body: "正文", evidence: [] }];
+      api.detail.jobs = [
+        { id: "pub-failed", kind: "publish", state: "failed" },
+        { id: "parse-failed", kind: "parse", state: "failed" },
+      ];
+      api.detail.versions = [{ id: "rel-0", version: "rel-0", active: false }];
+      api.ontologyCandidates = [
+        {
+          id: "oc-1",
+          schema: { name: "候选本体", types: [{ id: "record", name: "条目" }], relations: [] },
+          sourceIds: ["doc-1"],
+          status: "pending",
+        },
+      ];
+      api.candidates = [{ id: "cand-1", kind: "entity", name: "实体甲", status: "pending" }];
+
+      render(<App apiClient={api} />);
+      expect(await screen.findByRole("heading", { name: "权限矩阵库" })).toBeInTheDocument();
+
+      await user.click(screen.getByRole("button", { name: "资料" }));
+      if (expected.uploadForm) {
+        expect(screen.getByRole("button", { name: "上传资料" })).toBeInTheDocument();
+      } else {
+        expect(screen.queryByRole("button", { name: "上传资料" })).not.toBeInTheDocument();
+        expect(screen.queryByRole("button", { name: "移除资料" })).not.toBeInTheDocument();
+      }
+      if (role === "reviewer") {
+        expect(screen.getByText(/当前角色仅可查看资料/)).toBeInTheDocument();
+      }
+
+      await user.click(screen.getByRole("button", { name: "本体" }));
+      const ontologyEditor = await screen.findByLabelText("本体 JSON");
+      if (expected.ontologyReadOnly) {
+        expect(ontologyEditor).toHaveAttribute("readonly");
+      } else {
+        expect(ontologyEditor).not.toHaveAttribute("readonly");
+      }
+      expect(Boolean(screen.queryByRole("button", { name: "保存草稿" }))).toBe(expected.saveOntology);
+      expect(Boolean(screen.queryByRole("button", { name: "审核通过并生成版本" }))).toBe(expected.approveOntology);
+      expect(Boolean(screen.queryByRole("button", { name: "从资料生成本体候选" }))).toBe(expected.generateOntologyCandidate);
+      expect(Boolean(screen.queryByRole("button", { name: "审核并应用" }))).toBe(expected.ontologyCandidateReview);
+      expect(Boolean(screen.queryByRole("button", { name: "填入空白模板" }))).toBe(expected.generateOntologyCandidate);
+      expect(screen.getByRole("button", { name: "校验本体" })).toBeEnabled();
+
+      await user.click(screen.getByRole("button", { name: "候选审核" }));
+      expect(Boolean(await screen.findByText("实体甲"))).toBe(true);
+      expect(Boolean(screen.queryByRole("button", { name: "确认加入草稿" }))).toBe(expected.candidateConfirm);
+      expect(Boolean(screen.queryByRole("button", { name: "为现有资料生成候选" }))).toBe(expected.candidateExtract);
+
+      await user.click(screen.getByRole("button", { name: "Wiki" }));
+      await screen.findByLabelText("页面标题");
+      expect(Boolean(screen.queryByRole("button", { name: "保存页面草稿" }))).toBe(expected.wikiSave);
+
+      await user.click(screen.getByRole("button", { name: "发布与回滚" }));
+      expect(Boolean(screen.queryByRole("button", { name: "发布当前草稿" }))).toBe(expected.publishButton);
+      expect(Boolean(screen.queryByRole("button", { name: "回滚到此版本" }))).toBe(expected.rollbackButton);
+      expect(Boolean(screen.queryByRole("button", { name: "重试发布任务" }))).toBe(expected.retryPublishJob);
+    });
+  });
+
+  it("reader 角色只看到概览、Wiki 与问答 Tab 且无编辑入口", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "读者库");
+    api.detail.role = "reader";
+    api.detail.draft.pages = [{ id: "page-1", title: "公开页", body: "公开内容", evidence: [] }];
+    render(<App apiClient={api} />);
+
+    expect(await screen.findByRole("heading", { name: "读者库" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "概览" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Wiki" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "问答" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "资料" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "发布与回滚" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "删除知识库" })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Wiki" }));
+    await screen.findByLabelText("页面标题");
+    expect(screen.getByLabelText("页面标题")).toHaveAttribute("readonly");
+    expect(screen.queryByRole("button", { name: "保存页面草稿" })).not.toBeInTheDocument();
+  });
+
+  it("原文查看只渲染命中上下文窗口、支持展开全文并缓存同文档原文", async () => {
+    const user = userEvent.setup();
+    const api = new FakeApi();
+    api.detail = emptyDetail("kb-1", "问答原文库");
+    api.detail.active = "rel-1";
+    api.detail.state = "published";
+    const longText = "前".repeat(2000) + "目标证据原文片段" + "后".repeat(3000);
+    const getSourceSpy = vi.fn(async (_kb: string, version: string, sourceId: string) => ({
+      version,
+      source_id: sourceId,
+      sha256: "sha",
+      title: "超长手册",
+      text: longText,
+    }));
+    api.getPublishedSource = getSourceSpy;
+    api.queryResult = {
+      version: "rel-1",
+      answer: "长文档回答",
+      status: "answered",
+      evidence: [
+        { id: "ev-1", sourceId: "doc-1", documentId: "doc-1", documentTitle: "超长手册", charStart: 2000, charEnd: 2008, quote: "目标证据原文片段" },
+        { id: "ev-2", sourceId: "doc-1", documentId: "doc-1", documentTitle: "超长手册", charStart: 2050, charEnd: 2058, quote: "第二处引用" },
+      ],
+      notices: [],
+    };
+
+    render(<App apiClient={api} />);
+    expect(await screen.findByRole("heading", { name: "问答原文库" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "问答" }));
+    await user.type(screen.getByLabelText("问题"), "请定位原文");
+    await user.click(screen.getByRole("button", { name: "提问" }));
+
+    const evidenceButtons = await screen.findAllByRole("button", { name: /超长手册/ });
+    await user.click(evidenceButtons[0]);
+    await user.click(await screen.findByRole("button", { name: "打开发布版本原文" }));
+
+    const viewer = await screen.findByLabelText("发布版本原文");
+    const pre = viewer.querySelector("pre") as HTMLPreElement;
+    expect(pre).not.toBeNull();
+    expect(pre.textContent).toContain("目标证据原文片段");
+    expect(pre.textContent!.length).toBeLessThan(longText.length);
+    expect(viewer.querySelector("mark")).not.toBeNull();
+    expect(getSourceSpy).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getByRole("button", { name: "展开全文" }));
+    expect(viewer.querySelector("pre")!.textContent).toBe(longText);
+
+    // 切到同一文档的另一处证据再打开，命中缓存不再请求接口
+    await user.click(evidenceButtons[1]);
+    await user.click(within(screen.getByLabelText("证据定位")).getByRole("button", { name: "打开发布版本原文" }));
+    await waitFor(() => expect(screen.getByLabelText("发布版本原文").querySelector("mark")).not.toBeNull());
+    expect(getSourceSpy).toHaveBeenCalledTimes(1);
   });
 });

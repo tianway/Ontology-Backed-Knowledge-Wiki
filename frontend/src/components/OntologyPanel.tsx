@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { errorMessage, type KnowledgeApi } from "../api";
+import { canEditContent, canReviewRelease, canStaffValidate } from "../permissions";
 import type {
   KbDetail,
   OntologyAffected,
@@ -36,6 +37,9 @@ function formatSchema(schema: OntologySchema | null): string {
 }
 
 export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPanelProps) {
+  const canEdit = canEditContent(detail.role);
+  const canReview = canReviewRelease(detail.role);
+  const canValidate = canStaffValidate(detail.role);
   const [schemaText, setSchemaText] = useState(() => formatSchema(detail.draft.ontology));
   const [dirty, setDirty] = useState(false);
   const [validation, setValidation] = useState<OntologyValidationResult | null>(null);
@@ -252,7 +256,9 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
               aria-label="本体 JSON"
               className="code-editor"
               value={schemaText}
+              readOnly={!canEdit}
               onChange={(event) => {
+                if (!canEdit) return;
                 setSchemaText(event.target.value);
                 setDirty(true);
                 setValidation(null);
@@ -262,22 +268,40 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
             />
           </label>
 
+          {!canEdit ? (
+            <p className="hint-text">
+              {canReview
+                ? "当前角色可校验并审核本体版本、应用或拒绝本体候选；编辑本体草稿需所有者或编辑者权限。"
+                : "当前角色仅可校验和查看本体内容，编辑草稿需所有者或编辑者权限。"}
+            </p>
+          ) : null}
+
           <div className="button-row">
-            <button type="button" onClick={handleValidate} disabled={busy !== null}>
-              {busy === "validate" ? "校验中…" : "校验本体"}
-            </button>
-            <button type="button" className="primary" onClick={handleSave} disabled={busy !== null}>
-              {busy === "save" ? "保存中…" : "保存草稿"}
-            </button>
-            <button type="button" onClick={handleApprove} disabled={busy !== null}>
-              {busy === "approve" ? "审核中…" : "审核通过并生成版本"}
-            </button>
-            <button type="button" onClick={handleGenerateCandidate} disabled={busy !== null || detail.draft.documents.length === 0}>
-              {busy === "generate" ? "生成中…" : "从资料生成本体候选"}
-            </button>
-            <button type="button" className="ghost" onClick={applyTemplate} disabled={busy !== null}>
-              填入空白模板
-            </button>
+            {canValidate ? (
+              <button type="button" onClick={handleValidate} disabled={busy !== null}>
+                {busy === "validate" ? "校验中…" : "校验本体"}
+              </button>
+            ) : null}
+            {canEdit ? (
+              <button type="button" className="primary" onClick={handleSave} disabled={busy !== null}>
+                {busy === "save" ? "保存中…" : "保存草稿"}
+              </button>
+            ) : null}
+            {canReview ? (
+              <button type="button" onClick={handleApprove} disabled={busy !== null}>
+                {busy === "approve" ? "审核中…" : "审核通过并生成版本"}
+              </button>
+            ) : null}
+            {canEdit ? (
+              <button type="button" onClick={handleGenerateCandidate} disabled={busy !== null || detail.draft.documents.length === 0}>
+                {busy === "generate" ? "生成中…" : "从资料生成本体候选"}
+              </button>
+            ) : null}
+            {canEdit ? (
+              <button type="button" className="ghost" onClick={applyTemplate} disabled={busy !== null}>
+                填入空白模板
+              </button>
+            ) : null}
           </div>
 
           {error ? <p className="error-text" role="alert">{error}</p> : null}
@@ -323,11 +347,16 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
                   <strong>{candidate.schema.name || "未命名候选"}</strong>
                   <p>{candidate.schema.types.length} 种类型，{candidate.schema.relations?.length ?? 0} 种关系</p>
                   <p className="muted">依据资料：{candidate.sourceIds.join("、")}</p>
-                  <pre className="candidate-schema">{JSON.stringify(candidate.schema, null, 2)}</pre>
-                  <div className="button-row">
-                    <button type="button" className="primary small" disabled={busy !== null} onClick={() => void handleApplyCandidate(candidate)}>审核并应用</button>
-                    <button type="button" className="ghost small" disabled={busy !== null} onClick={() => void handleRejectCandidate(candidate.id)}>拒绝</button>
-                  </div>
+                  <details className="candidate-schema-details">
+                    <summary>查看完整 schema</summary>
+                    <pre className="candidate-schema">{JSON.stringify(candidate.schema, null, 2)}</pre>
+                  </details>
+                  {canReview ? (
+                    <div className="button-row">
+                      <button type="button" className="primary small" disabled={busy !== null} onClick={() => void handleApplyCandidate(candidate)}>审核并应用</button>
+                      <button type="button" className="ghost small" disabled={busy !== null} onClick={() => void handleRejectCandidate(candidate.id)}>拒绝</button>
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
@@ -356,7 +385,7 @@ export function OntologyPanel({ apiClient, kbId, detail, onChanged }: OntologyPa
                       </div>
                     ) : null}
                   </dl>
-                  {version.schema ? (
+                  {version.schema && canEdit ? (
                     <button type="button" className="ghost small" onClick={() => loadVersion(version)}>
                       载入此版本
                     </button>

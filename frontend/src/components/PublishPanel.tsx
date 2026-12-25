@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { errorMessage, type KnowledgeApi } from "../api";
+import { errorMessage, isAbortError, type KnowledgeApi } from "../api";
+import { canReviewRelease } from "../permissions";
 import type { JobRecord, KbDetail, Release } from "../types";
 
 interface PublishPanelProps {
@@ -17,6 +18,7 @@ const JOB_STATE_LABELS: Record<string, string> = {
   building: "构建中",
   published: "已发布",
   failed: "发布失败",
+  cancelled: "已取消",
 };
 
 function jobStateLabel(state?: string): string {
@@ -33,7 +35,7 @@ function isFailedState(state?: string): boolean {
 }
 
 function isTerminalState(state?: string): boolean {
-  return isSuccessState(state) || isFailedState(state);
+  return isSuccessState(state) || isFailedState(state) || state === "cancelled";
 }
 
 function sleep(ms: number): Promise<void> {
@@ -47,6 +49,8 @@ function newIdempotencyKey(kbId: string, revision: number): string {
 }
 
 export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPanelProps) {
+  const canPublish = canReviewRelease(detail.role);
+  const publishJobs = detail.jobs.filter((job) => (job.kind ?? "publish") === "publish");
   const [releases, setReleases] = useState<Release[]>([]);
   const [loading, setLoading] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -55,11 +59,13 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const aliveRef = useRef(true);
+  const pollAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     aliveRef.current = true;
     return () => {
       aliveRef.current = false;
+      pollAbortRef.current?.abort();
     };
   }, []);
 
@@ -103,19 +109,22 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
   const readyToPublish = Boolean(detail.draft.ontology && detail.draft.ontology_version);
 
   async function pollJob(jobId: string, initialState?: string): Promise<JobRecord> {
+    pollAbortRef.current?.abort();
+    const controller = new AbortController();
+    pollAbortRef.current = controller;
     let job: JobRecord = { id: jobId, state: initialState };
     const deadline = Date.now() + POLL_TIMEOUT_MS;
     while (!isTerminalState(job.state)) {
-      if (!aliveRef.current) return job;
+      if (!aliveRef.current || controller.signal.aborted) return job;
       if (Date.now() > deadline) {
         throw new Error("发布任务仍在处理中，请稍后点击“刷新版本”查看结果。");
       }
       await sleep(POLL_INTERVAL_MS);
-      if (!aliveRef.current) return job;
+      if (!aliveRef.current || controller.signal.aborted) return job;
       try {
-        job = await apiClient.getJob(kbId, jobId);
+        job = await apiClient.getJob(kbId, jobId, controller.signal);
       } catch (err) {
-        if (!aliveRef.current) return job;
+        if (!aliveRef.current || controller.signal.aborted || isAbortError(err)) return job;
         setNotice(`发布任务（${jobId}）状态查询失败，继续重试：${errorMessage(err)}`);
         continue;
       }
@@ -151,7 +160,10 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
       if (!aliveRef.current) return;
       const list = await loadReleases();
       await onChanged();
-      if (isFailedState(finalJob.state)) {
+      if (finalJob.state === "cancelled") {
+        setError(null);
+        setNotice(`发布任务 ${jobId} 已取消（已终止），未生成新版本。`);
+      } else if (isFailedState(finalJob.state)) {
         setNotice(null);
         setError(`发布任务 ${jobId} 失败：${finalJob.error || "请查看发布任务诊断。"}`);
       } else {
@@ -225,16 +237,20 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
           <span className="muted">当前草稿修订：</span>
           <strong>{detail.revision}</strong>
         </div>
-        <button
-          type="button"
-          className="primary"
-          onClick={() => void handlePublish()}
-          disabled={publishing || !readyToPublish}
-        >
-          {publishing ? "发布中…" : "发布当前草稿"}
-        </button>
+        {canPublish ? (
+          <button
+            type="button"
+            className="primary"
+            onClick={() => void handlePublish()}
+            disabled={publishing || !readyToPublish}
+          >
+            {publishing ? "发布中…" : "发布当前草稿"}
+          </button>
+        ) : (
+          <span className="muted">当前角色仅可查看发布状态，发布与回滚需所有者或审核者权限。</span>
+        )}
       </div>
-      {!readyToPublish ? (
+      {canPublish && !readyToPublish ? (
         <p className="hint-text">发布前需要先定义并审核通过本体版本。</p>
       ) : null}
 
@@ -242,12 +258,12 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
       {notice ? <p className="notice-text" role="status">{notice}</p> : null}
 
       <div className="subsection">
-        <h3>发布任务（{detail.jobs.length}）</h3>
-        {detail.jobs.length === 0 ? (
+        <h3>发布任务（{publishJobs.length}）</h3>
+        {publishJobs.length === 0 ? (
           <p className="empty-hint">尚无发布任务。</p>
         ) : (
           <ul className="card-list compact">
-            {detail.jobs.filter((job) => (job.kind ?? "publish") === "publish").map((job) => (
+            {publishJobs.map((job) => (
               <li key={job.id} className="item-card">
                 <div className="item-card-head">
                   <strong className="mono">{job.id}</strong>
@@ -268,7 +284,7 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
                   {job.created ? <div><dt>创建时间</dt><dd>{String(job.created)}</dd></div> : null}
                 </dl>
                 {job.error ? <p className="error-text">诊断：{job.error}</p> : null}
-                {job.state === "failed" ? (
+                {job.state === "failed" && canPublish ? (
                   <div className="button-row">
                     <button
                       type="button"
@@ -311,7 +327,7 @@ export function PublishPanel({ apiClient, kbId, detail, onChanged }: PublishPane
                       <div><dt>摘要</dt><dd className="mono">{release.digest.slice(0, 16)}</dd></div>
                     ) : null}
                   </dl>
-                  {!isActive ? (
+                  {!isActive && canPublish ? (
                     <div className="button-row">
                       <button
                         type="button"

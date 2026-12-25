@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ApiClientError, defaultApiClient, errorMessage, type KnowledgeApi } from "./api";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ApiClientError, defaultApiClient, errorMessage, isAbortError, type KnowledgeApi } from "./api";
 import { AuthGate } from "./components/AuthGate";
 import { CandidatesPanel } from "./components/CandidatesPanel";
 import { DocumentsPanel } from "./components/DocumentsPanel";
 import { OntologyPanel } from "./components/OntologyPanel";
 import { PublishPanel } from "./components/PublishPanel";
 import { QueryPanel } from "./components/QueryPanel";
-import { WikiPanel } from "./components/WikiPanel";
+import { createWikiSessionSnapshot, WikiPanel, type WikiSessionSnapshot } from "./components/WikiPanel";
+import { canEditContent } from "./permissions";
 import type { KbDetail, StatusResponse } from "./types";
 
 type TabId = "overview" | "documents" | "ontology" | "candidates" | "wiki" | "publish" | "query";
@@ -166,7 +167,25 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
   const [deletingKbId, setDeletingKbId] = useState<string | null>(null);
   const [deleteKbError, setDeleteKbError] = useState<string | null>(null);
 
+  const kbAbortRef = useRef<AbortController | null>(null);
+  const kbSeqRef = useRef(0);
+  const statusAbortRef = useRef<AbortController | null>(null);
+  const statusSeqRef = useRef(0);
+  const wikiSessionsRef = useRef(new Map<string, WikiSessionSnapshot>());
+
+  const getWikiSession = useCallback((kbId: string, baseRevision: number): WikiSessionSnapshot => {
+    const map = wikiSessionsRef.current;
+    let snapshot = map.get(kbId);
+    if (!snapshot) {
+      snapshot = createWikiSessionSnapshot(baseRevision);
+      map.set(kbId, snapshot);
+    }
+    return snapshot;
+  }, []);
+
   const handleUnauthorized = useCallback(() => {
+    kbAbortRef.current?.abort();
+    statusAbortRef.current?.abort();
     apiClient.setToken("");
     setToken("");
     setStatus(null);
@@ -174,11 +193,23 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
     setSelectedKbId(null);
   }, [apiClient]);
 
+  useEffect(() => {
+    return () => {
+      kbAbortRef.current?.abort();
+      statusAbortRef.current?.abort();
+    };
+  }, []);
+
   const refreshStatus = useCallback(async () => {
+    statusAbortRef.current?.abort();
+    const seq = ++statusSeqRef.current;
+    const controller = new AbortController();
+    statusAbortRef.current = controller;
     setStatusLoading(true);
     setStatusError(null);
     try {
-      const next = await apiClient.getStatus();
+      const next = await apiClient.getStatus(controller.signal);
+      if (controller.signal.aborted || seq !== statusSeqRef.current) return;
       setStatus(next);
       setSelectedKbId((prev) =>
         prev && next.libraries.some((library) => library.id === prev)
@@ -186,35 +217,43 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
           : next.libraries[0]?.id ?? null,
       );
     } catch (err) {
+      if (isAbortError(err) || controller.signal.aborted || seq !== statusSeqRef.current) return;
       if (err instanceof ApiClientError && err.status === 401) {
         handleUnauthorized();
         return;
       }
       setStatusError(errorMessage(err));
     } finally {
-      setStatusLoading(false);
+      if (seq === statusSeqRef.current) setStatusLoading(false);
     }
   }, [apiClient, handleUnauthorized]);
 
   const loadKb = useCallback(
     async (kbId: string | null) => {
+      kbAbortRef.current?.abort();
+      const seq = ++kbSeqRef.current;
       if (!kbId) {
         setDetail(null);
+        setDetailLoading(false);
         return;
       }
+      const controller = new AbortController();
+      kbAbortRef.current = controller;
       setDetailLoading(true);
       setDetailError(null);
       try {
-        const next = await apiClient.getKb(kbId);
+        const next = await apiClient.getKb(kbId, controller.signal);
+        if (controller.signal.aborted || seq !== kbSeqRef.current) return;
         setDetail(next);
       } catch (err) {
+        if (isAbortError(err) || controller.signal.aborted || seq !== kbSeqRef.current) return;
         if (err instanceof ApiClientError && err.status === 401) {
           handleUnauthorized();
           return;
         }
         setDetailError(errorMessage(err));
       } finally {
-        setDetailLoading(false);
+        if (seq === kbSeqRef.current) setDetailLoading(false);
       }
     },
     [apiClient, handleUnauthorized],
@@ -404,7 +443,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
           </aside>
 
           <main className="main-area">
-            {detailLoading && !detail ? <div className="loading">加载知识库…</div> : null}
+            {detailLoading && (!detail || detail.id !== selectedKbId) ? <div className="loading">加载知识库…</div> : null}
             {detailError ? (
               <div className="banner error-text" role="alert">
                 加载知识库失败：{detailError}
@@ -414,7 +453,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
               </div>
             ) : null}
 
-            {detail ? (
+            {detail && detail.id === selectedKbId ? (
               <>
                 <div className="kb-header">
                   <div>
@@ -498,6 +537,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                   <CandidatesPanel
                     apiClient={apiClient}
                     kbId={detail.id}
+                    role={detail.role ?? "reader"}
                     revision={detail.revision}
                     ontologyVersion={detail.draft.ontology_version}
                     jobs={detail.jobs}
@@ -506,11 +546,13 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                 ) : null}
                 {tab === "wiki" ? (
                   <WikiPanel
+                    key={detail.id}
                     apiClient={apiClient}
                     kbId={detail.id}
                     revision={detail.revision}
-                    readOnly={detail.role === "reader"}
+                    readOnly={!canEditContent(detail.role)}
                     graph={detail.draft.graph}
+                    session={getWikiSession(detail.id, detail.revision)}
                     onChanged={handleChanged}
                   />
                 ) : null}

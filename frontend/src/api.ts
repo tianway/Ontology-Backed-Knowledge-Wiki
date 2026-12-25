@@ -191,9 +191,17 @@ function normalizeJob(raw: unknown, fallbackId = "job"): JobRecord {
 }
 
 export function errorMessage(error: unknown): string {
-  if (error instanceof Error && error.message) return error.message;
-  if (typeof error === "string" && error) return error;
-  return "请求失败，请稍后重试。";
+  let message = "请求失败，请稍后重试。";
+  if (error instanceof Error && error.message) message = error.message;
+  else if (typeof error === "string" && error) message = error;
+  if (error instanceof ApiClientError && error.status === 403 && !message.includes("无此操作权限")) {
+    return `${message}（当前账户无此操作权限）`;
+  }
+  return message;
+}
+
+export function isAbortError(error: unknown): boolean {
+  return typeof error === "object" && error !== null && (error as { name?: unknown }).name === "AbortError";
 }
 
 export class ApiClientError extends Error {
@@ -664,34 +672,34 @@ export interface KnowledgeApi {
   getToken(): string;
   setToken(token: string): void;
   login(account: string, password: string): Promise<string>;
-  getStatus(): Promise<StatusResponse>;
-  getQuerySuggestions(kb: string): Promise<string[]>;
+  getStatus(signal?: AbortSignal): Promise<StatusResponse>;
+  getQuerySuggestions(kb: string, signal?: AbortSignal): Promise<string[]>;
   createKb(name: string): Promise<{ id: string }>;
-  getKb(kb: string): Promise<KbDetail>;
+  getKb(kb: string, signal?: AbortSignal): Promise<KbDetail>;
   validateOntology(kb: string, schema: OntologySchema): Promise<OntologyValidationResult>;
   saveOntology(kb: string, revision: number, ontology: OntologySchema): Promise<OntologySaveResult>;
   approveOntology(kb: string, revision: number): Promise<OntologyApproveResult>;
-  listOntologyVersions(kb: string): Promise<OntologyVersionRecord[]>;
+  listOntologyVersions(kb: string, signal?: AbortSignal): Promise<OntologyVersionRecord[]>;
   generateOntologyCandidate(kb: string, revision: number, sourceIds: string[]): Promise<OntologyCandidate>;
-  listOntologyCandidates(kb: string): Promise<OntologyCandidate[]>;
+  listOntologyCandidates(kb: string, signal?: AbortSignal): Promise<OntologyCandidate[]>;
   applyOntologyCandidate(kb: string, candidateId: string, revision: number): Promise<OntologySaveResult>;
   rejectOntologyCandidate(kb: string, candidateId: string): Promise<unknown>;
   uploadDocument(kb: string, file: File, title?: string): Promise<unknown>;
   deleteDocument(kb: string, sourceId: string, revision?: number): Promise<{ revision: number; source_id: string }>;
   deleteKb(kb: string, revision?: number): Promise<{ id: string }>;
-  listCandidates(kb: string): Promise<CandidateRecord[]>;
+  listCandidates(kb: string, signal?: AbortSignal): Promise<CandidateRecord[]>;
   extractCandidates(kb: string, options?: ExtractCandidatesOptions): Promise<ExtractCandidatesResult>;
   confirmCandidate(kb: string, candidateId: string, revision?: number): Promise<unknown>;
-  getPages(kb: string): Promise<PagesResponse>;
+  getPages(kb: string, signal?: AbortSignal): Promise<PagesResponse>;
   savePages(kb: string, revision: number, pages: WikiPage[]): Promise<PagesResponse>;
   publish(kb: string, revision: number, idempotencyKey: string): Promise<PublishResult>;
-  getJob(kb: string, jobId: string): Promise<JobRecord>;
-  listReleases(kb: string): Promise<Release[]>;
+  getJob(kb: string, jobId: string, signal?: AbortSignal): Promise<JobRecord>;
+  listReleases(kb: string, signal?: AbortSignal): Promise<Release[]>;
   rollback(kb: string, version: string): Promise<RollbackResult>;
   retryJob(kb: string, jobId: string): Promise<unknown>;
   cancelJob(kb: string, jobId: string): Promise<unknown>;
   query(kb: string, question: string, limit?: number): Promise<QueryResponse>;
-  getPublishedSource(kb: string, version: string, sourceId: string): Promise<PublishedSource>;
+  getPublishedSource(kb: string, version: string, sourceId: string, signal?: AbortSignal): Promise<PublishedSource>;
 }
 
 export class WikiApiClient implements KnowledgeApi {
@@ -779,8 +787,8 @@ export class WikiApiClient implements KnowledgeApi {
     return this.request<T>(path, { method: "PUT", body: JSON.stringify(body) });
   }
 
-  async getStatus(): Promise<StatusResponse> {
-    const raw = await this.request<unknown>("/status");
+  async getStatus(signal?: AbortSignal): Promise<StatusResponse> {
+    const raw = await this.request<unknown>("/status", { signal });
     const data = isRecord(raw) ? raw : {};
     return {
       state: text(data.state, "uninitialized"),
@@ -796,9 +804,10 @@ export class WikiApiClient implements KnowledgeApi {
     };
   }
 
-  async getQuerySuggestions(kb: string): Promise<string[]> {
+  async getQuerySuggestions(kb: string, signal?: AbortSignal): Promise<string[]> {
     const raw = await this.request<unknown>(
       `/kb/${encodeURIComponent(kb)}/query/suggestions`,
+      { signal },
     );
     if (!isRecord(raw) || !Array.isArray(raw.questions)) return [];
     return raw.questions.filter((question): question is string => typeof question === "string");
@@ -808,8 +817,8 @@ export class WikiApiClient implements KnowledgeApi {
     return this.post<{ id: string }>("/kb", { name });
   }
 
-  async getKb(kb: string): Promise<KbDetail> {
-    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}`);
+  async getKb(kb: string, signal?: AbortSignal): Promise<KbDetail> {
+    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}`, { signal });
     return normalizeDetail(raw);
   }
 
@@ -856,8 +865,8 @@ export class WikiApiClient implements KnowledgeApi {
     };
   }
 
-  async listOntologyVersions(kb: string): Promise<OntologyVersionRecord[]> {
-    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/ontology/versions`);
+  async listOntologyVersions(kb: string, signal?: AbortSignal): Promise<OntologyVersionRecord[]> {
+    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/ontology/versions`, { signal });
     return normalizeOntologyVersions(raw);
   }
 
@@ -869,8 +878,8 @@ export class WikiApiClient implements KnowledgeApi {
     return normalizeOntologyCandidate(data);
   }
 
-  async listOntologyCandidates(kb: string): Promise<OntologyCandidate[]> {
-    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/ontology/candidates`);
+  async listOntologyCandidates(kb: string, signal?: AbortSignal): Promise<OntologyCandidate[]> {
+    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/ontology/candidates`, { signal });
     const list = Array.isArray(raw) ? raw : isRecord(raw) && Array.isArray(raw.items) ? raw.items : [];
     return list.filter(isRecord).map(normalizeOntologyCandidate);
   }
@@ -913,8 +922,8 @@ export class WikiApiClient implements KnowledgeApi {
     return this.request("/kb/" + encodeURIComponent(kb) + query, { method: "DELETE" });
   }
 
-  async listCandidates(kb: string): Promise<CandidateRecord[]> {
-    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/candidates`);
+  async listCandidates(kb: string, signal?: AbortSignal): Promise<CandidateRecord[]> {
+    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/candidates`, { signal });
     return normalizeCandidates(raw);
   }
 
@@ -943,8 +952,8 @@ export class WikiApiClient implements KnowledgeApi {
     );
   }
 
-  async getPages(kb: string): Promise<PagesResponse> {
-    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/pages`);
+  async getPages(kb: string, signal?: AbortSignal): Promise<PagesResponse> {
+    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/pages`, { signal });
     return normalizePagesResponse(raw);
   }
 
@@ -970,15 +979,16 @@ export class WikiApiClient implements KnowledgeApi {
     return (isRecord(raw) ? raw : {}) as PublishResult;
   }
 
-  async getJob(kb: string, jobId: string): Promise<JobRecord> {
+  async getJob(kb: string, jobId: string, signal?: AbortSignal): Promise<JobRecord> {
     const raw = await this.request<unknown>(
       `/kb/${encodeURIComponent(kb)}/jobs/${encodeURIComponent(jobId)}`,
+      { signal },
     );
     return normalizeJob(raw, jobId);
   }
 
-  async listReleases(kb: string): Promise<Release[]> {
-    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/releases`);
+  async listReleases(kb: string, signal?: AbortSignal): Promise<Release[]> {
+    const raw = await this.request<unknown>(`/kb/${encodeURIComponent(kb)}/releases`, { signal });
     return normalizeReleases(raw);
   }
 
@@ -1004,8 +1014,8 @@ export class WikiApiClient implements KnowledgeApi {
     );
   }
 
-  getPublishedSource(kb: string, version: string, sourceId: string): Promise<PublishedSource> {
-    return this.request<PublishedSource>("/kb/" + encodeURIComponent(kb) + "/releases/" + encodeURIComponent(version) + "/documents/" + encodeURIComponent(sourceId));
+  getPublishedSource(kb: string, version: string, sourceId: string, signal?: AbortSignal): Promise<PublishedSource> {
+    return this.request<PublishedSource>("/kb/" + encodeURIComponent(kb) + "/releases/" + encodeURIComponent(version) + "/documents/" + encodeURIComponent(sourceId), { signal });
   }
 
   async query(kb: string, question: string, limit = 5): Promise<QueryResponse> {

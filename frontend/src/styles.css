@@ -2043,6 +2043,7 @@ blockquote {
   }
 
   .tab-bar {
+    position: static;
     top: 0.5rem;
     margin-inline: -0.1rem;
   }
@@ -2098,4 +2099,73 @@ blockquote {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+
+/* Phase 1 containment: ontology candidate schema & published source viewer */
+.candidate-schema-details {
+  margin: 0.35rem 0 0.5rem;
+}
+
+.candidate-schema-details summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.candidate-schema {
+  margin: 0.4rem 0 0;
+  max-height: 240px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace;
+  font-size: 0.8rem;
+  line-height: 1.5;
+  padding: 0.6rem;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+.source-viewer {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  padding: 0.6rem 0.7rem;
+  margin-top: 0.6rem;
+  min-width: 0;
+}
+
+.source-viewer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.source-viewer-head h4 {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.source-viewer pre {
+  position: relative;
+  margin: 0.35rem 0 0;
+  max-height: 320px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 0.84rem;
+  line-height: 1.6;
+}
+
+.source-viewer mark {
+  background: #fff0a8;
+  color: inherit;
+  border-radius: 2px;
+}
+
+.code-editor[readonly] {
+  opacity: 0.92;
 }

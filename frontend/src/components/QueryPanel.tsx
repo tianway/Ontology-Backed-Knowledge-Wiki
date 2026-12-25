@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { errorMessage, type KnowledgeApi } from "../api";
-import type { EvidenceItem, QueryBlock, QueryResponse } from "../types";
+import type { EvidenceItem, PublishedSource, QueryBlock, QueryResponse } from "../types";
 
 interface QueryPanelProps {
   apiClient: KnowledgeApi;
@@ -46,6 +46,51 @@ function recordList(value: unknown): Array<Record<string, unknown>> {
     : [];
 }
 
+const SOURCE_CONTEXT_CHARS = 1500;
+
+function SourceViewer({ source }: { source: { text: string; title: string; start: number; end: number } }) {
+  const [expanded, setExpanded] = useState(false);
+  const preRef = useRef<HTMLPreElement | null>(null);
+  const markRef = useRef<HTMLElement | null>(null);
+
+  const totalLength = source.text.length;
+  const safeStart = Math.min(Math.max(0, source.start), totalLength);
+  const safeEnd = Math.min(Math.max(safeStart, source.end), totalLength);
+  const viewStart = expanded ? 0 : Math.max(0, safeStart - SOURCE_CONTEXT_CHARS);
+  const viewEnd = expanded ? totalLength : Math.min(totalLength, safeEnd + SOURCE_CONTEXT_CHARS);
+  const canToggle = totalLength > SOURCE_CONTEXT_CHARS * 2;
+
+  // 在 pre 容器内部滚动定位到 mark，不连带滚动外层页面
+  useEffect(() => {
+    const pre = preRef.current;
+    const mark = markRef.current;
+    if (!pre || !mark) return;
+    const relativeTop =
+      mark.getBoundingClientRect().top - pre.getBoundingClientRect().top + pre.scrollTop;
+    pre.scrollTop = Math.max(0, relativeTop - pre.clientHeight / 2);
+  }, [source, expanded]);
+
+  return (
+    <div className="source-viewer" aria-label="发布版本原文">
+      <div className="source-viewer-head">
+        <h4>{source.title}</h4>
+        {canToggle ? (
+          <button type="button" className="ghost small" onClick={() => setExpanded((value) => !value)}>
+            {expanded ? "收起为上下文片段" : "展开全文"}
+          </button>
+        ) : null}
+      </div>
+      <pre ref={preRef}>
+        {viewStart > 0 ? `…（前文省略 ${viewStart} 字符）…\n` : null}
+        {source.text.slice(viewStart, safeStart)}
+        <mark ref={markRef}>{source.text.slice(safeStart, safeEnd)}</mark>
+        {source.text.slice(safeEnd, viewEnd)}
+        {viewEnd < totalLength ? `\n…（后文省略 ${totalLength - viewEnd} 字符）…` : null}
+      </pre>
+    </div>
+  );
+}
+
 export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
   const [question, setQuestion] = useState("");
   const [asking, setAsking] = useState(false);
@@ -57,6 +102,7 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
   const [sourceError, setSourceError] = useState<string | null>(null);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const sourceRequestRef = useRef(0);
+  const sourceCacheRef = useRef(new Map<string, Promise<PublishedSource>>());
 
   useEffect(() => {
     let current = true;
@@ -107,12 +153,25 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
 
   async function openOriginal(item: EvidenceItem) {
     if (!result?.version || !item.sourceId || item.charStart == null || item.charEnd == null) return;
+    const version = result.version;
     const requestId = sourceRequestRef.current + 1;
     sourceRequestRef.current = requestId;
     setLoadingSource(true);
     setSourceError(null);
     try {
-      const document = await apiClient.getPublishedSource(kbId, result.version, item.sourceId);
+      const cacheKey = `${kbId}:${version}:${item.sourceId}`;
+      let cached = sourceCacheRef.current.get(cacheKey);
+      if (!cached) {
+        cached = apiClient.getPublishedSource(kbId, version, item.sourceId);
+        sourceCacheRef.current.set(cacheKey, cached);
+        cached.catch(() => {
+          // 请求失败时清除缓存，下次点击可重试
+          if (sourceCacheRef.current.get(cacheKey) === cached) {
+            sourceCacheRef.current.delete(cacheKey);
+          }
+        });
+      }
+      const document = await cached;
       if (sourceRequestRef.current !== requestId) return;
       setSource({ text: document.text, title: document.title, start: item.charStart, end: item.charEnd });
     } catch (err) {
@@ -417,12 +476,7 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
                   </button>
                 ) : null}
                 {sourceError ? <p className="error-text" role="alert">{sourceError}</p> : null}
-                {source ? (
-                  <div className="source-viewer" aria-label="发布版本原文">
-                    <h4>{source.title}</h4>
-                    <pre>{source.text.slice(0, source.start)}<mark>{source.text.slice(source.start, source.end)}</mark>{source.text.slice(source.end)}</pre>
-                  </div>
-                ) : null}
+                {source ? <SourceViewer source={source} /> : null}
               </div>
             ) : null}
           </div>
