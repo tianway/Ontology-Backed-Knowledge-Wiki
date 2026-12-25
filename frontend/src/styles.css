@@ -1066,7 +1066,9 @@ input[type="file"] {
 
 .ontology-graph-canvas {
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: none;
+  height: auto;
   min-width: 460px;
   min-height: 180px;
 }
@@ -1085,6 +1087,12 @@ input[type="file"] {
   fill: #4564bd;
   font-size: 10px;
   font-weight: 600;
+}
+
+.ontology-graph-edge-label rect {
+  fill: #f8faff;
+  stroke: #cfdbf3;
+  stroke-width: 1;
 }
 
 .ontology-graph-node rect {
