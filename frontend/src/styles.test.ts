@@ -58,28 +58,40 @@ describe("阶段三任务 3.1：设计 Token、字号阶梯与标题层级", () 
 
   it("定义完整的 :root 设计 Token 与字号阶梯", () => {
     const expected: Record<string, string> = {
-      "--bg": "#f4f6fb",
+      "--bg": "#faf9f5",
+      "--canvas": "#faf9f5",
+      "--sidebar": "#f3f1ea",
       "--surface": "#ffffff",
-      "--surface-soft": "#f8f9fd",
-      "--border": "#dfe4ef",
-      "--border-strong": "#c8d0e2",
-      "--border-input": "#7a869f",
-      "--text": "#1c2434",
-      "--muted": "#59657e",
-      "--accent": "#3557d6",
-      "--accent-dark": "#2743ae",
-      "--accent-soft": "#e9eefc",
-      "--ok": "#157347",
-      "--ok-bg": "#e6f5ec",
-      "--warn": "#8a5a00",
-      "--warn-bg": "#fdf3dc",
-      "--danger": "#b42318",
-      "--danger-bg": "#fdeceb",
+      "--surface-soft": "#f5f4ed",
+      "--surface-2": "#f5f4ed",
+      "--surface-3": "#e8e6dc",
+      "--bubble": "#efeeeb",
+      "--dark": "#1f1e1b",
+      "--border": "#e8e6dc",
+      "--border-strong": "#d1cfc5",
+      "--border-input": "#87867f",
+      "--text": "#141413",
+      "--ink": "#141413",
+      "--body": "#3d3d3a",
+      "--muted": "#5e5d59",
+      "--accent": "#a9583e",
+      "--accent-dark": "#8f4933",
+      "--accent-soft": "#f5e7e0",
+      "--terra": "#c46849",
+      "--terra-hover": "#a9583e",
+      "--terra-soft": "#f5e7e0",
+      "--spark": "#d97757",
+      "--ok": "#38654d",
+      "--ok-bg": "#e8f0e9",
+      "--warn": "#8a5a2b",
+      "--warn-bg": "#f6ecdf",
+      "--danger": "#b53333",
+      "--danger-bg": "#fae9e7",
       "--radius": "12px",
       "--radius-sm": "8px",
-      "--shadow": "0 10px 30px rgba(28, 36, 52, 0.08)",
-      "--text-page": "1.375rem",
-      "--text-section": "1rem",
+      "--shadow": "0 4px 20px rgba(20, 20, 19, 0.05)",
+      "--text-page": "1.6875rem",
+      "--text-section": "1.0625rem",
       "--text-body": "0.875rem",
       "--text-meta": "0.8125rem",
     };
@@ -115,8 +127,8 @@ describe("阶段三任务 3.1：设计 Token、字号阶梯与标题层级", () 
   });
 
   it("理顺标题层级：品牌 h1、页面主标题与 h5 规则", () => {
-    expect(ruleBody("h1")).toContain("1.2rem");
-    expect(ruleBody("h1")).toContain("font-weight: 700");
+    expect(ruleBody("h1")).toContain("1rem");
+    expect(ruleBody("h1")).toContain("font-weight: 600");
     expect(ruleBody(".kb-header h2")).toContain("var(--text-page)");
     expect(ruleBody(".panel-heading h2")).toContain("var(--text-page)");
     expect(css).toMatch(/h1,\s*\n?h2,\s*\n?h3,\s*\n?h4,\s*\n?h5/);

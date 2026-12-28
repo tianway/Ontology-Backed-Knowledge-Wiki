@@ -1,4 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowRight, ChevronRight, LogOut, Plus, RefreshCw, X } from "lucide-react";
 import { ApiClientError, defaultApiClient, errorMessage, isAbortError, type KnowledgeApi } from "./api";
 import { AuthGate } from "./components/AuthGate";
 import { ConfirmDialog } from "./components/ConfirmDialog";
@@ -95,7 +96,7 @@ function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (
               <strong>导入资料</strong>
               <small>{detail.draft.documents.length ? detail.draft.documents.length + " 份资料已添加" : "添加资料并查看解析状态"}</small>
             </span>
-            <span className="task-arrow" aria-hidden="true">›</span>
+            <span className="task-arrow"><ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></span>
           </button>
           <button className="task-row" type="button" onClick={() => onNavigate("ontology")}>
             <span className={detail.draft.ontology_version ? "task-index complete" : "task-index"}>
@@ -105,7 +106,7 @@ function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (
               <strong>定义并审核本体</strong>
               <small>{detail.draft.ontology_version ? types + " 种实体类型 · " + relations + " 种关系" : "设定知识结构与关系"}</small>
             </span>
-            <span className="task-arrow" aria-hidden="true">›</span>
+            <span className="task-arrow"><ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></span>
           </button>
           <button className="task-row" type="button" onClick={() => onNavigate("candidates")}>
             <span className="task-index">3</span>
@@ -113,7 +114,7 @@ function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (
               <strong>审核候选</strong>
               <small>确认从资料中识别出的实体与关系</small>
             </span>
-            <span className="task-arrow" aria-hidden="true">›</span>
+            <span className="task-arrow"><ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></span>
           </button>
           <button className="task-row" type="button" onClick={() => onNavigate("wiki")}>
             <span className={detail.draft.pages.length ? "task-index complete" : "task-index"}>
@@ -123,7 +124,7 @@ function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (
               <strong>维护 Wiki 页面</strong>
               <small>{detail.draft.pages.length ? detail.draft.pages.length + " 篇页面草稿" : "整理带来源引用的知识页面"}</small>
             </span>
-            <span className="task-arrow" aria-hidden="true">›</span>
+            <span className="task-arrow"><ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></span>
           </button>
           <button className="task-row" type="button" onClick={() => onNavigate("publish")}>
             <span className={detail.active ? "task-index complete" : "task-index"}>
@@ -133,7 +134,7 @@ function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (
               <strong>发布知识版本</strong>
               <small>{detail.active ? "当前活动版本 " + detail.active : "发布后即可使用知识问答"}</small>
             </span>
-            <span className="task-arrow" aria-hidden="true">›</span>
+            <span className="task-arrow"><ChevronRight size={16} strokeWidth={1.5} aria-hidden="true" /></span>
           </button>
         </section>
         <section className="overview-next" aria-labelledby="overview-next-title">
@@ -155,7 +156,7 @@ function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (
             className="secondary-action"
             onClick={() => onNavigate(detail.active ? "query" : "publish")}
           >
-            {detail.active ? "打开知识问答" : "检查发布状态"}<span aria-hidden="true">→</span>
+            {detail.active ? "打开知识问答" : "检查发布状态"}<ArrowRight size={16} strokeWidth={1.5} aria-hidden="true" />
           </button>
         </section>
       </div>
@@ -432,242 +433,274 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
   return (
     <div className="app-shell">
       <a href="#main-content" className="skip-link">跳到主内容</a>
-      <header className="app-header">
-        <div className="brand">
-          <span className="brand-mark" aria-hidden="true">KB</span>
-          <div>
-            <h1>知识工作台</h1>
-            <p>按知识库管理资料、本体、候选、Wiki 与发布版本</p>
-          </div>
+      <aside className="sidebar" aria-label="知识库列表">
+        <div className="side-brand">
+          <span className="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="20" height="20" focusable="false">
+              <path d="M12 2.5c.7 5.4 3.1 8.8 8.5 9.5-5.4.7-7.8 4.1-8.5 9.5-.7-5.4-3.1-8.8-8.5-9.5 5.4-.7 7.8-4.1 8.5-9.5Z" fill="currentColor" />
+            </svg>
+          </span>
+          <h1>知识工作台</h1>
         </div>
-        <div className="header-actions">
+        <button
+          type="button"
+          className="new-btn"
+          aria-expanded={showCreate}
+          onClick={() => setShowCreate((v) => !v)}
+        >
+          <span>新建</span>
+          {showCreate ? (
+            <X size={16} strokeWidth={1.5} aria-hidden="true" />
+          ) : (
+            <Plus size={16} strokeWidth={1.5} aria-hidden="true" />
+          )}
+        </button>
+        {showCreate ? (
+          <form className="create-form compact" noValidate onSubmit={handleCreateKb}>
+            <label className="field">
+              <span>新知识库名称</span>
+              <input
+                aria-label="新知识库名称"
+                required
+                aria-invalid={createError ? true : undefined}
+                aria-describedby={createError ? "sidebar-create-error" : undefined}
+                value={newKbName}
+                onChange={(event) => setNewKbName(event.target.value)}
+                placeholder="输入名称"
+              />
+            </label>
+            {createError ? <p id="sidebar-create-error" className="error-text" role="alert">{createError}</p> : null}
+            <button className="primary small" type="submit" disabled={creatingKb}>
+              {creatingKb ? "创建中…" : "创建"}
+            </button>
+          </form>
+        ) : null}
+        <div className="side-group">
+          <div className="side-label">知识库</div>
+          <ul className="nav-list">
+            {libraries.map((library) => (
+              <li key={library.id}>
+                <button
+                  type="button"
+                  className={library.id === selectedKbId ? "nav-item active" : "nav-item"}
+                  aria-current={library.id === selectedKbId ? "true" : undefined}
+                  onClick={() => navigate(library.id, "overview")}
+                >
+                  <span>{library.name}</span>
+                  <small>{stateLabel(library.state)}</small>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="side-foot">
+          <span className="avatar" aria-hidden="true">管</span>
+          <div className="who"><b>管理员</b><span>已认证</span></div>
+          <button
+            type="button"
+            className="logout-btn"
+            aria-label="退出登录"
+            title="退出登录"
+            onClick={handleSwitchToken}
+          >
+            <LogOut size={16} strokeWidth={1.5} aria-hidden="true" />
+            <span>退出</span>
+          </button>
+        </div>
+      </aside>
+
+      <div className="main-shell">
+        <header className="app-header">
+          <div className="crumb">
+            <span>知识库</span>
+            <span className="divider" aria-hidden="true">/</span>
+            <b>{detail?.name ?? "概览"}</b>
+          </div>
+          <div className="spacer" />
           {status && status.state !== "published" ? (
             <span className="badge badge-warn">服务状态：{stateLabel(status.state)}</span>
           ) : null}
           <button
             type="button"
-            className="ghost small"
+            className="tb-btn"
             onClick={() => void refreshStatus()}
             disabled={statusLoading}
           >
+            <RefreshCw size={16} strokeWidth={1.5} aria-hidden="true" />
             {statusLoading ? "刷新中…" : "刷新状态"}
           </button>
-          <button type="button" className="ghost small" onClick={handleSwitchToken}>
-            退出登录
-          </button>
-        </div>
-      </header>
+        </header>
 
-      {statusError ? (
-        <div className="banner error-text" role="alert">
-          加载状态失败：{statusError}
-          <button type="button" className="ghost small" onClick={() => void refreshStatus()}>
-            重试
-          </button>
-        </div>
-      ) : null}
-
-      {statusLoading && !status ? <div className="loading">加载中…</div> : null}
-
-      {status && libraries.length === 0 ? (
-        <main className="empty-state" id="main-content" tabIndex={-1}>
-          <div className="empty-card">
-            <h2>还没有知识库</h2>
-            <p>当前安装为空。创建知识库后，上传自己的资料并定义本体。</p>
-            <form className="create-form" noValidate onSubmit={handleCreateKb}>
-              <label className="field">
-                <span>知识库名称</span>
-                <input
-                  aria-label="知识库名称"
-                  required
-                  aria-invalid={createError ? true : undefined}
-                  aria-describedby={createError ? "empty-create-error" : undefined}
-                  value={newKbName}
-                  onChange={(event) => setNewKbName(event.target.value)}
-                  placeholder="输入知识库名称"
-                />
-              </label>
-              {createError ? <p id="empty-create-error" className="error-text" role="alert">{createError}</p> : null}
-              <button className="primary" type="submit" disabled={creatingKb}>
-                {creatingKb ? "创建中…" : "创建知识库"}
-              </button>
-            </form>
+        {statusError ? (
+          <div className="banner error-text" role="alert">
+            加载状态失败：{statusError}
+            <button type="button" className="ghost small" onClick={() => void refreshStatus()}>
+              重试
+            </button>
           </div>
-        </main>
-      ) : null}
+        ) : null}
 
-      {status && libraries.length > 0 ? (
-        <div className="workspace">
-          <aside className="sidebar" aria-label="知识库列表">
-            <div className="sidebar-head">
-              <h2>知识库</h2>
-              <button type="button" className="ghost small" onClick={() => setShowCreate((v) => !v)}>
-                {showCreate ? "收起" : "新建"}
-              </button>
-            </div>
-            {showCreate ? (
-              <form className="create-form compact" noValidate onSubmit={handleCreateKb}>
+        {statusLoading && !status ? <div className="loading">加载中…</div> : null}
+
+        {status && libraries.length === 0 ? (
+          <main className="empty-state" id="main-content" tabIndex={-1}>
+            <div className="empty-card">
+              <h2>还没有知识库</h2>
+              <p>当前安装为空。创建知识库后，上传自己的资料并定义本体。</p>
+              <form className="create-form" noValidate onSubmit={handleCreateKb}>
                 <label className="field">
-                  <span>新知识库名称</span>
+                  <span>知识库名称</span>
                   <input
-                    aria-label="新知识库名称"
+                    aria-label="知识库名称"
                     required
                     aria-invalid={createError ? true : undefined}
-                    aria-describedby={createError ? "sidebar-create-error" : undefined}
+                    aria-describedby={createError ? "empty-create-error" : undefined}
                     value={newKbName}
                     onChange={(event) => setNewKbName(event.target.value)}
-                    placeholder="输入名称"
+                    placeholder="输入知识库名称"
                   />
                 </label>
-                {createError ? <p id="sidebar-create-error" className="error-text" role="alert">{createError}</p> : null}
-                <button className="primary small" type="submit" disabled={creatingKb}>
-                  {creatingKb ? "创建中…" : "创建"}
+                {createError ? <p id="empty-create-error" className="error-text" role="alert">{createError}</p> : null}
+                <button className="primary" type="submit" disabled={creatingKb}>
+                  {creatingKb ? "创建中…" : "创建知识库"}
                 </button>
               </form>
-            ) : null}
-            <ul className="nav-list">
-              {libraries.map((library) => (
-                <li key={library.id}>
-                  <button
-                    type="button"
-                    className={library.id === selectedKbId ? "nav-item active" : "nav-item"}
-                    onClick={() => navigate(library.id, "overview")}
-                  >
-                    <span>{library.name}</span>
-                    <small>{stateLabel(library.state)}</small>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </aside>
-
-          <main className="main-area" id="main-content" tabIndex={-1}>
-            {detailLoading && (!detail || detail.id !== selectedKbId) ? <div className="loading">加载知识库…</div> : null}
-            {detailError ? (
-              <div className="banner error-text" role="alert">
-                加载知识库失败：{detailError}
-                <button type="button" className="ghost small" onClick={() => void loadKb(selectedKbId)}>
-                  重试
-                </button>
-              </div>
-            ) : null}
-
-            {detail && detail.id === selectedKbId ? (
-              <>
-                <div className="kb-header">
-                  <div>
-                    <h2>{detail.name}</h2>
-                    <p className="muted">
-                      知识库标识：<span className="mono">{detail.id}</span>
-                      {detail.role ? ` · 角色：${roleLabel(detail.role)}` : ""}
-                      {` · ${detail.role === "reader" ? "发布修订" : "草稿修订"}：${detail.revision}`}
-                    </p>
-                  </div>
-                  <div className="status-chips">
-                    <span className="badge">{stateLabel(detail.state)}</span>
-                    <span className="badge">
-                      {detail.active ? `活动版本：${detail.active}` : "未发布"}
-                    </span>
-                    {detail.role === "owner" ? (
-                      <button
-                        type="button"
-                        className="danger-link"
-                        onClick={() => {
-                          setDeleteKbError(null);
-                          setKbPendingDelete({ id: detail.id, name: detail.name, revision: detail.revision });
-                        }}
-                      >删除知识库</button>
-                    ) : null}
-                  </div>
-                </div>
-
-                <nav className="tab-bar" aria-label="工作台导航">
-                  {visibleTabs.map((item) => (
-                    <a
-                      key={item.id}
-                      ref={activeTab === item.id ? activeTabRef : undefined}
-                      href={buildKbPath(detail.id, item.id)}
-                      className={activeTab === item.id ? "tab active" : "tab"}
-                      aria-current={activeTab === item.id ? "page" : undefined}
-                      onClick={(event) => {
-                        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
-                        event.preventDefault();
-                        navigate(detail.id, item.id);
-                      }}
-                    >
-                      {item.label}
-                    </a>
-                  ))}
-                </nav>
-
-                <Suspense fallback={<div className="loading">加载面板…</div>}>
-                  {activeTab === "overview" ? (
-                    <OverviewPanel
-                      detail={detail}
-                      onNavigate={(nextTab) => {
-                        if (visibleTabs.some((item) => item.id === nextTab)) navigate(detail.id, nextTab);
-                      }}
-                    />
-                  ) : null}
-                  {activeTab === "documents" ? (
-                    <DocumentsPanel
-                      apiClient={apiClient}
-                      kbId={detail.id}
-                      role={detail.role ?? "reader"}
-                      revision={detail.revision}
-                      documents={detail.draft.documents}
-                      jobs={detail.jobs}
-                      onChanged={handleChanged}
-                    />
-                  ) : null}
-                  {activeTab === "ontology" ? (
-                    <OntologyPanel
-                      key={detail.id}
-                      apiClient={apiClient}
-                      kbId={detail.id}
-                      detail={detail}
-                      onChanged={handleChanged}
-                    />
-                  ) : null}
-                  {activeTab === "candidates" ? (
-                    <CandidatesPanel
-                      apiClient={apiClient}
-                      kbId={detail.id}
-                      role={detail.role ?? "reader"}
-                      revision={detail.revision}
-                      ontologyVersion={detail.draft.ontology_version}
-                      jobs={detail.jobs}
-                      onChanged={handleChanged}
-                    />
-                  ) : null}
-                  {activeTab === "wiki" ? (
-                    <WikiPanel
-                      key={detail.id}
-                      apiClient={apiClient}
-                      kbId={detail.id}
-                      revision={detail.revision}
-                      readOnly={!canEditContent(detail.role)}
-                      graph={detail.draft.graph}
-                      documents={detail.draft.documents}
-                      session={getWikiSession(detail.id, detail.revision)}
-                      onChanged={handleChanged}
-                    />
-                  ) : null}
-                  {activeTab === "publish" ? (
-                    <PublishPanel
-                      apiClient={apiClient}
-                      kbId={detail.id}
-                      detail={detail}
-                      onChanged={handleChanged}
-                    />
-                  ) : null}
-                  {activeTab === "query" ? <QueryPanel apiClient={apiClient} kbId={detail.id} /> : null}
-                </Suspense>
-              </>
-            ) : null}
+            </div>
           </main>
-        </div>
-      ) : null}
+        ) : null}
+
+        {status && libraries.length > 0 ? (
+          <>
+            {detail ? (
+              <nav className="tab-bar" aria-label="工作台导航">
+                {visibleTabs.map((item) => (
+                  <a
+                    key={item.id}
+                    ref={activeTab === item.id ? activeTabRef : undefined}
+                    href={buildKbPath(detail.id, item.id)}
+                    className={activeTab === item.id ? "tab active" : "tab"}
+                    aria-current={activeTab === item.id ? "page" : undefined}
+                    onClick={(event) => {
+                      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
+                      event.preventDefault();
+                      navigate(detail.id, item.id);
+                    }}
+                  >
+                    {item.label}
+                  </a>
+                ))}
+              </nav>
+            ) : null}
+
+            <main className="main-area" id="main-content" tabIndex={-1}>
+              {detailLoading && (!detail || detail.id !== selectedKbId) ? <div className="loading">加载知识库…</div> : null}
+              {detailError ? (
+                <div className="banner error-text" role="alert">
+                  加载知识库失败：{detailError}
+                  <button type="button" className="ghost small" onClick={() => void loadKb(selectedKbId)}>
+                    重试
+                  </button>
+                </div>
+              ) : null}
+
+              {detail && detail.id === selectedKbId ? (
+                <>
+                  <div className="kb-header">
+                    <div>
+                      <h2>{detail.name}</h2>
+                      <p className="muted">
+                        知识库标识：<span className="mono">{detail.id}</span>
+                        {detail.role ? ` · 角色：${roleLabel(detail.role)}` : ""}
+                        {` · ${detail.role === "reader" ? "发布修订" : "草稿修订"}：${detail.revision}`}
+                      </p>
+                    </div>
+                    <div className="status-chips">
+                      <span className="badge">{stateLabel(detail.state)}</span>
+                      <span className="badge">
+                        {detail.active ? `活动版本：${detail.active}` : "未发布"}
+                      </span>
+                      {detail.role === "owner" ? (
+                        <button
+                          type="button"
+                          className="danger-link"
+                          onClick={() => {
+                            setDeleteKbError(null);
+                            setKbPendingDelete({ id: detail.id, name: detail.name, revision: detail.revision });
+                          }}
+                        >删除知识库</button>
+                      ) : null}
+                    </div>
+                  </div>
+
+                  <Suspense fallback={<div className="loading">加载面板…</div>}>
+                    {activeTab === "overview" ? (
+                      <OverviewPanel
+                        detail={detail}
+                        onNavigate={(nextTab) => {
+                          if (visibleTabs.some((item) => item.id === nextTab)) navigate(detail.id, nextTab);
+                        }}
+                      />
+                    ) : null}
+                    {activeTab === "documents" ? (
+                      <DocumentsPanel
+                        apiClient={apiClient}
+                        kbId={detail.id}
+                        role={detail.role ?? "reader"}
+                        revision={detail.revision}
+                        documents={detail.draft.documents}
+                        jobs={detail.jobs}
+                        onChanged={handleChanged}
+                      />
+                    ) : null}
+                    {activeTab === "ontology" ? (
+                      <OntologyPanel
+                        key={detail.id}
+                        apiClient={apiClient}
+                        kbId={detail.id}
+                        detail={detail}
+                        onChanged={handleChanged}
+                      />
+                    ) : null}
+                    {activeTab === "candidates" ? (
+                      <CandidatesPanel
+                        apiClient={apiClient}
+                        kbId={detail.id}
+                        role={detail.role ?? "reader"}
+                        revision={detail.revision}
+                        ontologyVersion={detail.draft.ontology_version}
+                        jobs={detail.jobs}
+                        onChanged={handleChanged}
+                      />
+                    ) : null}
+                    {activeTab === "wiki" ? (
+                      <WikiPanel
+                        key={detail.id}
+                        apiClient={apiClient}
+                        kbId={detail.id}
+                        revision={detail.revision}
+                        readOnly={!canEditContent(detail.role)}
+                        graph={detail.draft.graph}
+                        documents={detail.draft.documents}
+                        session={getWikiSession(detail.id, detail.revision)}
+                        onChanged={handleChanged}
+                      />
+                    ) : null}
+                    {activeTab === "publish" ? (
+                      <PublishPanel
+                        apiClient={apiClient}
+                        kbId={detail.id}
+                        detail={detail}
+                        onChanged={handleChanged}
+                      />
+                    ) : null}
+                    {activeTab === "query" ? <QueryPanel apiClient={apiClient} kbId={detail.id} /> : null}
+                  </Suspense>
+                </>
+              ) : null}
+            </main>
+          </>
+        ) : null}
+      </div>
 
       <ConfirmDialog
         open={kbPendingDelete !== null}

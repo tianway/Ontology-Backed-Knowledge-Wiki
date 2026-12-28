@@ -36,19 +36,24 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
       <form className="auth-card" noValidate onSubmit={handleSubmit}>
         <section className="auth-brand-panel" aria-label="知识工作台">
           <div className="auth-brand">
-            <span className="auth-brand-mark" aria-hidden="true">KB</span>
+            <span className="auth-brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" focusable="false">
+                <path d="M12 2.5c.7 5.4 3.1 8.8 8.5 9.5-5.4.7-7.8 4.1-8.5 9.5-.7-5.4-3.1-8.8-8.5-9.5 5.4-.7 7.8-4.1 8.5-9.5Z" fill="currentColor" />
+              </svg>
+            </span>
             <span>知识工作台</span>
           </div>
           <div className="auth-brand-copy">
-            <h1>让知识有据可查</h1>
-            <p>管理资料、本体、Wiki 页面与发布版本。</p>
+            <h1>让每一条知识<br />都能回到原文。</h1>
+            <p>从导入资料、定义本体、审核候选，到发布可回滚的知识版本。回答有据可查，引用直达精确位置。</p>
+            <span className="auth-brand-line" aria-hidden="true" />
           </div>
-          <span className="auth-brand-line" aria-hidden="true" />
+          <p className="auth-brand-foot">独立知识库授权 · 草稿与发布版本隔离 · 每次回答保留证据</p>
         </section>
         <section className="auth-form-panel">
           <div className="auth-heading">
             <h2>登录</h2>
-            <p>使用已分配的工作账户继续。</p>
+            <p>欢迎回来，登录以继续管理你的知识库</p>
           </div>
           <div className="field">
             <label htmlFor="auth-account">账户</label>

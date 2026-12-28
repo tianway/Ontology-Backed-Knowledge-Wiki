@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
+import { ArrowUp, Plus } from "lucide-react";
 import { errorMessage, type KnowledgeApi } from "../api";
 import type { EvidenceItem, PublishedSource, QueryBlock, QueryResponse } from "../types";
 
@@ -93,6 +94,7 @@ function SourceViewer({ source }: { source: { text: string; title: string; start
 
 export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
   const [question, setQuestion] = useState("");
+  const [askedQuestion, setAskedQuestion] = useState("");
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<QueryResponse | null>(null);
@@ -132,6 +134,7 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
       const response = await apiClient.query(kbId, trimmed);
       sourceRequestRef.current += 1;
       setResult(response);
+      setAskedQuestion(trimmed);
       setActiveEvidence(null);
       setSource(null);
       setSourceError(null);
@@ -360,82 +363,130 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
     return null;
   }
 
+  function handleComposerKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      event.currentTarget.form?.requestSubmit();
+    }
+  }
+
+  const versionText = result?.version
+    ? `绑定版本：${result.version}`
+    : "未绑定发布版本";
+
   return (
-    <section className="panel" aria-label="知识问答">
-      <div className="panel-heading">
-        <div>
-          <h2>问答</h2>
-          <p className="muted">问答固定在一个发布版本上，回答中的引用可定位到具体资料的页、段与字符区间。</p>
-        </div>
-      </div>
-
-      {suggestions.length > 0 ? (
-        <div className="query-suggestions" aria-label="候选问题">
-          <span>候选问题</span>
-          <div>
-            {suggestions.map((suggestion) => (
-              <button
-                type="button"
-                className="query-suggestion"
-                key={suggestion}
-                onClick={() => setQuestion(suggestion)}
-              >
-                {suggestion}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      <form className="query-form" noValidate onSubmit={handleSubmit}>
-        <label className="field">
-          <span>问题</span>
-          <textarea
-            aria-label="问题"
-            required
-            aria-invalid={error ? true : undefined}
-            aria-describedby={error ? "query-panel-error" : undefined}
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder="输入要查询的问题"
-            rows={3}
-          />
-        </label>
-        <button className="primary" type="submit" disabled={asking}>
-          {asking ? "检索中…" : "提问"}
-        </button>
-      </form>
-
-      {error ? <p id="query-panel-error" className="error-text" role="alert">{error}</p> : null}
-
-      {result ? (
-        <div className="answer-layout">
-          <div className="answer-card" aria-label="回答">
-            <div className="item-card-head">
-              <h3>回答</h3>
-              <div className="status-chips">
-                {result.status ? (
-                  <span className="badge">{ANSWER_STATUS_LABELS[result.status] ?? result.status}</span>
+    <section className="panel query-panel" aria-label="知识问答">
+      <div className={result ? "query-wrap" : "query-wrap query-wrap-single"}>
+        <div className="thread-column">
+          {result ? (
+            <div className="thread">
+              {askedQuestion ? <div className="user-turn">{askedQuestion}</div> : null}
+              <div className="assistant-turn answer-card" aria-label="回答">
+                <div className="who">
+                  <span className="assistant-spark" aria-hidden="true">
+                    <svg viewBox="0 0 24 24" width="12" height="12" focusable="false">
+                      <path d="M12 2.5c.7 5.4 3.1 8.8 8.5 9.5-5.4.7-7.8 4.1-8.5 9.5-.7-5.4-3.1-8.8-8.5-9.5 5.4-.7 7.8-4.1 8.5-9.5Z" fill="currentColor" />
+                    </svg>
+                  </span>
+                  <span className="who-meta">
+                    <span>{versionText}</span>
+                    {result.status ? (
+                      <span className="answer-status">{` · ${ANSWER_STATUS_LABELS[result.status] ?? result.status}`}</span>
+                    ) : null}
+                  </span>
+                </div>
+                <div className="answer-prose">
+                  <h3>回答</h3>
+                  {!hasSummaryBlock ? (
+                    <p className="answer-text">{result.answer || "未返回回答内容。"}</p>
+                  ) : null}
+                  {blocks.map((block, index) => renderBlock(block, index))}
+                </div>
+                {result.evidence.length > 0 ? (
+                  <div className="evidence-row" aria-label="来源引用">
+                    {result.evidence.map((item, index) => (
+                      <button
+                        type="button"
+                        key={item.id ?? `ref-${index}`}
+                        className={activeEvidence === index ? "ev-chip active" : "ev-chip"}
+                        aria-label={`定位引用 ${index + 1}`}
+                        aria-pressed={activeEvidence === index}
+                        onClick={() => selectEvidence(index)}
+                      >
+                        [{index + 1}] {item.id ?? `证据 ${index + 1}`}
+                      </button>
+                    ))}
+                  </div>
                 ) : null}
-                <span className="badge">
-                  {result.version ? `绑定版本：${result.version}` : "未绑定发布版本"}
-                </span>
+                {result.notices && result.notices.length > 0 ? (
+                  <ul className="notice-list">
+                    {result.notices.map((notice, index) => (
+                      <li key={`${index}-${notice}`}>{notice}</li>
+                    ))}
+                  </ul>
+                ) : null}
               </div>
             </div>
-            {!hasSummaryBlock ? (
-              <p className="answer-text">{result.answer || "未返回回答内容。"}</p>
-            ) : null}
-            {blocks.map((block, index) => renderBlock(block, index))}
-            {result.notices && result.notices.length > 0 ? (
-              <ul className="notice-list">
-                {result.notices.map((notice, index) => (
-                  <li key={`${index}-${notice}`}>{notice}</li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
+          ) : (
+            <div className="query-empty">
+              <h3>基于已发布知识版本提问</h3>
+              <p>
+                问答固定检索当前发布版本，不混入未发布草稿。回答中的每条引用都可以定位到具体资料的页、段与字符区间。
+              </p>
+            </div>
+          )}
 
-          <div className="evidence-section">
+          <form className="composer" noValidate onSubmit={handleSubmit}>
+            <div className="composer-top">
+              <span className="composer-plus" aria-hidden="true">
+                <Plus size={14} strokeWidth={1.5} />
+              </span>
+              <textarea
+                aria-label="问题"
+                required
+                aria-invalid={error ? true : undefined}
+                aria-describedby={error ? "query-panel-error" : undefined}
+                value={question}
+                onChange={(event) => setQuestion(event.target.value)}
+                onKeyDown={handleComposerKeyDown}
+                placeholder="继续提问，回答仅检索当前发布版本…"
+                rows={2}
+              />
+            </div>
+            {error ? <p id="query-panel-error" className="error-text" role="alert">{error}</p> : null}
+            <div className="composer-bar">
+              <span className="composer-meta">
+                {result ? versionText : "绑定发布版本检索"} · {asking ? "正在检索证据…" : "Enter 发送，Shift + Enter 换行"}
+              </span>
+              <button
+                type="submit"
+                className="send-btn"
+                aria-label="提问"
+                title={asking ? "检索中…" : "提问"}
+                disabled={asking}
+              >
+                <ArrowUp size={18} strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+            {suggestions.length > 0 ? (
+              <div className="c-suggestions" aria-label="候选问题">
+                {suggestions.map((suggestion) => (
+                  <button
+                    type="button"
+                    className="suggestion-chip query-suggestion"
+                    key={suggestion}
+                    onClick={() => setQuestion(suggestion)}
+                  >
+                    {suggestion}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </form>
+        </div>
+
+        {result ? (
+          <aside className="evidence-section" aria-label="证据原文侧栏">
             <h3>引用证据（{result.evidence.length}）</h3>
             {result.evidence.length === 0 ? (
               <p className="empty-hint">
@@ -485,9 +536,9 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
                 {source ? <SourceViewer source={source} /> : null}
               </div>
             ) : null}
-          </div>
-        </div>
-      ) : null}
+          </aside>
+        ) : null}
+      </div>
     </section>
   );
 }
