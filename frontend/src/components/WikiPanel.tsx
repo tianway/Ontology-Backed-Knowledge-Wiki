@@ -1,26 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiClientError, errorMessage, isAbortError, type KnowledgeApi } from "../api";
 import type { DocumentRecord, GraphDraft, WikiEvidence, WikiPage } from "../types";
+import type { WikiFormDraft, WikiSessionSnapshot } from "../wikiSession";
 
-export interface WikiFormDraft {
-  title: string;
-  body: string;
-  evidence: WikiEvidence[];
-}
-
-/** 跨 Tab / 跨知识库保留的 Wiki 未保存会话快照（由 App 按 kbId 持有，非响应式可变对象） */
-export interface WikiSessionSnapshot {
-  selectedId: string | null;
-  currentRevision: number;
-  /** 仅记录存在未保存修改的页面草稿，键为页面 id */
-  forms: Record<string, WikiFormDraft>;
-  /** 本地新建但尚未保存到服务端的页面 */
-  extraPages: WikiPage[];
-}
-
-export function createWikiSessionSnapshot(revision = 0): WikiSessionSnapshot {
-  return { selectedId: null, currentRevision: revision, forms: {}, extraPages: [] };
-}
+export { createWikiSessionSnapshot, type WikiFormDraft, type WikiSessionSnapshot } from "../wikiSession";
 
 interface WikiPanelProps {
   apiClient: KnowledgeApi;
@@ -53,7 +36,7 @@ function ConfirmedKnowledgeSummary({ graph }: { graph?: GraphDraft }) {
           <h3>已确认知识摘要</h3>
           <p className="muted">候选审核后自动更新，发布时随当前草稿一起固定。</p>
         </div>
-        <span className="badge">{entities.length} 个实体 · {relations.length} 个关系 · {claims.length} 条断言</span>
+        <p className="muted">{entities.length} 个实体 · {relations.length} 个关系 · {claims.length} 条断言</p>
       </div>
       {entities.length === 0 && relations.length === 0 && claims.length === 0 ? (
         <p className="empty-hint">确认候选后，这里会自动呈现实体、关系和断言。</p>

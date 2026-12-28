@@ -455,7 +455,7 @@ export function CandidatesPanel({
                     <strong>{candidate.label || candidate.name || candidate.id}</strong>
                   </div>
                   <div className="status-chips">
-                    <span className="badge">{kindLabel(candidate)}</span>
+                    <span className="candidate-kind">{kindLabel(candidate)}</span>
                     {confirmed ? <span className="badge badge-ok">已确认</span> : null}
                     {rejected ? <span className="badge badge-danger">已拒绝</span> : null}
                   </div>

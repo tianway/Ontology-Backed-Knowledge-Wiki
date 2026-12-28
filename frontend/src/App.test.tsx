@@ -498,8 +498,9 @@ describe("App 空库与主流程", () => {
 
     // 资料上传
     await user.click(screen.getByRole("link", { name: "资料" }));
+    const fileInput = await screen.findByLabelText("选择资料文件");
     const file = new File(["# 团队手册\n内容"], "guide.md", { type: "text/markdown" });
-    await user.upload(screen.getByLabelText("选择资料文件"), file);
+    await user.upload(fileInput, file);
     await user.type(screen.getByLabelText("资料标题"), "团队手册");
     await user.click(screen.getByRole("button", { name: "上传资料" }));
     expect(await screen.findByText("已上传资料：guide.md")).toBeInTheDocument();
@@ -579,7 +580,7 @@ describe("App 空库与主流程", () => {
 
     // 问答与证据定位
     await user.click(screen.getByRole("link", { name: "问答" }));
-    await user.type(screen.getByLabelText("问题"), "这个知识库说明了什么？");
+    await user.type(await screen.findByLabelText("问题"), "这个知识库说明了什么？");
     await user.click(screen.getByRole("button", { name: "提问" }));
     expect(await screen.findByText("根据资料，这是通用回答。")).toBeInTheDocument();
     expect(api.queryCalls).toEqual(["这个知识库说明了什么？"]);
@@ -624,7 +625,7 @@ describe("App 空库与主流程", () => {
 
     await user.click(screen.getByRole("link", { name: "候选审核" }));
     expect(await screen.findByText(/暂无待审核候选/)).toBeInTheDocument();
-    const extractButton = screen.getByRole("button", { name: "为现有资料生成候选" });
+    const extractButton = await screen.findByRole("button", { name: "为现有资料生成候选" });
     expect(extractButton).toBeEnabled();
     await user.click(extractButton);
 
@@ -796,7 +797,7 @@ describe("App 空库与主流程", () => {
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "问答" }));
-    await user.type(screen.getByLabelText("问题"), "G-1 和 R-1 是什么关系？");
+    await user.type(await screen.findByLabelText("问题"), "G-1 和 R-1 是什么关系？");
     await user.click(screen.getByRole("button", { name: "提问" }));
 
     expect(await screen.findByText("结构化摘要")).toBeInTheDocument();
@@ -864,11 +865,11 @@ describe("App 空库与主流程", () => {
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "问答" }));
-    await user.type(screen.getByLabelText("问题"), "对比并列出要点");
+    await user.type(await screen.findByLabelText("问题"), "对比并列出要点");
     await user.click(screen.getByRole("button", { name: "提问" }));
 
-    expect(await screen.findByText("对比要点")).toBeInTheDocument();
-    expect(screen.getByText("资料要点")).toBeInTheDocument();
+    expect(await screen.findByRole("heading", { name: "对比要点" })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "资料要点" })).toBeInTheDocument();
     expect(screen.getByText("对比内容")).toBeInTheDocument();
     expect(screen.getByText("列表内容")).toBeInTheDocument();
     const comparison = screen.getByLabelText("对比要点");
@@ -925,7 +926,7 @@ describe("App 空库与主流程", () => {
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "测试知识库" })).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "发布与回滚" }));
-    await user.click(screen.getByRole("button", { name: "发布当前草稿" }));
+    await user.click(await screen.findByRole("button", { name: "发布当前草稿" }));
 
     expect(
       await screen.findByText("发布任务 job-1 失败：对象存储不可用", undefined, { timeout: 4000 }),
@@ -1067,14 +1068,13 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
       expect(await screen.findByRole("heading", { name: "权限矩阵库" })).toBeInTheDocument();
 
       await user.click(screen.getByRole("link", { name: "资料" }));
+      await screen.findByRole("heading", { name: "资料" });
       if (expected.uploadForm) {
-        expect(screen.getByRole("button", { name: "上传资料" })).toBeInTheDocument();
+        expect(await screen.findByRole("button", { name: "上传资料" })).toBeInTheDocument();
       } else {
+        expect(await screen.findByText(/当前角色仅可查看资料/)).toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "上传资料" })).not.toBeInTheDocument();
         expect(screen.queryByRole("button", { name: "移除资料" })).not.toBeInTheDocument();
-      }
-      if (role === "reviewer") {
-        expect(screen.getByText(/当前角色仅可查看资料/)).toBeInTheDocument();
       }
 
       await user.click(screen.getByRole("link", { name: "本体" }));
@@ -1101,6 +1101,7 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
       expect(Boolean(screen.queryByRole("button", { name: "保存页面草稿" }))).toBe(expected.wikiSave);
 
       await user.click(screen.getByRole("link", { name: "发布与回滚" }));
+      await screen.findByRole("heading", { name: "发布与回滚" });
       expect(Boolean(screen.queryByRole("button", { name: "发布当前草稿" }))).toBe(expected.publishButton);
       expect(Boolean(screen.queryByRole("button", { name: "回滚到此版本" }))).toBe(expected.rollbackButton);
       expect(Boolean(screen.queryByRole("button", { name: "重试发布任务" }))).toBe(expected.retryPublishJob);
@@ -1158,7 +1159,7 @@ describe("阶段一 P0 回归：离开保护、竞态、权限矩阵与原文布
     render(<App apiClient={api} />);
     expect(await screen.findByRole("heading", { name: "问答原文库" })).toBeInTheDocument();
     await user.click(screen.getByRole("link", { name: "问答" }));
-    await user.type(screen.getByLabelText("问题"), "请定位原文");
+    await user.type(await screen.findByLabelText("问题"), "请定位原文");
     await user.click(screen.getByRole("button", { name: "提问" }));
 
     const evidenceButtons = await screen.findAllByRole("button", { name: /超长手册/ });
@@ -1384,7 +1385,7 @@ describe("阶段二任务 2.3：表单校验收敛与原生无障碍", () => {
     expect(await screen.findByRole("heading", { name: "校验库" })).toBeInTheDocument();
 
     await user.click(screen.getByRole("link", { name: "资料" }));
-    const fileInput = screen.getByLabelText("选择资料文件");
+    const fileInput = await screen.findByLabelText("选择资料文件");
     const uploadForm = fileInput.closest("form") as HTMLFormElement;
     expect(uploadForm.noValidate).toBe(true);
     expect(fileInput).toHaveAttribute("required");

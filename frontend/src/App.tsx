@@ -1,16 +1,30 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ApiClientError, defaultApiClient, errorMessage, isAbortError, type KnowledgeApi } from "./api";
 import { AuthGate } from "./components/AuthGate";
-import { CandidatesPanel } from "./components/CandidatesPanel";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { DocumentsPanel } from "./components/DocumentsPanel";
-import { OntologyPanel } from "./components/OntologyPanel";
-import { PublishPanel } from "./components/PublishPanel";
-import { QueryPanel } from "./components/QueryPanel";
-import { createWikiSessionSnapshot, WikiPanel, type WikiSessionSnapshot } from "./components/WikiPanel";
 import { buildKbPath, useHashOrHistoryRoute, type TabId } from "./hooks/useHashOrHistoryRoute";
 import { canEditContent } from "./permissions";
 import type { KbDetail, StatusResponse } from "./types";
+import { createWikiSessionSnapshot, type WikiSessionSnapshot } from "./wikiSession";
+
+const DocumentsPanel = lazy(() =>
+  import("./components/DocumentsPanel").then((m) => ({ default: m.DocumentsPanel })),
+);
+const OntologyPanel = lazy(() =>
+  import("./components/OntologyPanel").then((m) => ({ default: m.OntologyPanel })),
+);
+const CandidatesPanel = lazy(() =>
+  import("./components/CandidatesPanel").then((m) => ({ default: m.CandidatesPanel })),
+);
+const WikiPanel = lazy(() =>
+  import("./components/WikiPanel").then((m) => ({ default: m.WikiPanel })),
+);
+const PublishPanel = lazy(() =>
+  import("./components/PublishPanel").then((m) => ({ default: m.PublishPanel })),
+);
+const QueryPanel = lazy(() =>
+  import("./components/QueryPanel").then((m) => ({ default: m.QueryPanel })),
+);
 
 const TABS: Array<{ id: TabId; label: string }> = [
   { id: "overview", label: "概览" },
@@ -66,13 +80,9 @@ function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (
       </div>
       <div className="stat-grid">
         <div className="stat-card"><span>已导入资料</span><strong>{detail.draft.documents.length}</strong></div>
-        <div className="stat-card"><span>实体类型</span><strong>{types}</strong></div>
-        <div className="stat-card"><span>关系定义</span><strong>{relations}</strong></div>
         <div className="stat-card"><span>草稿实体</span><strong>{detail.draft.graph.entities.length}</strong></div>
         <div className="stat-card"><span>草稿关系</span><strong>{detail.draft.graph.relations.length}</strong></div>
         <div className="stat-card"><span>Wiki 页面</span><strong>{detail.draft.pages.length}</strong></div>
-        <div className="stat-card"><span>本体版本</span><strong>{detail.draft.ontology_version ? "已审核" : "未审核"}</strong></div>
-        <div className="stat-card"><span>发布版本</span><strong>{detail.versions.length}</strong></div>
       </div>
       <div className="overview-lower">
         <section className="overview-tasks" aria-labelledby="overview-tasks-title">
@@ -133,7 +143,11 @@ function OverviewPanel({ detail, onNavigate }: { detail: KbDetail; onNavigate: (
             <span className={detail.active ? "version-dot active" : "version-dot"} />
             <div>
               <strong>{detail.active ? "版本 " + detail.active : "尚未发布"}</strong>
-              <small>{detail.active ? "活动版本可用于问答" : "发布草稿以启用问答"}</small>
+              <small>
+                {detail.draft.ontology_version ? `本体版本 ${detail.draft.ontology_version}` : "本体版本未审核"}
+                {" · "}
+                {detail.active ? "活动版本可用于问答" : "发布草稿以启用问答"}
+              </small>
             </div>
           </div>
           <button
@@ -427,7 +441,9 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
           </div>
         </div>
         <div className="header-actions">
-          {status ? <span className="badge">服务状态：{stateLabel(status.state)}</span> : null}
+          {status && status.state !== "published" ? (
+            <span className="badge badge-warn">服务状态：{stateLabel(status.state)}</span>
+          ) : null}
           <button
             type="button"
             className="ghost small"
@@ -544,6 +560,7 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     <p className="muted">
                       知识库标识：<span className="mono">{detail.id}</span>
                       {detail.role ? ` · 角色：${roleLabel(detail.role)}` : ""}
+                      {` · ${detail.role === "reader" ? "发布修订" : "草稿修订"}：${detail.revision}`}
                     </p>
                   </div>
                   <div className="status-chips">
@@ -551,7 +568,6 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                     <span className="badge">
                       {detail.active ? `活动版本：${detail.active}` : "未发布"}
                     </span>
-                    <span className="badge">{detail.role === "reader" ? "发布修订" : "草稿修订"}：{detail.revision}</span>
                     {detail.role === "owner" ? (
                       <button
                         type="button"
@@ -584,67 +600,69 @@ export function App({ apiClient = defaultApiClient }: AppProps) {
                   ))}
                 </nav>
 
-                {activeTab === "overview" ? (
-                  <OverviewPanel
-                    detail={detail}
-                    onNavigate={(nextTab) => {
-                      if (visibleTabs.some((item) => item.id === nextTab)) navigate(detail.id, nextTab);
-                    }}
-                  />
-                ) : null}
-                {activeTab === "documents" ? (
-                  <DocumentsPanel
-                    apiClient={apiClient}
-                    kbId={detail.id}
-                    role={detail.role ?? "reader"}
-                    revision={detail.revision}
-                    documents={detail.draft.documents}
-                    jobs={detail.jobs}
-                    onChanged={handleChanged}
-                  />
-                ) : null}
-                {activeTab === "ontology" ? (
-                  <OntologyPanel
-                    key={detail.id}
-                    apiClient={apiClient}
-                    kbId={detail.id}
-                    detail={detail}
-                    onChanged={handleChanged}
-                  />
-                ) : null}
-                {activeTab === "candidates" ? (
-                  <CandidatesPanel
-                    apiClient={apiClient}
-                    kbId={detail.id}
-                    role={detail.role ?? "reader"}
-                    revision={detail.revision}
-                    ontologyVersion={detail.draft.ontology_version}
-                    jobs={detail.jobs}
-                    onChanged={handleChanged}
-                  />
-                ) : null}
-                {activeTab === "wiki" ? (
-                  <WikiPanel
-                    key={detail.id}
-                    apiClient={apiClient}
-                    kbId={detail.id}
-                    revision={detail.revision}
-                    readOnly={!canEditContent(detail.role)}
-                    graph={detail.draft.graph}
-                    documents={detail.draft.documents}
-                    session={getWikiSession(detail.id, detail.revision)}
-                    onChanged={handleChanged}
-                  />
-                ) : null}
-                {activeTab === "publish" ? (
-                  <PublishPanel
-                    apiClient={apiClient}
-                    kbId={detail.id}
-                    detail={detail}
-                    onChanged={handleChanged}
-                  />
-                ) : null}
-                {activeTab === "query" ? <QueryPanel apiClient={apiClient} kbId={detail.id} /> : null}
+                <Suspense fallback={<div className="loading">加载面板…</div>}>
+                  {activeTab === "overview" ? (
+                    <OverviewPanel
+                      detail={detail}
+                      onNavigate={(nextTab) => {
+                        if (visibleTabs.some((item) => item.id === nextTab)) navigate(detail.id, nextTab);
+                      }}
+                    />
+                  ) : null}
+                  {activeTab === "documents" ? (
+                    <DocumentsPanel
+                      apiClient={apiClient}
+                      kbId={detail.id}
+                      role={detail.role ?? "reader"}
+                      revision={detail.revision}
+                      documents={detail.draft.documents}
+                      jobs={detail.jobs}
+                      onChanged={handleChanged}
+                    />
+                  ) : null}
+                  {activeTab === "ontology" ? (
+                    <OntologyPanel
+                      key={detail.id}
+                      apiClient={apiClient}
+                      kbId={detail.id}
+                      detail={detail}
+                      onChanged={handleChanged}
+                    />
+                  ) : null}
+                  {activeTab === "candidates" ? (
+                    <CandidatesPanel
+                      apiClient={apiClient}
+                      kbId={detail.id}
+                      role={detail.role ?? "reader"}
+                      revision={detail.revision}
+                      ontologyVersion={detail.draft.ontology_version}
+                      jobs={detail.jobs}
+                      onChanged={handleChanged}
+                    />
+                  ) : null}
+                  {activeTab === "wiki" ? (
+                    <WikiPanel
+                      key={detail.id}
+                      apiClient={apiClient}
+                      kbId={detail.id}
+                      revision={detail.revision}
+                      readOnly={!canEditContent(detail.role)}
+                      graph={detail.draft.graph}
+                      documents={detail.draft.documents}
+                      session={getWikiSession(detail.id, detail.revision)}
+                      onChanged={handleChanged}
+                    />
+                  ) : null}
+                  {activeTab === "publish" ? (
+                    <PublishPanel
+                      apiClient={apiClient}
+                      kbId={detail.id}
+                      detail={detail}
+                      onChanged={handleChanged}
+                    />
+                  ) : null}
+                  {activeTab === "query" ? <QueryPanel apiClient={apiClient} kbId={detail.id} /> : null}
+                </Suspense>
               </>
             ) : null}
           </main>

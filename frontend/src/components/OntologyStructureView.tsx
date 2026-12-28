@@ -1,4 +1,5 @@
 import dagre from "@dagrejs/dagre";
+import { memo, useId, useMemo } from "react";
 import type { OntologyRelation, OntologySchema, OntologyType } from "../types";
 
 function cardinalityLabel(value?: string): string {
@@ -57,17 +58,17 @@ interface RelationGraphLayout {
 }
 
 const NODE_NAME_FONT_SIZE = 12;
-const NODE_ID_FONT_SIZE = 9;
+const NODE_ID_FONT_SIZE = 11;
 const NODE_NAME_LINE_HEIGHT = 16;
-const NODE_ID_LINE_HEIGHT = 12;
+const NODE_ID_LINE_HEIGHT = 14;
 const NODE_PADDING_X = 12;
 const NODE_PADDING_Y = 9;
 const NODE_LINE_GAP = 3;
 const NODE_MIN_WIDTH = 112;
 const NODE_MAX_TEXT_WIDTH = 176;
 
-const EDGE_LABEL_FONT_SIZE = 10;
-const EDGE_LABEL_LINE_HEIGHT = 13;
+const EDGE_LABEL_FONT_SIZE = 12;
+const EDGE_LABEL_LINE_HEIGHT = 16;
 const EDGE_LABEL_PADDING_X = 7;
 const EDGE_LABEL_PADDING_Y = 5;
 const EDGE_LABEL_MAX_TEXT_WIDTH = 150;
@@ -432,9 +433,15 @@ const NODE_NAME_BASELINE =
 const EDGE_LABEL_BASELINE =
   EDGE_LABEL_PADDING_Y + (EDGE_LABEL_LINE_HEIGHT - EDGE_LABEL_FONT_SIZE) / 2 + EDGE_LABEL_FONT_SIZE * 0.8;
 
-export function OntologyStructureView({ schema }: { schema: OntologySchema | null }) {
+export const OntologyStructureView = memo(function OntologyStructureView({
+  schema,
+}: {
+  schema: OntologySchema | null;
+}) {
+  const markerId = `arrow-${useId().replace(/:/g, "")}`;
   const types = schema?.types ?? [];
   const relations = schema?.relations ?? [];
+  const graph = useMemo(() => (schema ? relationGraph(schema) : null), [schema]);
 
   return (
     <section className="ontology-structure" aria-label="本体结构展示">
@@ -443,7 +450,7 @@ export function OntologyStructureView({ schema }: { schema: OntologySchema | nul
           <h3>{schema?.name || "本体结构"}</h3>
           <p className="muted">实体类型说明了知识的组成方式，关系连接不同类型的实体。</p>
         </div>
-        <span className="badge">{types.length} 种实体类型 · {relations.length} 种关系</span>
+        <p className="muted">{types.length} 种实体类型 · {relations.length} 种关系</p>
       </div>
 
       {!schema || types.length === 0 ? (
@@ -497,9 +504,7 @@ export function OntologyStructureView({ schema }: { schema: OntologySchema | nul
               <h4 id="ontology-relations-title">关系图</h4>
               <span>{relations.length} 种关系</span>
             </div>
-            {relations.length ? (() => {
-              const graph = relationGraph(schema);
-              return (
+            {relations.length > 0 && graph ? (
                 <div className="ontology-relation-graph">
                   <svg
                     className="ontology-graph-canvas"
@@ -510,13 +515,13 @@ export function OntologyStructureView({ schema }: { schema: OntologySchema | nul
                     viewBox={"0 0 " + graph.width + " " + graph.height}
                   >
                     <defs>
-                      <marker id="ontology-graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+                      <marker id={markerId} className="ontology-graph-arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
                         <path d="M0,0 L8,4 L0,8 z" />
                       </marker>
                     </defs>
                     {graph.edges.map((edge) => (
                       <g key={edge.id} className="ontology-graph-edge">
-                        <path d={edge.path} markerEnd="url(#ontology-graph-arrow)" />
+                        <path d={edge.path} markerEnd={`url(#${markerId})`} />
                         <g className="ontology-graph-edge-label">
                           <rect
                             x={edge.label.x}
@@ -591,11 +596,10 @@ export function OntologyStructureView({ schema }: { schema: OntologySchema | nul
                     })}
                   </svg>
                 </div>
-              );
-            })() : <p className="ontology-structure-empty">当前本体没有关系定义。</p>}
+            ) : <p className="ontology-structure-empty">当前本体没有关系定义。</p>}
           </section>
         </>
       )}
     </section>
   );
-}
+});

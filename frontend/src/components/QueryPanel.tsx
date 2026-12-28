@@ -227,32 +227,35 @@ export function QueryPanel({ apiClient, kbId }: QueryPanelProps) {
     return (
       <div className={`answer-block ${blockType}-block`} key={blockKey} aria-label={defaultTitle}>
         <h4>{title}</h4>
-        <table className="block-table">
-          <thead>
-            <tr>
-              {columns.map((column, columnIndex) => (
-                <th key={`${column}-${columnIndex}`}>{column}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((row, rowIndex) => {
-              const cells = stringList(row.cells);
-              const evidenceIds = stringList(row.evidence_ids).filter((id) => evidenceIndex.has(id));
-              return (
-                <tr key={`row-${rowIndex}`}>
-                  {columns.map((_, cellIndex) => (
-                    <td key={`cell-${cellIndex}`}>
-                      {cellIndex === columns.length - 1 && evidenceIds.length > 0
-                        ? renderEvidenceRefs(evidenceIds)
-                        : cells[cellIndex] ?? ""}
-                    </td>
-                  ))}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="table-scroll" role="region" aria-label={`${title}数据表`} tabIndex={0}>
+          <table className="block-table">
+            <caption className="visually-hidden">{title}</caption>
+            <thead>
+              <tr>
+                {columns.map((column, columnIndex) => (
+                  <th key={`${column}-${columnIndex}`} scope="col">{column}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, rowIndex) => {
+                const cells = stringList(row.cells);
+                const evidenceIds = stringList(row.evidence_ids).filter((id) => evidenceIndex.has(id));
+                return (
+                  <tr key={`row-${rowIndex}`}>
+                    {columns.map((_, cellIndex) => (
+                      <td key={`cell-${cellIndex}`}>
+                        {cellIndex === columns.length - 1 && evidenceIds.length > 0
+                          ? renderEvidenceRefs(evidenceIds)
+                          : cells[cellIndex] ?? ""}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       </div>
     );
   }
