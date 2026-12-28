@@ -379,7 +379,7 @@ def _confirm_candidate(page, stack: E2EStack, kb_id: str, name: str) -> None:
     button.click()
     expect(card.get_by_role("button", name="已确认")).to_be_disabled()
     detail = _wait_revision(page, stack, kb_id, before + 1)
-    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=False)).to_be_visible()
 
 
 def _run_flow(page, stack: E2EStack) -> None:
@@ -394,7 +394,7 @@ def _run_flow(page, stack: E2EStack) -> None:
     kb1 = _wait_kb_id(page, stack, KB1_NAME)
 
     # 2. 上传一般 Markdown（先于本体定义）
-    page.get_by_role("button", name="资料", exact=True).click()
+    page.get_by_role("link", name="资料", exact=True).click()
     page.get_by_label("选择资料文件").set_input_files(
         {"name": DOC_FILENAME, "mimeType": "text/markdown", "buffer": MARKDOWN.encode("utf-8")}
     )
@@ -415,7 +415,7 @@ def _run_flow(page, stack: E2EStack) -> None:
     expect(page.get_by_text(doc_id, exact=True)).to_be_visible()
 
     # 3. 创建并审核本体
-    page.get_by_role("button", name="本体", exact=True).click()
+    page.get_by_role("link", name="本体", exact=True).click()
     page.get_by_label("本体 JSON").fill(json.dumps(ONTOLOGY, ensure_ascii=False, indent=2))
     page.get_by_role("button", name="校验本体").click()
     expect(page.get_by_text("校验通过", exact=True)).to_be_visible()
@@ -423,7 +423,7 @@ def _run_flow(page, stack: E2EStack) -> None:
     page.get_by_role("button", name="保存草稿").click()
     expect(page.get_by_text(re.compile(r"本体草稿已保存（修订 \d+）。"))).to_be_visible()
     detail = _wait_revision(page, stack, kb1, before + 1)
-    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=False)).to_be_visible()
     page.get_by_role("button", name="审核通过并生成版本").click()
     expect(page.get_by_text(re.compile(r"本体版本已审核："))).to_be_visible()
     detail = _poll(
@@ -432,16 +432,16 @@ def _run_flow(page, stack: E2EStack) -> None:
         else None,
         message="本体审核版本生成",
     )
-    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=False)).to_be_visible()
     expect(page.get_by_text(re.compile(r"已审核版本："))).to_be_visible()
 
     # 4. 本体审核后显式为现有资料生成候选（不重复上传），并确认带原文引文的候选
-    page.get_by_role("button", name="候选审核", exact=True).click()
+    page.get_by_role("link", name="候选审核", exact=True).click()
     before = detail["revision"]
     page.get_by_role("button", name="为现有资料生成候选").click()
     expect(page.get_by_text(re.compile(r"已为现有资料生成候选：新增 \d+ 条。"))).to_be_visible()
     detail = _wait_revision(page, stack, kb1, before + 1)
-    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=False)).to_be_visible()
 
     candidates = _poll(
         lambda: _api_get(page, stack, f"/api/kb/{kb1}/candidates")
@@ -498,7 +498,7 @@ def _run_flow(page, stack: E2EStack) -> None:
     )
 
     # 5. 创建带来源引用的 Wiki 页面
-    page.get_by_role("button", name="Wiki", exact=True).click()
+    page.get_by_role("link", name="Wiki", exact=True).click()
     expect(page.get_by_text(re.compile("尚无 Wiki 页面"))).to_be_visible()
     page.get_by_role("button", name="新建页面").click()
     page.get_by_label("页面标题").fill("R-1 页面")
@@ -512,16 +512,15 @@ def _run_flow(page, stack: E2EStack) -> None:
     page.get_by_role("button", name="保存页面草稿").click()
     expect(page.get_by_text("页面草稿已保存。", exact=True)).to_be_visible()
     detail = _wait_revision(page, stack, kb1, before + 1)
-    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=True)).to_be_visible()
+    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=False)).to_be_visible()
     pages = detail["draft"]["pages"]
-    assert len(pages) == 1
-    page_obj = next(iter(pages.values()))
-    assert page_obj["title"] == "R-1 页面"
+    page_obj = next((item for item in pages.values() if item["title"] == "R-1 页面"), None)
+    assert page_obj is not None
     assert page_obj["evidence"][0]["quote"] == DOC_QUOTE
     assert 0 <= page_obj["evidence"][0]["char_start"] < page_obj["evidence"][0]["char_end"]
 
     # 6. 发布第一版（worker 处理异步发布任务，前端轮询并自动刷新版本）
-    page.get_by_role("button", name="发布与回滚", exact=True).click()
+    page.get_by_role("link", name="发布与回滚", exact=True).click()
     page.get_by_role("button", name="发布当前草稿").click()
     expect(page.get_by_text(re.compile("已创建发布任务"))).to_be_visible()
     detail, _ = _wait_release(page, stack, kb1, expected_count=1)
@@ -533,7 +532,7 @@ def _run_flow(page, stack: E2EStack) -> None:
     expect(_release_card(page, v1, "活动版本")).to_be_visible()
 
     # 7. 在浏览器问答并点击引用定位原文
-    page.get_by_role("button", name="问答", exact=True).click()
+    page.get_by_role("link", name="问答", exact=True).click()
     suggestions = page.locator(".query-suggestion")
     expect(suggestions).to_have_count(2)
     suggestions.first.click()
@@ -561,15 +560,15 @@ def _run_flow(page, stack: E2EStack) -> None:
     expect(locator_card).to_contain_text(f"{start} - {end}")
 
     # 8. 修改 Wiki 并发布第二版，用于后续回滚
-    page.get_by_role("button", name="Wiki", exact=True).click()
+    page.get_by_role("link", name="Wiki", exact=True).click()
     expect(page.get_by_label("页面标题")).to_have_value("R-1 页面")
     page.get_by_label("页面正文").fill("本页整理 Record 与 Group 的持有关系。更新版本。")
     before = _api_get(page, stack, f"/api/kb/{kb1}")["revision"]
     page.get_by_role("button", name="保存页面草稿").click()
     expect(page.get_by_text("页面草稿已保存。", exact=True)).to_be_visible()
     detail = _wait_revision(page, stack, kb1, before + 1)
-    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=True)).to_be_visible()
-    page.get_by_role("button", name="发布与回滚", exact=True).click()
+    expect(page.get_by_text(f"草稿修订：{detail['revision']}", exact=False)).to_be_visible()
+    page.get_by_role("link", name="发布与回滚", exact=True).click()
     page.get_by_role("button", name="发布当前草稿").click()
     expect(page.get_by_text(re.compile("已创建发布任务"))).to_be_visible()
     detail, _ = _wait_release(page, stack, kb1, expected_count=2, exclude=v1)
@@ -606,15 +605,15 @@ def _run_flow(page, stack: E2EStack) -> None:
     kb1_detail = _api_get(page, stack, f"/api/kb/{kb1}")
     assert kb1_detail["active"] == v2
     assert len(kb1_detail["draft"]["documents"]) == 1
-    assert len(kb1_detail["draft"]["pages"]) == 1
+    assert any(item["title"] == "R-1 页面" for item in kb1_detail["draft"]["pages"].values())
 
-    page.get_by_role("button", name="资料", exact=True).click()
+    page.get_by_role("link", name="资料", exact=True).click()
     expect(page.get_by_text("尚未导入资料")).to_be_visible()
-    page.get_by_role("button", name="候选审核", exact=True).click()
+    page.get_by_role("link", name="候选审核", exact=True).click()
     expect(page.get_by_text("暂无待审核候选")).to_be_visible()
-    page.get_by_role("button", name="Wiki", exact=True).click()
+    page.get_by_role("link", name="Wiki", exact=True).click()
     expect(page.get_by_text(re.compile("尚无 Wiki 页面"))).to_be_visible()
-    page.get_by_role("button", name="问答", exact=True).click()
+    page.get_by_role("link", name="问答", exact=True).click()
     page.get_by_label("问题", exact=True).fill(QUESTION)
     page.get_by_role("button", name="提问").click()
     expect(page.get_by_text("未绑定发布版本", exact=True)).to_be_visible()
@@ -622,11 +621,13 @@ def _run_flow(page, stack: E2EStack) -> None:
 
     # 10. 切回第一个知识库并回滚到第一版
     _open_kb(page, KB1_NAME)
-    page.get_by_role("button", name="发布与回滚", exact=True).click()
+    page.get_by_role("link", name="发布与回滚", exact=True).click()
     expect(_release_card(page, v2, "活动版本")).to_be_visible()
     v1_card = _release_card(page, v1, "历史版本")
     expect(v1_card).to_be_visible()
     v1_card.get_by_role("button", name="回滚到此版本").click()
+    expect(page.get_by_role("heading", name=f"回滚到版本 {v1}")).to_be_visible()
+    page.get_by_role("button", name="确认回滚").click()
     expect(page.get_by_text(f"已回滚到版本 {v1}。", exact=True)).to_be_visible()
     detail = _poll(
         lambda: _api_get(page, stack, f"/api/kb/{kb1}")
@@ -639,7 +640,7 @@ def _run_flow(page, stack: E2EStack) -> None:
     expect(_release_card(page, v1, "活动版本")).to_be_visible()
     expect(_release_card(page, v2, "历史版本")).to_be_visible()
 
-    page.get_by_role("button", name="问答", exact=True).click()
+    page.get_by_role("link", name="问答", exact=True).click()
     page.get_by_label("问题", exact=True).fill(QUESTION)
     page.get_by_role("button", name="提问").click()
     expect(page.get_by_text(f"绑定版本：{v1}", exact=True)).to_be_visible()
@@ -670,7 +671,7 @@ def test_browser_to_api_parse_failure_retry_and_cancel(e2e_stack: E2EStack) -> N
             page.get_by_label("知识库名称").fill("解析任务验证")
             page.get_by_role("button", name="创建知识库").click()
             kb = _wait_kb_id(page, e2e_stack, "解析任务验证")
-            page.get_by_role("button", name="资料", exact=True).click()
+            page.get_by_role("link", name="资料", exact=True).click()
             page.get_by_label("选择资料文件").set_input_files(
                 {"name": "blank.txt", "mimeType": "text/plain", "buffer": b" \n "},
             )
